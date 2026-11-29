@@ -146,3 +146,4 @@ test('apiWindow replays how-to steps, trims long chats and starts with the user'
   assert.equal(w[0].role, 'user');
   assert.equal(w[w.length - 1].text, 'm78');
 });
+

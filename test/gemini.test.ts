@@ -55,3 +55,4 @@ test('toBlocks turns a Gemini step into the app\'s guide_message + computer acti
   const bogus = toBlocks({ name: 'next_step', args: { action: 'rm -rf' } }, size);
   assert.equal(bogus.stop_reason, 'end_turn'); // unknown actions never reach the app
 });
+

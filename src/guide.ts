@@ -82,6 +82,8 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
   let bounds = display.bounds; // display of the latest screenshot; Claude's coordinates refer to it
   let shot!: Shot;
   let last: Point | undefined; // where the guide pointer is, in screenshot pixels
+  let taskId: string | null = null;
+
 
   const local = (p: Point): Point => {
     const d = shotToDip(p, bounds, shot.sent);
@@ -154,7 +156,6 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
   try {
     try { input.start(); } catch (e) { console.error('input hook', e); throw new Error('input-permission'); }
     const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: question }, screenshotBlock(await takeShot())] }];
-    let taskId: string | null = null;
     for (;;) {
       ui.status(t('thinking'));
       const reply: backend.StepReply = await stoppable(backend.step(taskId, messages));

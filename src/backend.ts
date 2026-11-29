@@ -142,3 +142,4 @@ export async function deleteAccount(password: string): Promise<'ok' | 'wrong_pas
   await supabase.auth.signOut({ scope: 'local' });
   return 'ok';
 }
+

@@ -49,3 +49,4 @@ export function zoomBlock(s: Shot, region: number[]) {
   const out = fitSize(rect.width, rect.height);
   return toBlock(crop.resize({ ...out, quality: 'good' }));
 }
+

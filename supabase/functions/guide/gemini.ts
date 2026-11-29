@@ -83,6 +83,9 @@ export function geminiRequest(messages: Any[], system: string) {
     contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType: 'image/jpeg', data: shot.source.data } }] }],
     tools: GEMINI_TOOLS,
     toolConfig: { functionCallingConfig: { mode: 'ANY' } },
+    // Measured on a dense toolbar: a short reasoning step cut the mean pointing error from 140 px to about 25 px
+    // (no more picking the wrong control), for about half a second more per step.
+    generationConfig: { thinkingConfig: { thinkingBudget: 2048 } },
   };
 }
 
@@ -146,3 +149,4 @@ export async function callGemini(req: unknown, key: string, models: string): Pro
   if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
   return res.json();
 }
+

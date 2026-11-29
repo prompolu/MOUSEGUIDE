@@ -90,3 +90,4 @@ test('chat: 30 messages a day for free, 500 for pro, counted atomically', async 
   const can = (await pg.query<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.use_chat(uuid)', 'execute') as ok`)).rows[0].ok;
   assert.equal(can, false);
 });
+

@@ -240,3 +240,4 @@ export function apiWindow(messages: ChatMsg[]): { role: 'user' | 'assistant'; te
   if (api[start]?.role === 'assistant') start++;
   return api.slice(start);
 }
+
