@@ -367,6 +367,8 @@ ipcMain.handle('billing:open', (e) => (from(e, mainWin) ? openBilling() : undefi
 ipcMain.handle('zones:open', (e) => { if (from(e, mainWin)) openZones(); });
 ipcMain.handle('settings:set', (e, d) => (from(e, mainWin) && d ? setSetting(d.key, d.value) : { ok: false }));
 ipcMain.handle('onboarding:done', async (e) => { if (from(e, mainWin)) await store.set('onboarded', true); });
+// macOS applies a new screen permission only to a fresh process: closing the window isn't enough.
+ipcMain.handle('app:relaunch', (e) => { if (from(e, mainWin)) { app.relaunch(); app.exit(0); } });
 ipcMain.handle('perm:request', async (e, kind) => {
   if (!from(e, mainWin) || !mac) return permissions();
   if (kind === 'screen') {

@@ -148,6 +148,20 @@ Press **Ctrl+Shift+Space** (Windows) or **Cmd+Shift+Space** (macOS).
 
 **macOS permissions:** allow MouseGuide under System Settings → Privacy & Security → **Screen Recording**, **Accessibility** and **Automation** (System Events), then restart it.
 
+**If macOS keeps asking for permissions:**
+- Screen Recording only takes effect in a new process. Use *Settings → Permissions → Restart MouseGuide*, or quit with Cmd+Q; closing the window isn't enough.
+- Unsigned builds count as a new app after every update, so earlier grants don't carry over. Clear the stale entries, reopen MouseGuide, allow, and restart it once:
+
+```bash
+tccutil reset ScreenCapture com.mouseguide.app
+```
+
+```bash
+tccutil reset Accessibility com.mouseguide.app
+```
+
+Signing with an Apple Developer ID makes grants survive updates.
+
 ### 4. Installers
 
 Every push runs `.github/workflows/build.yml`. It runs the tests and the end-to-end test, then builds:

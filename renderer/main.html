@@ -106,6 +106,12 @@
           <div class="row"><span id="zonesLabel"></span><button class="btn secondary" id="zones" type="button"></button></div>
           <div class="row"><span id="historyLabel"></span><button class="btn danger" id="clear" type="button"></button></div>
         </div>
+        <div class="section hidden" id="permsSection">
+          <h2 id="permsSettingsTitle"></h2>
+          <div class="row"><span class="permScreenLabel"></span><button class="btn secondary" data-perm="screen" type="button"></button></div>
+          <div class="row"><span class="permInputLabel"></span><button class="btn secondary" data-perm="input" type="button"></button></div>
+          <div class="row"><span class="muted permsRestart"></span><button class="btn secondary restart" type="button"></button></div>
+        </div>
         <div class="section">
           <h2 id="generalTitle"></h2>
           <div class="row" id="loginRow"><label for="openAtLogin" id="openAtLoginLabel"></label><input type="checkbox" id="openAtLogin" class="switch"></div>
@@ -133,9 +139,10 @@
       <div class="card"><strong>✕</strong><span id="privacyNever"></span></div>
       <div class="card hidden" id="perms">
         <strong id="permsTitle"></strong>
-        <div class="perm"><span id="permScreenLabel"></span><button class="btn secondary" id="permScreen" type="button"></button></div>
-        <div class="perm"><span id="permInputLabel"></span><button class="btn secondary" id="permInput" type="button"></button></div>
-        <p class="muted" id="permsRestart" style="margin:6px 0 0;font-size:13px"></p>
+        <div class="perm"><span class="permScreenLabel"></span><button class="btn secondary" data-perm="screen" type="button"></button></div>
+        <div class="perm"><span class="permInputLabel"></span><button class="btn secondary" data-perm="input" type="button"></button></div>
+        <p class="muted permsRestart" style="margin:6px 0 8px;font-size:13px"></p>
+        <button class="btn secondary restart" type="button"></button>
       </div>
       <div class="buttons"><button class="btn secondary" id="ob2Back" type="button"></button><button class="btn" id="ob2Next" type="button"></button></div>
     </div>

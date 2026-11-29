@@ -9,7 +9,7 @@ const SEND = new Set([
 ]);
 const INVOKE = new Set([
   'app:state', 'auth:submit', 'auth:signout', 'task:start', 'history:clear', 'billing:open',
-  'zones:open', 'settings:set', 'onboarding:done', 'perm:request',
+  'zones:open', 'settings:set', 'onboarding:done', 'perm:request', 'app:relaunch',
 ]);
 const RECEIVE = new Set([
   'ask:state', 'overlay:status', 'overlay:step', 'overlay:finish', 'overlay:hide', 'zones:init',

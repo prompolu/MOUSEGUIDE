@@ -35,9 +35,13 @@ text('privacyTitle', S.privacyTitle);
 text('privacySent', S.privacySent);
 text('privacyNever', S.privacyNever);
 text('permsTitle', S.permsTitle);
-text('permScreenLabel', S.permScreen);
-text('permInputLabel', S.permInput);
-text('permsRestart', S.permsRestart);
+const each = (sel, fn) => document.querySelectorAll(sel).forEach(fn);
+each('.permScreenLabel', (el) => { el.textContent = S.permScreen; });
+each('.permInputLabel', (el) => { el.textContent = S.permInput; });
+each('.permsRestart', (el) => { el.textContent = S.permsRestart; });
+each('.restart', (el) => { el.textContent = S.restartApp; el.onclick = () => mg.invoke('app:relaunch'); });
+text('permsSettingsTitle', S.permsSettingsTitle);
+show('permsSection', mg.platform === 'darwin');
 text('ob2Back', S.back);
 text('ob2Next', S.continue);
 text('signInTitle', S.signInTitle);
@@ -176,15 +180,16 @@ $('ob1Next').onclick = () => step(2);
 $('ob2Back').onclick = () => step(1);
 $('ob2Next').onclick = () => step(3);
 
+// Permission buttons appear in the first-run card and in Settings; both show the same live status.
 function renderPerms(p) {
-  for (const [id, ok] of [['permScreen', p.screen], ['permInput', p.input]]) {
-    $(id).textContent = ok ? S.allowed : S.allow;
-    $(id).disabled = ok;
-    $(id).classList.toggle('granted', ok);
-  }
+  each('[data-perm]', (b) => {
+    const ok = p[b.dataset.perm];
+    b.textContent = ok ? S.allowed : S.allow;
+    b.disabled = ok;
+    b.classList.toggle('granted', ok);
+  });
 }
-$('permScreen').onclick = async () => renderPerms(await mg.invoke('perm:request', 'screen'));
-$('permInput').onclick = async () => renderPerms(await mg.invoke('perm:request', 'input'));
+each('[data-perm]', (b) => { b.onclick = async () => renderPerms(await mg.invoke('perm:request', b.dataset.perm)); });
 
 async function auth(create) {
   if (!$('auth').reportValidity()) return;
