@@ -7,10 +7,10 @@ export interface Shot {
   sent: Size;         // size of the image Claude sees; its coordinates use this space
 }
 
-export const zonesFor = (d: Display): Rect[] => store.get<Record<string, Rect[]>>('zones')?.[d.id] ?? [];
+export const zonesFor = async (d: Display): Promise<Rect[]> => (await store.get<Record<string, Rect[]>>('zones'))?.[d.id] ?? [];
 
-export function saveZones(d: Display, zones: Rect[]): void {
-  store.set('zones', { ...(store.get<Record<string, Rect[]>>('zones') ?? {}), [d.id]: zones });
+export async function saveZones(d: Display, zones: Rect[]): Promise<void> {
+  await store.set('zones', { ...((await store.get<Record<string, Rect[]>>('zones')) ?? {}), [d.id]: zones });
 }
 
 export async function capture(display: Display): Promise<Shot> {
@@ -25,7 +25,7 @@ export async function capture(display: Display): Promise<Shot> {
   }
   const { width, height } = src.thumbnail.getSize();
   const bitmap = src.thumbnail.toBitmap();
-  maskZones(bitmap, width, height, zonesFor(display));
+  maskZones(bitmap, width, height, await zonesFor(display));
   return { image: nativeImage.createFromBitmap(bitmap, { width, height }), sent: fitSize(width, height) };
 }
 

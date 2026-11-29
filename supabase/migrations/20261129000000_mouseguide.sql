@@ -18,15 +18,17 @@ alter table public.profiles enable row level security;
 alter table public.tasks enable row level security;
 create policy "read own profile" on public.profiles for select to authenticated using ((select auth.uid()) = id);
 
--- Starts a task if the user is under today's limit (5 for free, unlimited for pro). Returns the task id, or null.
+-- Starts a task if the user is under today's limit: 5 for free, 200 for pro (a cost safety cap). Returns the task id, or null.
 create function public.start_task(p_user uuid) returns uuid
 language plpgsql set search_path = '' as $$
-declare v_id uuid;
+declare
+  v_id uuid;
+  v_limit int;
 begin
   perform pg_advisory_xact_lock(hashtext(p_user::text)); -- two parallel requests can't both take the last slot
-  if coalesce((select plan from public.profiles where id = p_user), 'free') = 'free'
-     and (select count(*) from public.tasks
-          where user_id = p_user and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc') >= 5 then
+  v_limit := case coalesce((select plan from public.profiles where id = p_user), 'free') when 'pro' then 200 else 5 end;
+  if (select count(*) from public.tasks
+      where user_id = p_user and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc') >= v_limit then
     return null;
   end if;
   insert into public.tasks (user_id) values (p_user) returning id into v_id;

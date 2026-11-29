@@ -1,7 +1,7 @@
-import { Display, screen } from 'electron';
+import { screen } from 'electron';
 import * as backend from './backend';
 import { capture, screenshotBlock, zoomBlock, Shot } from './capture';
-import { createDetector, describeAction, dipToShot, Done, Instruction, Point, shotToDip } from './core';
+import { createDetector, describeAction, dipToShot, Done, Instruction, isDangerous, Point, Rect, shotToDip } from './core';
 import { t } from './i18n';
 import * as input from './input';
 import * as privacy from './privacy';
@@ -16,6 +16,7 @@ export interface OverlayStep {
   direction?: Instruction['direction'];
   text: string;
   warning: boolean;
+  caution?: string; // shown in red when the step looks like a planted command
 }
 
 export interface Ui {
@@ -23,6 +24,7 @@ export interface Ui {
   step(s: OverlayStep): void;
   finish(text: string): void;
   hideForCapture(hidden: boolean): Promise<void>;
+  moveTo(bounds: Rect): void; // put the overlay over this display
   onControls(p: Point): boolean; // is this desktop point on the overlay's own Stop / Not working buttons?
 }
 
@@ -71,9 +73,11 @@ function waitForUser(ins: Instruction, ui: Ui): Promise<Outcome> {
 const COMPUTER_FAIL = 'Not executed: an earlier computer action in this turn failed.';
 const NOT_WORKING = 'The user pressed "Not working?": this step did not work for them or they could not find it. Look at the attached screenshot and find another way.';
 
-export async function runTask(question: string, display: Display, ui: Ui): Promise<void> {
+export async function runTask(question: string, ui: Ui): Promise<void> {
   const mac = process.platform === 'darwin';
-  const bounds = display.bounds;
+  const cursorDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  let display = cursorDisplay();
+  let bounds = display.bounds; // display of the latest screenshot; Claude's coordinates refer to it
   let shot!: Shot;
   let last: Point | undefined; // where the guide pointer is, in screenshot pixels
 
@@ -86,11 +90,14 @@ export async function runTask(question: string, display: Display, ui: Ui): Promi
     for (;;) {
       const before = await privacy.check();
       if (!before.paused) {
+        // Follow the user to whichever screen their mouse is on.
+        const d = cursorDisplay();
+        if (d.id !== display.id) { display = d; last = undefined; ui.moveTo(d.bounds); }
         ui.status(t('looking'));
         await ui.hideForCapture(true);
         let s: Shot;
         try { s = await capture(display); } finally { await ui.hideForCapture(false); }
-        if (!(await privacy.check()).paused) return (shot = s); // re-check: the window may have changed meanwhile
+        if (!(await privacy.check()).paused) { bounds = display.bounds; return (shot = s); } // re-check: the window may have changed meanwhile
       } else {
         ui.status(t({ password: 'pausedPassword', app: 'pausedApp', unknown: 'pausedUnknown' }[before.reason!]));
       }
@@ -113,6 +120,7 @@ export async function runTask(question: string, display: Display, ui: Ui): Promi
     const ins = describeAction(name, inp, last, mac);
     if (ins.mode === 'none') return { is_error: true, content: [{ type: 'text', text: `Unsupported action: ${name}` }] };
     if (ins.at) last = ins.at;
+    const danger = isDangerous(name, inp);
     ui.step({
       mode: ins.mode,
       at: ins.at && local(ins.at),
@@ -121,7 +129,8 @@ export async function runTask(question: string, display: Display, ui: Ui): Promi
       typeText: ins.typeText,
       direction: ins.direction,
       text: note.text || t(ins.verb, ins.verbN),
-      warning: note.warning,
+      warning: note.warning || danger,
+      caution: danger ? t('dangerNote') : undefined,
     });
     if (ins.waitFor === 'none') return { content: [{ type: 'text', text: 'Moved the guide pointer.' }] };
     const out = await waitForUser(ins, ui);
@@ -139,8 +148,9 @@ export async function runTask(question: string, display: Display, ui: Ui): Promi
     return `The user did it at X=${p.x},Y=${p.y}` + (dist <= 25 ? ' (on target).' : ` (${dist} px away from the target).`);
   }
 
-  input.start();
+  ui.moveTo(bounds);
   try {
+    try { input.start(); } catch (e) { console.error('input hook', e); throw new Error('input-permission'); }
     const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: question }, screenshotBlock(await takeShot())] }];
     let taskId: string | null = null;
     for (;;) {
@@ -186,7 +196,7 @@ export async function runTask(question: string, display: Display, ui: Ui): Promi
   } catch (e) {
     if (e instanceof Stopped) return ui.finish('');
     const code = e instanceof backend.GuideError ? e.code : (e as Error).message;
-    const key = ({ daily_limit: 'limit', task_over: 'taskOver', network: 'network', 'screen-permission': 'screenPermission' } as Record<string, string>)[code];
+    const key = ({ daily_limit: 'limit', task_over: 'taskOver', network: 'network', 'screen-permission': 'screenPermission', 'input-permission': 'inputPermission' } as Record<string, string>)[code];
     console.error('task failed:', e);
     ui.finish(t(key ?? 'serverError'));
   } finally {

@@ -22,3 +22,19 @@ test('rejects system messages, bad order and odd content', () => {
   assert.equal(checkBody({ task_id: 'not-a-uuid', messages: [first] }), 'bad_task');
   assert.equal(checkBody(null), 'bad_body');
 });
+
+test('rejects conversations with too many images or too much text', () => {
+  const many = { role: 'user', content: Array(61).fill(img) };
+  assert.equal(checkBody({ messages: [many] }), 'too_large');
+  const long = { role: 'user', content: [{ type: 'text', text: 'x'.repeat(200_001) }] };
+  assert.equal(checkBody({ messages: [long] }), 'too_large');
+  assert.equal(checkBody({ messages: [{ role: 'user', content: [] }] }), 'bad_content');
+});
+
+test('readCapped stops reading past the limit even without Content-Length', async () => {
+  const { readCapped } = await import('../supabase/functions/guide/validate.ts');
+  const stream = (n: number) => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(n).fill(65)); c.close(); } });
+  const req = (n: number) => new Request('http://x', { method: 'POST', body: stream(n), duplex: 'half' } as RequestInit);
+  assert.equal(await readCapped(req(10), 100), 'A'.repeat(10));
+  assert.equal(await readCapped(req(101), 100), null);
+});

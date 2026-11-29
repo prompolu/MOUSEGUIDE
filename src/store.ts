@@ -1,23 +1,46 @@
-import { app } from 'electron';
-import fs from 'node:fs';
+import { app, safeStorage } from 'electron';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 
-// Small JSON key-value file in the app's user-data folder: sign-in session and private zones.
+// Small key-value file in the app's user-data folder: sign-in session and private zones.
+// Encrypted with the OS key store (DPAPI on Windows, Keychain on macOS) whenever it is available.
 const file = () => path.join(app.getPath('userData'), 'mouseguide.json');
 
-function readAll(): Record<string, unknown> {
-  try { return JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { return {}; }
+let cache: Promise<Record<string, unknown>> | null = null;
+let writing: Promise<void> = Promise.resolve();
+
+async function load(): Promise<Record<string, unknown>> {
+  let raw: string;
+  try { raw = await fs.readFile(file(), 'utf8'); } catch { return {}; }
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.enc !== 'string') return parsed;
+    return JSON.parse((await safeStorage.decryptStringAsync(Buffer.from(parsed.enc, 'base64'))).result);
+  } catch (e) {
+    console.error('settings unreadable, starting fresh', (e as Error).message); // e.g. copied from another computer
+    return {};
+  }
 }
 
-export function get<T>(key: string): T | undefined {
-  return readAll()[key] as T | undefined;
+const all = () => (cache ??= load());
+
+export async function get<T>(key: string): Promise<T | undefined> {
+  return (await all())[key] as T | undefined;
 }
 
-export function set(key: string, value: unknown): void {
-  const all = readAll();
-  if (value === undefined) delete all[key]; else all[key] = value;
-  fs.mkdirSync(path.dirname(file()), { recursive: true });
-  const tmp = file() + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(all), { mode: 0o600 }); // write-then-rename so a crash can't corrupt it
-  fs.renameSync(tmp, file());
+export async function set(key: string, value: unknown): Promise<void> {
+  const data = await all();
+  if (value === undefined) delete data[key]; else data[key] = value;
+  const json = JSON.stringify(data);
+  writing = writing.then(async () => {
+    // shortcut: plain text where the OS has no key store (Linux without a keyring), development only
+    const body = (await safeStorage.isAsyncEncryptionAvailable())
+      ? JSON.stringify({ enc: (await safeStorage.encryptStringAsync(json)).toString('base64') })
+      : json;
+    await fs.mkdir(path.dirname(file()), { recursive: true });
+    const tmp = file() + '.tmp';
+    await fs.writeFile(tmp, body, { mode: 0o600 }); // write-then-rename so a crash can't corrupt it
+    await fs.rename(tmp, file());
+  }).catch((e) => console.error('settings not saved', e));
+  return writing;
 }

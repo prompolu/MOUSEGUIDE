@@ -65,6 +65,8 @@ mg.on('overlay:step', (s) => {
   clearStep();
   const at = s.at || cursorAt;
   $('text').textContent = s.text;
+  $('caution').textContent = s.caution || '';
+  show($('caution'), !!s.caution);
   $('bubble').classList.toggle('warn', s.warning);
   $('keys').replaceChildren(...(s.keys || []).map((k) => Object.assign(document.createElement('kbd'), { textContent: k })));
   show($('typed'), s.mode === 'type' && !!s.typeText);

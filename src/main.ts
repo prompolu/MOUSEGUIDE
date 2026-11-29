@@ -1,8 +1,8 @@
-import { app, BrowserWindow, Display, globalShortcut, ipcMain, Menu, nativeImage, screen, systemPreferences, Tray } from 'electron';
+import { app, BrowserWindow, dialog, Display, globalShortcut, ipcMain, IpcMainEvent, Menu, nativeImage, screen, session, shell, systemPreferences, Tray } from 'electron';
 import path from 'node:path';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import type { Point, Rect } from './core';
+import { cleanZones, isStripeUrl, Point, Rect } from './core';
 import { runTask, sendControl } from './guide';
 import { strings, t } from './i18n';
 import * as privacy from './privacy';
@@ -10,7 +10,10 @@ import * as privacy from './privacy';
 const SHORTCUT = 'CommandOrControl+Shift+Space';
 const mac = process.platform === 'darwin';
 const page = (name: string) => path.join(__dirname, '..', 'renderer', `${name}.html`);
-const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true };
+const webPreferences = {
+  preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
+  webSecurity: true, devTools: !app.isPackaged,
+};
 // macOS: a non-activating panel takes typing without stealing focus from the app the user is working in.
 const panel = mac ? { type: 'panel' as const } : {};
 
@@ -54,9 +57,17 @@ async function showAsk() {
   ask.focus();
 }
 
+let ackWaiter: (() => void) | null = null;
 function hideForCapture(hidden: boolean): Promise<void> {
+  // Linux (development and tests only): without a compositor a transparent window paints black, so hide it outright.
+  if (process.platform === 'linux') {
+    if (hidden) overlay.hide(); else overlay.showInactive();
+    return new Promise((r) => setTimeout(r, hidden ? 150 : 0));
+  }
   return new Promise((resolve) => {
-    ipcMain.once('overlay:hidden-ack', () => setTimeout(resolve, hidden ? 60 : 0)); // let the compositor catch up
+    const done = () => { ackWaiter = null; clearTimeout(timer); setTimeout(resolve, hidden ? 60 : 0); }; // let the compositor catch up
+    const timer = setTimeout(done, 1000); // never hang a task on a stuck page
+    ackWaiter = done;
     overlay.webContents.send('overlay:hide', hidden);
   });
 }
@@ -65,11 +76,10 @@ async function startTask(question: string) {
   if (busy || !question.trim()) return;
   busy = true;
   ask.hide();
-  overlay.setBounds(display.bounds);
   overlay.showInactive();
   const onControls = (p: Point) => !!controlsRect && p.x >= controlsRect.x && p.x <= controlsRect.x + controlsRect.width
     && p.y >= controlsRect.y && p.y <= controlsRect.y + controlsRect.height;
-  await runTask(question.trim(), display, {
+  await runTask(question.trim(), {
     status: (text) => overlay.webContents.send('overlay:status', text),
     step: (s) => overlay.webContents.send('overlay:step', s),
     finish: (text) => {
@@ -79,6 +89,7 @@ async function startTask(question: string) {
       setTimeout(() => { if (!busy) overlay.hide(); }, 8000);
     },
     hideForCapture,
+    moveTo: (b) => overlay.setBounds(b),
     onControls,
   });
 }
@@ -92,7 +103,7 @@ function openZones() {
   });
   zones.setAlwaysOnTop(true, 'screen-saver');
   zones.loadFile(page('zones'));
-  zones.webContents.once('did-finish-load', () => zones?.webContents.send('zones:init', zonesFor(display)));
+  zones.webContents.once('did-finish-load', async () => zones?.webContents.send('zones:init', await zonesFor(display)));
   zones.on('closed', () => { zones = null; });
 }
 
@@ -106,33 +117,84 @@ function buildTray() {
   if (mac) icon.setTemplateImage(true);
   tray = new Tray(icon);
   tray.setToolTip('MouseGuide');
+  refreshMenu();
+}
+
+// Rebuilt after sign-in, sign-out and billing, so the plan item matches the account.
+async function refreshMenu() {
+  const email = await backend.currentEmail().catch(() => null);
+  const plan = email ? await backend.plan().catch(() => 'free' as const) : null;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: t('trayAsk'), accelerator: SHORTCUT, click: showAsk },
     { label: t('stop'), click: () => { sendControl('stop'); if (!busy) overlay.hide(); } }, // keyboard-reachable Stop
     { label: t('trayZones'), click: openZones },
     { type: 'separator' },
-    { label: t('signOut'), click: () => backend.signOut() },
+    ...(plan ? [
+      { label: t(plan === 'pro' ? 'manage' : 'upgrade'), click: () => openBilling(plan) },
+      { label: `${t('signOut')} (${email})`, click: () => backend.signOut().then(refreshMenu) },
+    ] : [{ label: t('signIn'), click: showAsk }]),
+    { type: 'separator' },
     { label: t('trayQuit'), click: () => app.quit() },
   ]));
 }
 
+async function openBilling(plan: 'free' | 'pro') {
+  try {
+    const url = await backend.billingUrl(plan === 'pro' ? 'portal' : 'checkout');
+    if (!isStripeUrl(url)) throw new Error(`refusing to open ${url}`);
+    await shell.openExternal(url);
+  } catch (e) {
+    console.error('billing', e);
+    dialog.showErrorBox('MouseGuide', t('billingError'));
+  }
+}
+
+// Every message is accepted only from the window that owns that channel, and its payload is checked.
+const from = (e: IpcMainEvent, w: BrowserWindow | null) => !!w && !w.isDestroyed() && e.sender === w.webContents;
+const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+
 ipcMain.on('strings', (e) => { e.returnValue = strings(); });
-ipcMain.on('ask:submit', (_e, q: string) => startTask(String(q ?? '')));
-ipcMain.on('ask:close', () => ask.hide());
-ipcMain.on('auth:submit', async (_e, { email, password, create }) => {
-  const error = await backend.signIn(String(email), String(password), Boolean(create));
+ipcMain.on('ask:submit', (e, q) => { if (from(e, ask)) startTask(str(q, 2000)); });
+ipcMain.on('ask:close', (e) => { if (from(e, ask)) ask.hide(); });
+ipcMain.on('auth:submit', async (e, d) => {
+  if (!from(e, ask) || !d || typeof d !== 'object') return;
+  const create = d.create === true;
+  const error = await backend.signIn(str(d.email, 320), str(d.password, 200), create);
   const signed = await backend.currentEmail();
   ask.webContents.send('ask:state', { email: signed, message: error ?? (create && !signed ? t('checkEmail') : undefined) });
+  refreshMenu();
 });
-ipcMain.on('overlay:control', (_e, c) => { if (c === 'stop' || c === 'retry') sendControl(c); if (c === 'stop' && !busy) overlay.hide(); });
-ipcMain.on('overlay:interactive', (_e, on: boolean) => overlay.setIgnoreMouseEvents(!on, { forward: true }));
-ipcMain.on('overlay:controls-rect', (_e, r: Rect | null) => {
-  controlsRect = r && { ...r, x: r.x + overlay.getBounds().x, y: r.y + overlay.getBounds().y };
+ipcMain.on('overlay:control', (e, c) => {
+  if (!from(e, overlay) || (c !== 'stop' && c !== 'retry')) return;
+  sendControl(c);
+  if (c === 'stop' && !busy) overlay.hide();
 });
-ipcMain.on('zones:save', (_e, rects: Rect[]) => { saveZones(display, Array.isArray(rects) ? rects : []); zones?.close(); });
-ipcMain.on('zones:cancel', () => zones?.close());
+ipcMain.on('overlay:interactive', (e, on) => { if (from(e, overlay)) overlay.setIgnoreMouseEvents(on !== true, { forward: true }); });
+ipcMain.on('overlay:controls-rect', (e, r) => {
+  if (!from(e, overlay)) return;
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
+  const b = overlay.getBounds();
+  const rect = r && { x: n(r.x) + b.x, y: n(r.y) + b.y, width: n(r.width), height: n(r.height) };
+  controlsRect = rect && Object.values(rect).every(Number.isFinite) ? rect : null;
+});
+ipcMain.on('overlay:hidden-ack', (e) => { if (from(e, overlay)) ackWaiter?.(); });
+ipcMain.on('zones:save', async (e, rects) => { if (from(e, zones)) { await saveZones(display, cleanZones(rects)); zones?.close(); } });
+ipcMain.on('zones:cancel', (e) => { if (from(e, zones)) zones?.close(); });
+
+// No page may navigate, open windows, embed webviews or get device permissions.
+app.on('web-contents-created', (_e, wc) => {
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (ev) => ev.preventDefault());
+  wc.on('will-attach-webview', (ev) => ev.preventDefault());
+});
 
 app.whenReady().then(() => {
+  const configError = backend.init();
+  if (configError) { dialog.showErrorBox('MouseGuide', configError); return app.quit(); }
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  // No default menu (it carries a DevTools shortcut); macOS keeps Edit so copy/paste works in the ask box.
+  Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
   if (mac) {
     app.dock?.hide();
     systemPreferences.isTrustedAccessibilityClient(true); // prompts once; needed to see clicks and window titles

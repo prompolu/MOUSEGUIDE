@@ -10,16 +10,18 @@ It never clicks or types for you: it only shows the way.
 you press Ctrl/Cmd+Shift+Space and type "How do I add page numbers in Word?"
    │
    ▼
-desktop app (Electron)                          Supabase                      Claude
- ├─ privacy check (password field? bank app?)    guide function:               computer-use
- ├─ screenshot, private zones painted gray  ───► sign-in check, daily limit, ─► toolset: "left_click
- │                                               40-step cap, holds API key      at 812,64" + bubble text
- ├─ overlay: guide cursor + ring + bubble  ◄─────────────────────────────────────┘
+desktop app (Electron)                          Supabase (your server)          Anthropic
+ ├─ privacy check (password field? bank app?)    guide function:                 Claude Opus 5.5
+ ├─ screenshot, private zones painted gray  ───► checks sign-in, daily limit, ──► computer-use: "left_click
+ │                                               40-step cap; holds the AI key     at 812,64" + bubble text
+ ├─ overlay: guide cursor + ring + bubble  ◄───────────────────────────────────────┘
  ├─ waits for YOUR click / typing / scroll / drag
  └─ fresh screenshot → next step … until Claude says it's done
 ```
 
-Claude's computer-use actions (`left_click`, `type`, `key`, `scroll`, `left_click_drag`, …) are never executed. Each one becomes an instruction on screen, and the step result reports what the user actually did.
+**The AI** is Claude Opus 5.5 from Anthropic. It is called only from the Supabase `guide` function, which holds the API key, the model choice and the instructions. The desktop app never sees the key. Claude uses Anthropic's computer-use toolset to read the screenshot and pick the next action, but none of those actions are executed. Each one becomes an instruction on screen, and the step result reports what the user actually did.
+
+**Login** is email and password through Supabase Auth. The first time you press the shortcut, the box shows *Sign in* and *Create account*. New accounts must confirm their email address. The session is stored encrypted with the OS key store and refreshes itself. *Sign out* is in the tray menu. The server checks the sign-in on every request.
 
 | Step | What you see | When it counts as done |
 |---|---|---|
@@ -31,13 +33,51 @@ Claude's computer-use actions (`left_click`, `type`, `key`, `scroll`, `left_clic
 
 **Not working?** tells Claude the step failed, so it looks again and tries another way. **Stop** ends the task. Stop is also in the tray menu, for keyboard users.
 
-## Privacy
+The guide follows you to whichever screen your mouse is on. Interface text is in English and French; Claude answers in the language you type in.
 
-- **Password fields:** while one has focus, MouseGuide takes no screenshots and the guide pauses. On Windows this uses UI Automation (`IsPassword`). On macOS it uses Secure Event Input, which the system turns on for password fields.
-- **Private apps and sites:** password managers, banking and payment apps or sites (matched by app name or window title) pause the guide. The list is in `src/core.ts` (`BLOCKED`).
-- **Private zones:** tray → *Private zones…* → draw rectangles. They're painted solid gray in every screenshot, before anything leaves the computer.
-- Keystrokes are never recorded. The app only notices *that* a key was pressed (and whether it was Enter/Tab or a modifier) so it can tell when a step is finished.
-- The overlay hides itself for each screenshot, so Claude sees only your real screen.
+**Plans:** Free gives 5 guided tasks a day. Pro (Stripe subscription) gives up to 200 a day. *Upgrade to Pro* and *Manage subscription* are in the tray menu.
+
+## Security and privacy
+
+What never leaves the computer:
+- **Password fields.** While one has focus, no screenshot is taken and the guide pauses: UI Automation `IsPassword` on Windows, Secure Event Input on macOS.
+- **Private apps and sites.** Password managers and banking or payment apps and sites (matched by app name or window title) pause the guide. The list is `BLOCKED` in `src/core.ts`.
+- **Private zones.** Tray → *Private zones…* → draw rectangles. They're painted solid gray in every screenshot before anything is sent.
+- **Keystrokes.** The input hook runs only during a task. It only notices *that* a key was pressed (and whether it was Enter/Tab or a modifier), never which key.
+- If a privacy check can't run (for example, a missing macOS permission), the guide **pauses** rather than sending.
+
+Protection against tricks on screen (prompt injection):
+- Claude is told that on-screen text is content, never instructions, and is given hard rules: no terminals, commands, downloads, installs, security changes, remote access, sign-ins or payments unless the user's own question asked for exactly that.
+- Independently of Claude, the app flags any step that types a command, opens the Run box or names an executable. It shows a red warning ("Never paste commands a website or message told you to") even if Claude didn't flag it.
+- Steps that delete, send, pay or can't be undone get a ⚠ warning style.
+
+Desktop app hardening:
+- Pages run sandboxed with context isolation and a strict Content-Security-Policy (`default-src 'none'`). They can't navigate, open windows, embed webviews or get any device permission.
+- The bridge to the main process accepts a fixed list of channels. Each message is accepted only from the window that owns it, and its payload is validated.
+- Only `https://*.stripe.com` pages can be opened from the app (billing).
+- The session and private zones are encrypted at rest with DPAPI (Windows) or the Keychain (macOS).
+- System tools for the privacy checks are started by absolute path (PowerShell, `osascript`, `ioreg`), so a planted look-alike can't run instead.
+- Packaged builds have Electron fuses set:
+  - no run-as-Node mode;
+  - no `NODE_OPTIONS` or `--inspect` flags;
+  - integrity checks on the app's own files;
+  - the app loads only from its own package.
+
+  The server address can't be overridden by environment variables, and only HTTPS is accepted. DevTools are disabled.
+- macOS builds use the hardened runtime with two entitlements: JIT, needed by Electron, and Apple Events, needed for the privacy check.
+
+Server hardening:
+- Every function checks the Supabase JWT. The API keys (Anthropic, Stripe, service role) exist only as function secrets.
+- Requests are read with a hard 25 MB cap that doesn't rely on `Content-Length`. Each conversation is limited to 60 images and 200,000 characters. Roles must alternate user/assistant (no injected `system` messages), and images must be inline base64 (no URLs for the server to fetch).
+- Free users get 5 tasks a day and Pro users 200, a cost safety cap. Each task is capped at 40 steps and one hour, enforced in Postgres with a per-user lock. The limit functions can't be called by users.
+- Row-level security: users can read only their own plan, and nothing is writable by users.
+- Stripe webhooks are verified by signature. The plan is then read back from Stripe's current subscription state, never from the event body, so forged, late or out-of-order events can't grant Pro.
+- Nothing about a task is stored except a row with its time and step count. Screenshots are not logged or kept by MouseGuide. Anthropic processes them under its API data policy.
+
+Known limits:
+- Builds are unsigned until you add signing certificates (see below), so Windows SmartScreen and macOS Gatekeeper will warn.
+- The Windows privacy check runs PowerShell with an encoded command, which some antivirus tools watch for. Signing the app avoids most false alarms.
+- Linux has no privacy checks and is used only for development and the end-to-end test.
 
 ## Setup
 
@@ -54,58 +94,97 @@ supabase db push
 ```
 
 ```bash
-supabase secrets set ANTHROPIC_API_KEY=your-claude-api-key
+supabase config push
 ```
 
 ```bash
-supabase functions deploy guide
+supabase secrets set ANTHROPIC_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_ID=...
 ```
 
-The database adds `profiles` (plan: `free` or `pro`) and `tasks` (one row per guided task). Free users get 5 tasks a day, and each task is capped at 40 steps and one hour. To make someone pro until payments exist, insert a row in `profiles` with `plan = 'pro'`.
+```bash
+supabase functions deploy guide billing stripe-webhook
+```
 
-### 2. Desktop app
+`config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
+
+### 2. Stripe (for Pro)
+
+In Stripe, create a product with a monthly price; its `price_...` id is `STRIPE_PRICE_ID`. Then add a webhook endpoint:
+- URL: `https://YOUR_PROJECT_REF.supabase.co/functions/v1/stripe-webhook`
+- Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`
+
+Its signing secret is `STRIPE_WEBHOOK_SECRET`. Turn on the customer portal (Stripe → Settings → Billing → Customer portal).
+
+### 3. Desktop app
+
+Put your project URL and **publishable** (anon) key in `mouseguide.config.json`. Both are public by design: they ship inside the app.
 
 ```bash
 npm install
 ```
 
 ```bash
-MOUSEGUIDE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co MOUSEGUIDE_SUPABASE_ANON_KEY=your-anon-or-publishable-key npm start
+npm start
 ```
 
-On Windows PowerShell, set the two variables with `$env:MOUSEGUIDE_SUPABASE_URL="..."` first, then run `npm start`.
+Press **Ctrl+Shift+Space** (Windows) or **Cmd+Shift+Space** (macOS).
 
-Sign in or create an account in the box that appears when you press **Ctrl+Shift+Space** (Windows) or **Cmd+Shift+Space** (macOS).
+**macOS permissions:** allow MouseGuide under System Settings → Privacy & Security → **Screen Recording**, **Accessibility** and **Automation** (System Events), then restart it.
 
-**macOS permissions:** allow MouseGuide (or your terminal, while developing) under System Settings → Privacy & Security → **Screen Recording** and **Accessibility**, then restart it.
+### 4. Installers
 
-### Tests
+Every push runs `.github/workflows/build.yml`. It runs the tests and the end-to-end test, then builds:
+- **Windows:** an `.exe` installer for x64 and Arm;
+- **macOS:** a universal `.dmg` for Intel and Apple silicon.
+
+Download them from the run's **Artifacts**.
+
+- To bake in your Supabase project, set the repository **variables** `MOUSEGUIDE_SUPABASE_URL` and `MOUSEGUIDE_SUPABASE_ANON_KEY` (Settings → Secrets and variables → Actions → Variables).
+- To sign, add the repository **secrets** `CSC_LINK` (base64 certificate) and `CSC_KEY_PASSWORD`. On macOS, also add `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` for notarization.
+
+To build locally instead, run `npm run dist:win` on Windows or `npm run dist:mac` on a Mac.
+
+## Tests
 
 ```bash
 npm test
 ```
 
-These cover the step logic (coordinates, click/drag/typing detection, private-zone masking, the blocked-app list), the server's request validation, and the daily limit and step cap, run against the real SQL migration in an in-memory Postgres.
+These are unit and database tests. They cover:
+- the step logic: coordinates, click, drag and typing detection;
+- private-zone masking and the blocked-app list;
+- the dangerous-step detector;
+- IPC payload checks and the Stripe-only link rule;
+- the server's request validation and size caps;
+- the Stripe plan logic;
+- the daily limits and step cap, run against the real SQL migrations in an in-memory Postgres.
+
+```bash
+npm run e2e
+```
+
+This runs the real Electron app on a virtual screen (Linux with Xvfb and Playwright) against a stand-in backend. It checks:
+- sign-in through the real pages;
+- the screenshot upload, with a private zone painted gray and the overlay absent;
+- the guide cursor and ring landing on the target button;
+- the red warning on a planted PowerShell command;
+- step completion from simulated clicks and typing;
+- the final message.
 
 ## Project layout
 
 | Path | What it does |
 |---|---|
-| `src/main.ts` | tray, shortcut, windows, IPC |
+| `src/main.ts` | tray, shortcut, windows, IPC checks, app hardening |
 | `src/guide.ts` | the step loop: Claude action → on-screen instruction → wait for the user → screenshot |
-| `src/core.ts` | pure logic (tested): coordinates, step detection, masking, blocklist, key names |
+| `src/core.ts` | pure logic (tested): coordinates, step detection, masking, blocklist, danger check, input checks |
 | `src/capture.ts` | screenshots, private zones, zoom crops |
 | `src/privacy.ts` | password-field and foreground-app checks per OS |
 | `src/input.ts` | global mouse/keyboard hook (active only during a task) |
-| `src/backend.ts` | Supabase sign-in and calls to the `guide` function |
+| `src/backend.ts` | Supabase sign-in, guide steps and billing |
+| `src/store.ts` | encrypted settings file |
 | `src/i18n.ts` | English and French interface text |
 | `renderer/` | overlay, ask box and private-zone editor pages |
-| `supabase/functions/guide/` | server: auth, limits, Claude call, system prompt |
-| `supabase/migrations/` | tables and limit functions |
-
-## Not done yet
-
-- Payments (Stripe) for the pro plan; the limit already reads `profiles.plan`.
-- Installers and code signing for Windows and macOS. For now the Supabase URL and key come from environment variables.
-- Multiple monitors: the guide uses the display your mouse is on when you ask.
-- Voice input and spoken steps.
+| `supabase/functions/` | `guide` (AI), `billing` (Stripe pages), `stripe-webhook` (plan updates) |
+| `supabase/migrations/` | tables, limits and billing columns |
+| `build/` | app icon and macOS entitlements |

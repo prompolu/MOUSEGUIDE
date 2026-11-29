@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <style>
   :root { --guide: #6c4dff; --bg: #ffffff; --ink: #16151d; --muted: #6b6878; --line: #dcd9e6; }
   @media (prefers-color-scheme: dark) { :root { --bg: #1c1b23; --ink: #f3f2f8; --muted: #a19eb0; --line: #3a3846; } }
@@ -17,6 +17,7 @@
   button { padding: 10px 16px; border-radius: 10px; border: 0; background: var(--guide); color: #fff; cursor: pointer; }
   button.secondary { background: transparent; color: var(--guide); border: 1px solid var(--guide); }
   button:focus-visible { outline: 3px solid var(--ink); }
+  #privacy { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
   #msg, #who { color: var(--muted); font-size: 13px; margin-top: 8px; min-height: 1em; }
 </style>
 </head>
@@ -30,6 +31,7 @@
   <form id="ask" class="hidden">
     <input id="question" autocomplete="off" required>
     <div class="row"><button id="go" type="submit"></button><span id="who"></span></div>
+    <p id="privacy"></p>
   </form>
   <div id="msg" role="alert"></div>
   <script src="ask.js"></script>

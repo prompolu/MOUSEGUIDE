@@ -1,10 +1,11 @@
 // Runs the real migration in an in-memory Postgres to check the daily limit and step cap.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
-const migration = readFileSync(new URL('../supabase/migrations/20261129000000_mouseguide.sql', import.meta.url), 'utf8');
+const dir = new URL('../supabase/migrations/', import.meta.url);
+const migrations = readdirSync(dir).sort().map((f) => readFileSync(new URL(f, dir), 'utf8'));
 const ALICE = '00000000-0000-0000-0000-00000000000a';
 const BOB = '00000000-0000-0000-0000-00000000000b';
 
@@ -17,7 +18,7 @@ async function db() {
     create function auth.uid() returns uuid language sql as 'select null::uuid';
     insert into auth.users values ('${ALICE}'), ('${BOB}');
   `);
-  await pg.exec(migration);
+  for (const m of migrations) await pg.exec(m);
   return pg;
 }
 
@@ -53,4 +54,12 @@ test('signed-in users cannot call the limit functions directly', async () => {
   const pg = await db();
   const r = await pg.query<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.start_task(uuid)', 'execute') as ok`);
   assert.equal(r.rows[0].ok, false);
+});
+
+test('pro users have a 200-a-day safety cap', async () => {
+  const pg = await db();
+  await pg.exec(`insert into public.profiles values ('${ALICE}', 'pro')`);
+  await pg.exec(`insert into public.tasks (user_id) select '${ALICE}' from generate_series(1, 199)`);
+  assert.ok(await start(pg, ALICE));
+  assert.equal(await start(pg, ALICE), null);
 });

@@ -12,6 +12,7 @@ $('create').textContent = S.createAccount;
 $('question').placeholder = S.askPlaceholder;
 $('question').setAttribute('aria-label', S.askPlaceholder);
 $('go').textContent = S.go;
+$('privacy').textContent = S.privacyNote;
 
 const sendAuth = (create) => {
   if (!$('auth').reportValidity()) return;

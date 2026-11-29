@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <style>
   :root { --guide: #6c4dff; --warn: #e5484d; --ink: #16151d; --paper: #ffffff; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -17,6 +17,7 @@
     border: 2px solid var(--guide); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); z-index: 6; }
   #bubble.warn { border-color: var(--warn); }
   #bubble.warn #text::before { content: "⚠ "; color: var(--warn); font-weight: 700; }
+  #caution { margin-top: 6px; color: var(--warn); font-weight: 600; font-size: 13px; }
   #keys { margin-top: 6px; display: flex; gap: 4px; flex-wrap: wrap; }
   kbd { padding: 2px 8px; border: 1px solid #c9c6d6; border-bottom-width: 3px; border-radius: 6px; background: #f6f5fb; font: 600 13px ui-monospace, Menlo, Consolas, monospace; }
   #typed { margin-top: 6px; padding: 4px 8px; background: #f1eeff; border-radius: 6px; font: 14px ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
@@ -42,7 +43,7 @@
   <svg id="cursor" class="hidden" viewBox="0 0 24 24" aria-hidden="true">
     <path d="M3 2l7.5 19 2.6-7.7L21 10.6z" fill="#6c4dff" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>
   </svg>
-  <div id="bubble" class="hidden" role="status" aria-live="polite"><div id="text"></div><div id="keys"></div><div id="typed" class="hidden"></div></div>
+  <div id="bubble" class="hidden" role="status" aria-live="polite"><div id="text"></div><div id="caution" class="hidden"></div><div id="keys"></div><div id="typed" class="hidden"></div></div>
   <div id="status" class="hidden" role="status" aria-live="polite"></div>
   <div id="controls" class="hidden"><button id="retry"></button><button id="stop"></button></div>
   <script src="overlay.js"></script>

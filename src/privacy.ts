@@ -1,4 +1,5 @@
 import { execFile, spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
+import path from 'node:path';
 import { promisify } from 'node:util';
 import { isBlocked } from './core';
 
@@ -33,7 +34,9 @@ let pending: ((line: string) => void)[] = [];
 function windowsCheck(): Promise<Front> {
   if (!ps) {
     const encoded = Buffer.from(PS, 'utf16le').toString('base64');
-    ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded]);
+    // Absolute path: a bare name could be resolved from the current folder and run a planted look-alike.
+    const exe = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    ps = spawn(exe, ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], { windowsHide: true });
     let buf = '';
     ps.stdout.on('data', (d) => {
       buf += d.toString();
@@ -65,8 +68,8 @@ end tell`;
 
 async function macCheck(): Promise<Front> {
   const [front, io] = await Promise.all([
-    run('osascript', ['-e', OSA]).then((r) => r.stdout).catch(() => null),
-    run('ioreg', ['-l', '-w', '0', '-d', '1']).then((r) => r.stdout).catch(() => ''),
+    run('/usr/bin/osascript', ['-e', OSA]).then((r) => r.stdout).catch(() => null),
+    run('/usr/sbin/ioreg', ['-l', '-w', '0', '-d', '1']).then((r) => r.stdout).catch(() => ''),
   ]);
   if (front === null) return null; // Automation/Accessibility permission missing
   const [app = '', title = ''] = front.trim().split('\n');

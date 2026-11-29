@@ -174,3 +174,37 @@ export function createDetector(ins: Instruction) {
     },
   };
 }
+
+// Defense against instructions planted in on-screen text (prompt injection): a guide step that has the user
+// run commands, open a run box or download executables gets a red warning, whatever Claude said.
+const DANGEROUS_TEXT = [
+  /\b(powershell|pwsh|cmd(\.exe)?\s*\/[ck]|bash|zsh|sh\s+-c|curl|wget|iwr|irm|iex|invoke-(webrequest|restmethod|expression)|mshta|rundll32|regsvr32|certutil|bitsadmin|wscript|cscript|osascript|sudo|chmod|xattr|launchctl|schtasks|reg\s+(add|delete)|net\s+(user|localgroup)|set-mppreference|add-mppreference)\b/i,
+  /\|\s*(sh|bash|zsh|iex|python3?|node)\b/i,     // piping into an interpreter
+  /[A-Za-z0-9+/=]{60,}/,                         // long encoded blob
+  /\.(exe|msi|bat|cmd|ps1|vbs|js|scr|hta|dmg|pkg|sh|command|app)(\s|$|["'?#])/i, // executable file names or links
+];
+const DANGEROUS_KEYS = new Set(['super+r', 'win+r', 'meta+r', 'super+x', 'win+x', 'ctrl+alt+t']); // Run box, admin menu, terminal
+
+export function isDangerous(name: string, input: Record<string, unknown>): boolean {
+  const text = typeof input.text === 'string' ? input.text : '';
+  if (name === 'type') return DANGEROUS_TEXT.some((re) => re.test(text));
+  if (name === 'key' || name === 'hold_key') return DANGEROUS_KEYS.has(text.toLowerCase().replace(/\s+/g, ''));
+  return false;
+}
+
+// Private zones arrive from a renderer page: accept only sane rectangles inside the screen.
+export function cleanZones(v: unknown): Rect[] {
+  if (!Array.isArray(v)) return [];
+  const ok = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
+  return v.slice(0, 50).filter((z): z is Rect => !!z && ok(z.x) && ok(z.y) && ok(z.width) && ok(z.height)
+    && z.width > 0 && z.height > 0 && z.x + z.width <= 1.0001 && z.y + z.height <= 1.0001)
+    .map(({ x, y, width, height }) => ({ x, y, width, height }));
+}
+
+// Only Stripe's own pages may be opened from the app's billing menu.
+export function isStripeUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && (u.hostname === 'stripe.com' || u.hostname.endsWith('.stripe.com'));
+  } catch { return false; }
+}

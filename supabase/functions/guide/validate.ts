@@ -1,6 +1,8 @@
 // Checks a request from the desktop app before it reaches Claude. No imports, so Node tests can load it.
 
 export const MAX_BODY_BYTES = 25_000_000;
+const MAX_IMAGES = 60;          // a 40-step task needs about 45
+const MAX_TEXT = 200_000;       // characters of text across the whole conversation
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // deno-lint-ignore no-explicit-any
@@ -19,6 +21,34 @@ function userBlockOk(b: Any): boolean {
   return false;
 }
 
+// Reads the request body but gives up past `max` bytes, even when the client sends no Content-Length.
+export async function readCapped(req: Request, max: number): Promise<string | null> {
+  const reader = req.body?.getReader();
+  if (!reader) return '';
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) { await reader.cancel(); return null; }
+    chunks.push(value);
+  }
+  return new Blob(chunks as BlobPart[]).text();
+}
+
+// Counts images and text characters anywhere in the conversation.
+function measure(v: Any, acc = { images: 0, text: 0 }) {
+  if (Array.isArray(v)) v.forEach((x) => measure(x, acc));
+  else if (v && typeof v === 'object') {
+    if (v.type === 'image') acc.images++;
+    if (typeof v.text === 'string') acc.text += v.text.length;
+    if (Array.isArray(v.content) || typeof v.content === 'object') measure(v.content, acc);
+    else if (typeof v.content === 'string') acc.text += v.content.length;
+  }
+  return acc;
+}
+
 // Returns an error code, or null when the body is fine.
 export function checkBody(body: Any): string | null {
   if (!body || typeof body !== 'object') return 'bad_body';
@@ -30,8 +60,10 @@ export function checkBody(body: Any): string | null {
     const m = messages[i];
     // Strict user/assistant alternation: no role "system" messages from the client.
     if (m?.role !== (i % 2 === 0 ? 'user' : 'assistant') || !Array.isArray(m.content)) return 'bad_messages';
-    if (m.role === 'user' && !m.content.every(userBlockOk)) return 'bad_content';
+    if (m.role === 'user' && (m.content.length === 0 || !m.content.every(userBlockOk))) return 'bad_content';
   }
   if (messages[messages.length - 1].role !== 'user') return 'bad_messages';
+  const { images, text } = measure(messages);
+  if (images > MAX_IMAGES || text > MAX_TEXT) return 'too_large';
   return null;
 }
