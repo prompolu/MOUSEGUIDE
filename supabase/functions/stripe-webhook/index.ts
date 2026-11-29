@@ -5,7 +5,8 @@ import Stripe from 'npm:stripe@23.2.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { planChange, planFor } from './plan.ts';
 
-const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
+const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
+const stripe = stripeKey ? new Stripe(stripeKey) : null; // null until the Stripe secrets are set
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 Deno.serve(async (req) => {
@@ -18,6 +19,7 @@ Deno.serve(async (req) => {
     );
   }
 
+  if (!stripe) return new Response('billing not configured', { status: 503 });
   let event;
   try {
     event = await stripe.webhooks.constructEventAsync(

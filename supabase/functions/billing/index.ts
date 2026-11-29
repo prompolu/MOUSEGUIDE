@@ -2,7 +2,8 @@
 import Stripe from 'npm:stripe@23.2.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 
-const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!);
+const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
+const stripe = stripeKey ? new Stripe(stripeKey) : null; // null until the Stripe secrets are set
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const landing = `${Deno.env.get('SUPABASE_URL')}/functions/v1/stripe-webhook`;
 
@@ -11,6 +12,7 @@ const json = (body: unknown, status = 200) =>
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
+  if (!stripe) return json({ error: 'billing_not_configured' }, 503);
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   const { data: auth } = await admin.auth.getUser(token);
   const user = auth?.user;
