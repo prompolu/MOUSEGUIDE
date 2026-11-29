@@ -19,7 +19,11 @@ desktop app (Electron)                          Supabase (your server)          
  └─ fresh screenshot → next step … until Claude says it's done
 ```
 
-**The AI** is Claude Opus 5.5 from Anthropic. It is called only from the Supabase `guide` function, which holds the API key, the model choice and the instructions. The desktop app never sees the key. Claude uses Anthropic's computer-use toolset to read the screenshot and pick the next action, but none of those actions are executed. Each one becomes an instruction on screen, and the step result reports what the user actually did.
+**The AI** is chosen on the server, in the Supabase `guide` function, which holds the key, the model and the instructions. The desktop app never sees the key.
+- **Google Gemini (default, free tier):** used when the `GEMINI_API_KEY` secret is set. The model is `GEMINI_MODEL`, which defaults to `gemini-flash-latest`. It gets the question, a log of the steps so far and the latest screenshot, and answers with the next step. On the free tier Google may use what is sent, screenshots included, to improve its services, and the app tells users so.
+- **Claude Opus 5.5 (Anthropic):** used when `ANTHROPIC_API_KEY` is set instead, or `AI_PROVIDER=claude`. It uses Anthropic's computer-use toolset and is more precise at finding buttons. API usage is billed separately from a claude.ai plan.
+
+Either way, the AI never executes anything: each action becomes an instruction on screen, and the step result reports what the user actually did.
 
 **Login** is email and password through Supabase Auth. The first time you press the shortcut, the box shows *Sign in* and *Create account*. New accounts must confirm their email address. The session is stored encrypted with the OS key store and refreshes itself. *Sign out* is in the tray menu. The server checks the sign-in on every request.
 
@@ -98,14 +102,14 @@ supabase config push
 ```
 
 ```bash
-supabase secrets set ANTHROPIC_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_ID=...
+supabase secrets set GEMINI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_ID=...
 ```
 
 ```bash
 supabase functions deploy guide billing stripe-webhook
 ```
 
-`config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
+Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANTHROPIC_API_KEY` to use Claude. The Stripe secrets are only needed for Pro. `config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
 
 ### 2. Stripe (for Pro)
 

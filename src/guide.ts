@@ -196,7 +196,7 @@ export async function runTask(question: string, ui: Ui): Promise<void> {
   } catch (e) {
     if (e instanceof Stopped) return ui.finish('');
     const code = e instanceof backend.GuideError ? e.code : (e as Error).message;
-    const key = ({ daily_limit: 'limit', task_over: 'taskOver', network: 'network', 'screen-permission': 'screenPermission', 'input-permission': 'inputPermission' } as Record<string, string>)[code];
+    const key = ({ daily_limit: 'limit', task_over: 'taskOver', network: 'network', busy: 'busy', 'screen-permission': 'screenPermission', 'input-permission': 'inputPermission' } as Record<string, string>)[code];
     console.error('task failed:', e);
     ui.finish(t(key ?? 'serverError'));
   } finally {
