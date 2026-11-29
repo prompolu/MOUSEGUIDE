@@ -1,0 +1,87 @@
+import { execFile, spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
+import { promisify } from 'node:util';
+import { isBlocked } from './core';
+
+const run = promisify(execFile);
+
+export interface PrivacyState { paused: boolean; reason?: 'app' | 'password' | 'unknown' }
+type Front = { app: string; title: string; password: boolean } | null; // null: couldn't check
+
+// Windows: one long-lived PowerShell answers each check with the foreground app, window title and whether
+// the focused control is a password field (UI Automation IsPassword).
+const PS = String.raw`
+Add-Type -AssemblyName UIAutomationClient
+Add-Type @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class MgWin {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+}
+'@
+while ($null -ne [Console]::In.ReadLine()) {
+  $h = [MgWin]::GetForegroundWindow(); $sb = New-Object Text.StringBuilder 512
+  [void][MgWin]::GetWindowText($h, $sb, 512); $p = [uint32]0; [void][MgWin]::GetWindowThreadProcessId($h, [ref]$p)
+  $app = try { (Get-Process -Id $p).ProcessName } catch { '' }
+  $pw = try { [System.Windows.Automation.AutomationElement]::FocusedElement.Current.IsPassword } catch { $false }
+  [Console]::Out.WriteLine((@{ app = $app; title = $sb.ToString(); password = [bool]$pw } | ConvertTo-Json -Compress))
+}`;
+
+let ps: ChildProcessWithoutNullStreams | null = null;
+let pending: ((line: string) => void)[] = [];
+
+function windowsCheck(): Promise<Front> {
+  if (!ps) {
+    const encoded = Buffer.from(PS, 'utf16le').toString('base64');
+    ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded]);
+    let buf = '';
+    ps.stdout.on('data', (d) => {
+      buf += d.toString();
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); pending.shift()?.(line); }
+    });
+    const fail = () => { ps = null; pending.forEach((r) => r('')); pending = []; };
+    ps.on('exit', fail);
+    ps.on('error', fail); // e.g. PowerShell missing: report "couldn't check" instead of crashing
+  }
+  return new Promise((resolve) => {
+    pending.push((line) => {
+      try { resolve(JSON.parse(line)); } catch { resolve(null); }
+    });
+    ps!.stdin.write('check\n');
+  });
+}
+
+// macOS: front app + window title from System Events, and Secure Event Input, which macOS turns on while a
+// password field has focus.
+const OSA = `tell application "System Events"
+  set p to first process whose frontmost is true
+  set t to ""
+  try
+    set t to name of front window of p
+  end try
+  return (name of p) & linefeed & t
+end tell`;
+
+async function macCheck(): Promise<Front> {
+  const [front, io] = await Promise.all([
+    run('osascript', ['-e', OSA]).then((r) => r.stdout).catch(() => null),
+    run('ioreg', ['-l', '-w', '0', '-d', '1']).then((r) => r.stdout).catch(() => ''),
+  ]);
+  if (front === null) return null; // Automation/Accessibility permission missing
+  const [app = '', title = ''] = front.trim().split('\n');
+  return { app, title, password: io.includes('kCGSSessionSecureInputPID') };
+}
+
+// Checked before every screenshot. When paused, nothing is captured or sent. Fails closed.
+export async function check(): Promise<PrivacyState> {
+  const s = process.platform === 'win32' ? await windowsCheck()
+    : process.platform === 'darwin' ? await macCheck()
+    : { app: '', title: '', password: false }; // shortcut: Linux has no checks, only used for development
+  if (!s) return { paused: true, reason: 'unknown' };
+  if (s.password) return { paused: true, reason: 'password' };
+  if (isBlocked(s.app, s.title)) return { paused: true, reason: 'app' };
+  return { paused: false };
+}
+
+export function stop(): void { ps?.kill(); ps = null; }

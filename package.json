@@ -1,0 +1,23 @@
+{
+  "name": "mouseguide",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Live on-screen AI guide: a second cursor shows you where to click, step by step, inside any app.",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p .",
+    "start": "npm run build && electron .",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.119.2",
+    "uiohook-napi": "1.5.5"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "@electric-sql/pglite": "0.6.1",
+    "@types/node": "22.20.7",
+    "electron": "45.5.0",
+    "typescript": "5.9.3"
+  }
+}

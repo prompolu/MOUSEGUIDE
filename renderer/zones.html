@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: rgba(22, 21, 29, .45); cursor: crosshair; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .zone { position: absolute; background: rgba(128, 128, 128, .85); border: 2px dashed #fff; box-sizing: border-box; cursor: pointer; }
+  .zone.drawing { cursor: crosshair; }
+  #bar { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center;
+    max-width: 760px; padding: 10px 14px; background: #fff; color: #16151d; border: 2px solid #6c4dff; border-radius: 12px; cursor: default; }
+  button { font: inherit; padding: 8px 14px; border-radius: 10px; border: 0; background: #6c4dff; color: #fff; cursor: pointer; white-space: nowrap; }
+  button.secondary { background: transparent; color: #6c4dff; border: 1px solid #6c4dff; }
+</style>
+</head>
+<body>
+  <div id="bar"><span id="help"></span><button id="save"></button><button id="cancel" class="secondary"></button></div>
+  <script src="zones.js"></script>
+</body>
+</html>

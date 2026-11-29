@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<style>
+  :root { --guide: #6c4dff; --bg: #ffffff; --ink: #16151d; --muted: #6b6878; --line: #dcd9e6; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1c1b23; --ink: #f3f2f8; --muted: #a19eb0; --line: #3a3846; } }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { box-sizing: border-box; padding: 20px; border: 2px solid var(--guide); border-radius: 14px; -webkit-app-region: drag; }
+  input, button { -webkit-app-region: no-drag; font: inherit; }
+  .hidden { display: none !important; }
+  h1 { margin: 0 0 12px; font-size: 17px; }
+  input { width: 100%; box-sizing: border-box; padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); }
+  input:focus { outline: 2px solid var(--guide); border-color: transparent; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  button { padding: 10px 16px; border-radius: 10px; border: 0; background: var(--guide); color: #fff; cursor: pointer; }
+  button.secondary { background: transparent; color: var(--guide); border: 1px solid var(--guide); }
+  button:focus-visible { outline: 3px solid var(--ink); }
+  #msg, #who { color: var(--muted); font-size: 13px; margin-top: 8px; min-height: 1em; }
+</style>
+</head>
+<body>
+  <form id="auth" class="hidden">
+    <h1 id="authTitle"></h1>
+    <input id="email" type="email" autocomplete="username" required>
+    <input id="password" type="password" autocomplete="current-password" minlength="8" required>
+    <div class="row"><button id="signIn" type="submit"></button><button id="create" type="button" class="secondary"></button></div>
+  </form>
+  <form id="ask" class="hidden">
+    <input id="question" autocomplete="off" required>
+    <div class="row"><button id="go" type="submit"></button><span id="who"></span></div>
+  </form>
+  <div id="msg" role="alert"></div>
+  <script src="ask.js"></script>
+</body>
+</html>
