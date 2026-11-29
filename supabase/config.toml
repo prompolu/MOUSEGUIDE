@@ -5,11 +5,22 @@ project_id = "mouseguide"
 enable_signup = true
 minimum_password_length = 8
 password_requirements = "letters_digits"
+additional_redirect_urls = ["mouseguide://auth-callback"] # Google / Apple sign-in returns to the app
 
 [auth.email]
 enable_signup = true
 enable_confirmations = true   # an account works only after its email address is confirmed
 secure_password_change = true # changing the password needs a recent sign-in
+
+# Emails carry a code typed into the app instead of a link (no web page needed).
+[auth.email.template.confirmation]
+subject = "Your MouseGuide code"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your MouseGuide password"
+content_path = "./supabase/templates/recovery.html"
+
 
 [functions.guide]
 verify_jwt = true
@@ -20,3 +31,6 @@ verify_jwt = true
 # Stripe signs its requests instead of sending a Supabase JWT.
 [functions.stripe-webhook]
 verify_jwt = false
+
+[functions.account]
+verify_jwt = true

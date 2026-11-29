@@ -8,8 +8,9 @@ const SEND = new Set([
   'bubble:press', 'bubble:drag', 'bubble:release', 'bubble:menu',
 ]);
 const INVOKE = new Set([
-  'app:state', 'auth:submit', 'auth:signout', 'task:start', 'history:clear', 'billing:open',
+  'app:state', 'auth:submit', 'auth:signout', 'chat:get', 'chat:send', 'chat:choose', 'history:clear', 'billing:open',
   'zones:open', 'settings:set', 'onboarding:done', 'perm:request', 'app:relaunch',
+  'auth:verify', 'auth:reset', 'auth:resend', 'auth:oauth', 'account:delete',
 ]);
 const RECEIVE = new Set([
   'ask:state', 'overlay:status', 'overlay:step', 'overlay:finish', 'overlay:hide', 'zones:init',

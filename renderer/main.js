@@ -1,21 +1,35 @@
-// Main window: history sidebar, home question box, settings, and the first-run walkthrough.
+// Main window: conversations sidebar, chat with live/written guide offers, settings, and first-run sign-in.
 const S = window.mg.strings;
 const $ = (id) => document.getElementById(id);
 const text = (id, s) => { $(id).textContent = s; };
 const show = (id, on) => $(id).classList.toggle('hidden', !on);
+const each = (sel, fn) => document.querySelectorAll(sel).forEach(fn);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 let state = null;
+let current = null;      // open conversation id
+let shareNext = false;   // attach a screenshot to the next message
 
 // ---------- static text ----------
-text('newLabel', S.newTask);
+text('newLabel', S.newChat);
 text('recentLabel', S.recent);
 text('sub', S.homeSub);
 $('question').placeholder = S.homePlaceholder;
 $('question').setAttribute('aria-label', S.homeSub);
 $('send').setAttribute('aria-label', S.go);
+$('share').setAttribute('aria-label', S.shareScreen);
+$('share').title = S.shareScreen;
+text('shareNote', S.shareOn);
 text('homeNote', S.privacyNote);
 text('settingsTitle', S.settings);
 text('accountTitle', S.account);
 text('signOut', S.signOut);
+text('deleteLabel', S.deleteAccount);
+text('deleteBtn', S.deleteAccount);
+text('deleteWarn', S.deleteWarn);
+$('deletePassword').placeholder = S.passwordToConfirm;
+$('deletePassword').setAttribute('aria-label', S.passwordToConfirm);
+text('deleteConfirm', S.deleteConfirm);
+text('deleteCancel', S.cancel);
 text('privacyTitle2', S.privacy);
 text('privacyText', S.privacyNote);
 text('zonesLabel', S.trayZones.replace('…', ''));
@@ -35,11 +49,10 @@ text('privacyTitle', S.privacyTitle);
 text('privacySent', S.privacySent);
 text('privacyNever', S.privacyNever);
 text('permsTitle', S.permsTitle);
-const each = (sel, fn) => document.querySelectorAll(sel).forEach(fn);
-each('.permScreenLabel', (el) => { el.textContent = S.permScreen; });
-each('.permInputLabel', (el) => { el.textContent = S.permInput; });
-each('.permsRestart', (el) => { el.textContent = S.permsRestart; });
-each('.restart', (el) => { el.textContent = S.restartApp; el.onclick = () => mg.invoke('app:relaunch'); });
+each('.permScreenLabel', (e) => { e.textContent = S.permScreen; });
+each('.permInputLabel', (e) => { e.textContent = S.permInput; });
+each('.permsRestart', (e) => { e.textContent = S.permsRestart; });
+each('.restart', (e) => { e.textContent = S.restartApp; e.onclick = () => mg.invoke('app:relaunch'); });
 text('permsSettingsTitle', S.permsSettingsTitle);
 show('permsSection', mg.platform === 'darwin');
 text('ob2Back', S.back);
@@ -51,11 +64,21 @@ $('passwordIn').placeholder = S.password;
 $('passwordIn').setAttribute('aria-label', S.password);
 text('signIn', S.signIn);
 text('create', S.createAccount);
+text('forgot', S.forgotPassword);
+text('google', S.google);
+text('apple', S.apple);
+text('orLabel', S.orLabel);
+$('codeIn').placeholder = S.codeLabel;
+$('codeIn').setAttribute('aria-label', S.codeLabel);
+$('newPasswordIn').placeholder = S.newPassword;
+$('newPasswordIn').setAttribute('aria-label', S.newPassword);
+text('resend', S.resendCode);
+text('codeBack', S.back);
 text('finish', S.start);
 if (mg.platform === 'linux') show('loginRow', false);
 
 for (const key of ['ex1', 'ex2', 'ex3', 'ex4']) {
-  const chip = Object.assign(document.createElement('button'), { type: 'button', className: 'chip', textContent: S[key] });
+  const chip = el('button', { type: 'button', className: 'chip', textContent: S[key] });
   chip.onclick = () => { $('question').value = S[key]; $('question').focus(); };
   $('chips').append(chip);
 }
@@ -65,6 +88,38 @@ const greeting = () => {
   return h < 12 ? S.greetMorning : h < 18 ? S.greetAfternoon : S.greetEvening;
 };
 
+// ---------- safe formatting of AI answers: built from DOM nodes only, never parsed as HTML ----------
+function inline(str, parent) {
+  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last = 0, m;
+  while ((m = re.exec(str))) {
+    if (m.index > last) parent.append(str.slice(last, m.index));
+    const tok = m[0];
+    parent.append(el(tok[0] === '`' ? 'code' : 'strong', { textContent: tok.slice(tok[0] === '`' ? 1 : 2, tok[0] === '`' ? -1 : -2) }));
+    last = m.index + tok.length;
+  }
+  if (last < str.length) parent.append(str.slice(last));
+}
+function formatted(str) {
+  const box = el('div');
+  let list = null;
+  for (const raw of str.split('\n')) {
+    const line = raw.trimEnd();
+    const item = line.match(/^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/);
+    if (item) {
+      const tag = item[1] ? 'ol' : 'ul';
+      if (!list || list.tagName.toLowerCase() !== tag) { list = el(tag); box.append(list); }
+      const li = el('li'); inline(item[2], li); list.append(li);
+      continue;
+    }
+    list = null;
+    if (!line.trim()) continue;
+    const h = line.match(/^#{1,4}\s+(.*)$/);
+    const p = el(h ? 'h3' : 'p'); inline(h ? h[1] : line, p); box.append(p);
+  }
+  return box;
+}
+
 // ---------- views ----------
 function view(name) {
   show('home', name === 'home');
@@ -73,25 +128,20 @@ function view(name) {
 }
 
 function render() {
-  const { email, plan, history, settings, perms, version } = state;
+  const { email, plan, conversations, settings, perms, version, providers } = state;
   text('greet', greeting());
 
-  // sidebar
+  // sidebar: conversations, newest first
   const list = $('history');
   list.replaceChildren();
-  if (!history.length) list.append(Object.assign(document.createElement('li'), { className: 'empty', textContent: S.noHistory }));
-  for (const item of history) {
-    const li = document.createElement('li');
-    li.tabIndex = 0;
-    const when = new Date(item.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-    const status = { done: S.statusDone, stopped: S.statusStopped, failed: S.statusFailed }[item.status] ?? '';
-    li.append(Object.assign(document.createElement('span'), { className: 'q', textContent: item.q }));
-    li.append(Object.assign(document.createElement('span'), { className: 'meta', textContent: `${when} · ${status}` }));
+  if (!conversations.length) list.append(el('li', { className: 'empty', textContent: S.noHistory }));
+  for (const c of conversations) {
+    const when = new Date(c.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    const li = el('li', { tabIndex: 0, className: c.id === current ? 'active' : '' },
+      el('span', { className: 'q', textContent: c.title }), el('span', { className: 'meta', textContent: when }));
     li.onclick = li.onkeydown = (e) => {
       if (e.type === 'keydown' && e.key !== 'Enter') return;
-      view('home');
-      $('question').value = item.q; // ask again with one press of Enter
-      $('question').focus();
+      openConversation(c.id);
     };
     list.append(li);
   }
@@ -103,48 +153,135 @@ function render() {
   text('sEmail', email ?? '');
   text('sPlan', plan === 'pro' ? S.planPro : S.planFree);
   text('billing', plan === 'pro' ? S.manage : S.upgrade);
+  show('deletePassword', state.passwordUser);
   $('openAtLogin').checked = settings.openAtLogin;
   renderShortcut(settings.shortcut);
   $('language').value = settings.language;
   text('version', `MouseGuide ${version}`);
 
   // first run, or signed out
+  show('oauth', providers.google || providers.apple);
+  show('google', providers.google);
+  show('apple', providers.apple);
   const needsOnboarding = !state.onboarded || !email;
   show('onboarding', needsOnboarding);
   if (needsOnboarding && !$('onboarding').dataset.started) {
     $('onboarding').dataset.started = '1';
     step(state.onboarded ? 3 : 1); // a returning user who signed out only needs to sign in again
   }
+  if (!needsOnboarding && $('onboarding').dataset.awaitingOauth) { delete $('onboarding').dataset.awaitingOauth; finishSignIn(); }
   renderPerms(perms);
 }
 
-const refresh = async () => { state = await mg.invoke('app:state'); render(); };
+const refresh = async () => {
+  state = await mg.invoke('app:state');
+  render();
+  renderThread(current ? await mg.invoke('chat:get', current) : null);
+};
 
-// ---------- home ----------
-$('compose').onsubmit = (e) => {
+// ---------- chat ----------
+async function openConversation(id) {
+  current = id;
+  $('question').value = '';
+  await refresh();
+  view('home');
+}
+
+function renderThread(c) {
+  const chatting = !!c && (c.messages.length > 0 || c.pending);
+  $('home').classList.toggle('chatting', chatting);
+  show('thread', chatting);
+  text('chatError', c?.error ?? '');
+  show('chatError', !!c?.error);
+  if (c?.draft && !$('question').value) $('question').value = c.draft;
+  const t = $('thread');
+  t.replaceChildren();
+  if (!c) return;
+  c.messages.forEach((m, i) => t.append(message(c, m, i)));
+  if (c.pending) t.append(el('div', { className: 'msg assistant typing', textContent: S.thinkingChat }));
+  t.scrollTop = t.scrollHeight;
+}
+
+function message(c, m, i) {
+  if (m.role === 'user') {
+    const box = el('div', { className: 'msg user' }, m.text);
+    if (m.shared) box.append(el('span', { className: 'tag', textContent: `🖥 ${S.screenShared}` }));
+    return box;
+  }
+  const box = el('div', { className: 'msg assistant' });
+  if (m.text) box.append(formatted(m.text));
+  if (m.howto) box.append(choiceCard(c, m, i));
+  return box;
+}
+
+// Under a "how do I…" answer: live guide on the screen, or the written steps.
+function choiceCard(c, m, i) {
+  const choose = (choice) => mg.invoke('chat:choose', { id: c.id, index: i, choice });
+  const btn = (label, cls, choice) => { const b = el('button', { type: 'button', className: `btn ${cls}`, textContent: label }); b.onclick = () => choose(choice); return b; };
+  const card = el('div', { className: 'choice' });
+  if (m.choice === 'written') {
+    card.append(el('ol', {}, ...m.howto.steps.map((s) => { const li = el('li'); inline(s, li); return li; })));
+    card.append(el('div', { className: 'actions' }, btn(S.liveInstead, 'secondary', 'live')));
+  } else if (m.choice === 'live') {
+    const status = { running: S.liveRunning, done: S.liveDone, stopped: S.liveStopped, failed: S.liveFailed }[m.guide] ?? '';
+    card.append(el('p', { textContent: status }));
+    if (m.guide !== 'running') card.append(el('div', { className: 'actions' }, btn(S.writtenGuide, 'secondary', 'written'), btn(S.liveGuide, 'secondary', 'live')));
+  } else {
+    card.append(el('strong', { textContent: S.guideChoice }));
+    card.append(el('div', { className: 'actions' }, btn(`▶ ${S.liveGuide}`, '', 'live'), btn(S.writtenGuide, 'secondary', 'written')));
+  }
+  return card;
+}
+
+function setShare(on) {
+  shareNext = on;
+  $('share').setAttribute('aria-pressed', String(on));
+  show('shareNote', on);
+}
+$('share').onclick = () => setShare(!shareNext);
+
+$('compose').onsubmit = async (e) => {
   e.preventDefault();
   const q = $('question').value.trim();
   if (!q) return;
   $('question').value = '';
-  mg.invoke('task:start', q);
+  const share = shareNext;
+  setShare(false);
+  current = await mg.invoke('chat:send', { id: current, text: q, share });
+  refresh();
 };
 $('question').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('compose').requestSubmit(); }
 });
-$('new').onclick = () => { $('question').value = ''; view('home'); };
+$('new').onclick = () => { current = null; $('question').value = ''; setShare(false); refresh(); view('home'); };
 $('account').onclick = () => view('settings');
 
 // ---------- settings ----------
 $('billing').onclick = () => mg.invoke('billing:open');
-$('signOut').onclick = async () => { await mg.invoke('auth:signout'); delete $('onboarding').dataset.started; refresh(); };
+$('signOut').onclick = async () => { await mg.invoke('auth:signout'); current = null; delete $('onboarding').dataset.started; refresh(); };
 $('zones').onclick = () => mg.invoke('zones:open');
-$('clear').onclick = async () => { await mg.invoke('history:clear'); refresh(); };
+$('clear').onclick = async () => { await mg.invoke('history:clear'); current = null; refresh(); };
 $('openAtLogin').onchange = (e) => mg.invoke('settings:set', { key: 'openAtLogin', value: e.target.checked });
 $('language').onchange = (e) => mg.invoke('settings:set', { key: 'language', value: e.target.value });
 
+// Account deletion: asks again, and for the password when the account has one.
+$('deleteBtn').onclick = () => { show('deleteForm', true); text('deleteMsg', ''); (state.passwordUser ? $('deletePassword') : $('deleteConfirm')).focus(); };
+$('deleteCancel').onclick = () => { show('deleteForm', false); $('deletePassword').value = ''; };
+$('deleteForm').onsubmit = async (e) => {
+  e.preventDefault();
+  text('deleteMsg', '…');
+  const res = await mg.invoke('account:delete', { password: $('deletePassword').value });
+  $('deletePassword').value = '';
+  if (!res?.ok) return text('deleteMsg', res?.message ?? S.serverError);
+  show('deleteForm', false);
+  current = null;
+  delete $('onboarding').dataset.started;
+  refresh();
+};
+
 function renderShortcut(accel) {
   const keys = accel.replace('CommandOrControl', mg.platform === 'darwin' ? '⌘' : 'Ctrl').split('+');
-  $('shortcutBtn').replaceChildren(...keys.map((k) => Object.assign(document.createElement('kbd'), { textContent: k })));
+  $('shortcutBtn').replaceChildren(...keys.map((k) => el('kbd', { textContent: k })));
 }
 
 // Press-to-record: the next key combination with at least one modifier becomes the shortcut.
@@ -170,7 +307,7 @@ addEventListener('keydown', async (e) => {
   refresh();
 });
 
-// ---------- first run ----------
+// ---------- first run & sign-in ----------
 function step(n) {
   ['1', '2', '3'].forEach((k) => show(`ob${k}`, String(n) === k));
   show('perms', mg.platform === 'darwin');
@@ -191,16 +328,73 @@ function renderPerms(p) {
 }
 each('[data-perm]', (b) => { b.onclick = async () => renderPerms(await mg.invoke('perm:request', b.dataset.perm)); });
 
+// Codes by email: 'signup' confirms a new account, 'recovery' resets a forgotten password.
+let codeType = null;
+function askCode(type) {
+  codeType = type;
+  show('auth', false); show('oauth', false); show('codeForm', true);
+  show('newPasswordIn', type === 'recovery');
+  $('newPasswordIn').required = type === 'recovery';
+  text('codeText', S.codeSent.replace('{email}', $('emailIn').value.trim()));
+  text('codeHint', type === 'signup' ? S.codeOrLink : '');
+  text('confirmCode', type === 'recovery' ? S.setPassword : S.confirm);
+  $('codeIn').value = '';
+  $('codeIn').focus();
+}
+function backToSignIn() {
+  codeType = null;
+  show('codeForm', false); show('auth', true);
+  show('oauth', state.providers.google || state.providers.apple);
+  text('authMsg', '');
+}
+function finishSignIn() {
+  show('auth', false); show('oauth', false); show('codeForm', false); show('finishRow', true);
+  text('authMsg', '');
+  $('finish').focus();
+}
+
 async function auth(create) {
   if (!$('auth').reportValidity()) return;
   text('authMsg', '…');
   const res = await mg.invoke('auth:submit', { email: $('emailIn').value.trim(), password: $('passwordIn').value, create });
   $('passwordIn').value = '';
+  if (res?.email) return finishSignIn();
+  if (create && !res?.error) { text('authMsg', ''); return askCode('signup'); }
   text('authMsg', res?.message ?? '');
-  if (res?.email) { show('auth', false); show('finishRow', true); $('finish').focus(); }
 }
 $('auth').onsubmit = (e) => { e.preventDefault(); auth(false); };
 $('create').onclick = () => auth(true);
+$('forgot').onclick = async () => {
+  if (!$('emailIn').checkValidity()) { $('emailIn').reportValidity(); return; }
+  text('authMsg', '…');
+  const res = await mg.invoke('auth:reset', { email: $('emailIn').value.trim() });
+  if (res?.message) return text('authMsg', res.message);
+  text('authMsg', '');
+  askCode('recovery');
+};
+$('codeForm').onsubmit = async (e) => {
+  e.preventDefault();
+  text('authMsg', '…');
+  const res = await mg.invoke('auth:verify', {
+    email: $('emailIn').value.trim(), code: $('codeIn').value.trim(), type: codeType, password: $('newPasswordIn').value,
+  });
+  $('newPasswordIn').value = '';
+  if (res?.email) return finishSignIn();
+  text('authMsg', res?.message ?? '');
+};
+$('resend').onclick = async () => {
+  const res = await mg.invoke(codeType === 'recovery' ? 'auth:reset' : 'auth:resend', { email: $('emailIn').value.trim() });
+  text('authMsg', res?.message ?? S.codeResent);
+};
+$('codeBack').onclick = backToSignIn;
+for (const provider of ['google', 'apple']) {
+  $(provider).onclick = async () => {
+    text('authMsg', S.oauthWaiting);
+    $('onboarding').dataset.awaitingOauth = '1'; // the browser comes back to MouseGuide, which refreshes this page
+    const res = await mg.invoke('auth:oauth', provider);
+    if (res?.message) { delete $('onboarding').dataset.awaitingOauth; text('authMsg', res.message); }
+  };
+}
 $('finish').onclick = async () => {
   await mg.invoke('onboarding:done');
   delete $('onboarding').dataset.started;
@@ -209,6 +403,6 @@ $('finish').onclick = async () => {
   view('home');
 };
 
-mg.on('state:changed', refresh);
+mg.on('state:changed', (d) => { if (d?.open) current = d.open; refresh(); });
 addEventListener('focus', refresh);
 refresh().then(() => view('home'));

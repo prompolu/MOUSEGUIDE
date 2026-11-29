@@ -52,6 +52,35 @@
   .switch { width: 18px; height: 18px; accent-color: var(--accent); }
   #version { text-align: center; font-size: 12px; }
 
+  /* Chat */
+  #home.chatting { justify-content: flex-start; height: 100%; padding-top: 44px; padding-bottom: 18px; }
+  #home.chatting #intro, #home.chatting #chips, #home.chatting #homeNote { display: none; }
+  #thread { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 8px 2px 18px; }
+  .msg.user { align-self: flex-end; max-width: 80%; background: var(--panel); border: 1px solid var(--line); border-radius: 16px 16px 4px 16px; padding: 9px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.assistant { line-height: 1.6; overflow-wrap: anywhere; }
+  .msg.assistant p { margin: 0 0 8px; }
+  .msg.assistant h3 { font-size: 17px; margin: 10px 0 6px; }
+  .msg.assistant ul, .msg.assistant ol { margin: 0 0 8px; padding-left: 22px; }
+  .msg.assistant code { font: 13px ui-monospace, Menlo, Consolas, monospace; background: var(--panel); border-radius: 4px; padding: 1px 4px; }
+  .msg .tag { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .typing { color: var(--muted); font-style: italic; }
+  .choice { margin-top: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; box-shadow: var(--shadow); }
+  .choice .actions { margin-top: 10px; }
+  .choice ol { margin: 6px 0 0; padding-left: 22px; }
+  .choice ol li { margin: 4px 0; }
+  #chatError { color: var(--warn); font-size: 13.5px; margin: 0 4px 8px; }
+  .composer .tool { flex: none; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); display: grid; place-items: center; }
+  .composer .tool svg { width: 18px; height: 18px; }
+  .composer .tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  #shareNote { font-size: 12.5px; color: var(--accent); margin: 6px 6px 0; }
+  .history li.active { background: var(--line); }
+  #home { height: 100%; }
+  .btn.danger-solid { background: var(--warn); color: #fff; }
+  #deleteForm { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
+  #deleteMsg { color: var(--warn); font-size: 13px; margin: 0; }
+  .ob .wide { width: 100%; margin-bottom: 8px; }
+  .ob .or { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
+
   /* First run */
   #onboarding { position: fixed; inset: 0; background: var(--bg); display: grid; place-items: center; z-index: 5; padding: 48px 24px; overflow-y: auto; }
   .ob { width: 100%; max-width: 480px; }
@@ -83,12 +112,15 @@
 
     <main>
       <section id="home" class="view">
-        <h1 id="greet"></h1>
-        <p id="sub"></p>
+        <div id="intro"><h1 id="greet"></h1><p id="sub"></p></div>
+        <div id="thread" class="hidden" aria-live="polite"></div>
+        <p id="chatError" class="hidden" role="alert"></p>
         <form id="compose" class="composer">
           <textarea id="question" rows="2" required></textarea>
+          <button class="tool" type="button" id="share" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 20h8M12 16v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
           <button class="send" type="submit" id="send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </form>
+        <p id="shareNote" class="hidden"></p>
         <div class="chips" id="chips"></div>
         <p id="homeNote" class="muted"></p>
       </section>
@@ -99,6 +131,13 @@
           <h2 id="accountTitle"></h2>
           <div class="row"><div><div id="sEmail"></div><div class="muted" id="sPlan"></div></div>
             <div class="actions"><button class="btn" id="billing" type="button"></button><button class="btn secondary" id="signOut" type="button"></button></div></div>
+          <div class="row"><span class="muted" id="deleteLabel"></span><button class="btn danger" id="deleteBtn" type="button"></button></div>
+          <form id="deleteForm" class="hidden">
+            <p id="deleteWarn"></p>
+            <input id="deletePassword" type="password" autocomplete="current-password">
+            <div class="actions"><button class="btn danger-solid" id="deleteConfirm" type="submit"></button><button class="btn secondary" id="deleteCancel" type="button"></button></div>
+            <p id="deleteMsg" role="alert"></p>
+          </form>
         </div>
         <div class="section">
           <h2 id="privacyTitle2"></h2>
@@ -149,12 +188,25 @@
     <div class="ob hidden" id="ob3">
       <div class="step" id="ob3Step"></div>
       <h1 id="signInTitle"></h1>
+      <div id="oauth" class="hidden">
+        <button class="btn secondary wide hidden" id="google" type="button"></button>
+        <button class="btn secondary wide hidden" id="apple" type="button"></button>
+        <div class="or" id="orLabel"></div>
+      </div>
       <form id="auth">
         <input id="emailIn" type="email" autocomplete="username" required>
         <input id="passwordIn" type="password" autocomplete="current-password" minlength="8" required>
         <div class="buttons"><button class="btn" id="signIn" type="submit"></button><button class="btn secondary" id="create" type="button"></button></div>
-        <div id="authMsg" role="alert"></div>
+        <button class="link" id="forgot" type="button"></button>
       </form>
+      <form id="codeForm" class="hidden">
+        <p id="codeText" class="muted"></p>
+        <input id="codeIn" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" required>
+        <input id="newPasswordIn" type="password" autocomplete="new-password" minlength="8" class="hidden">
+        <div class="buttons"><button class="btn" id="confirmCode" type="submit"></button><button class="btn secondary" id="resend" type="button"></button><button class="btn secondary" id="codeBack" type="button"></button></div>
+        <p id="codeHint" class="muted" style="font-size:13px"></p>
+      </form>
+      <div id="authMsg" role="alert"></div>
       <div class="buttons hidden" id="finishRow"><button class="btn" id="finish" type="button"></button></div>
     </div>
   </section>

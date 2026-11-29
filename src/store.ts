@@ -44,3 +44,10 @@ export async function set(key: string, value: unknown): Promise<void> {
   }).catch((e) => console.error('settings not saved', e));
   return writing;
 }
+
+// Forget everything on this computer (account deletion).
+export async function reset(): Promise<void> {
+  await writing;
+  cache = Promise.resolve({});
+  await fs.rm(file(), { force: true });
+}

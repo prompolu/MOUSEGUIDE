@@ -17,14 +17,18 @@ function readConfig(): { url?: string; key?: string } {
 }
 
 let supabase: SupabaseClient;
+let cfg: { url: string; key: string };
+export const OAUTH_REDIRECT = 'mouseguide://auth-callback';
 
 // Returns an error message when the app has no backend configured.
 export function init(): string | null {
   const { url, key } = readConfig();
   if (!url || !key) return 'MouseGuide is not configured: fill in mouseguide.config.json (see README).';
   if (!url.startsWith('https://') && app.isPackaged) return 'MouseGuide only talks to its server over HTTPS.';
+  cfg = { url, key };
   supabase = createClient(url, key, {
     auth: {
+      flowType: 'pkce', // sign-in through the browser returns a one-time code only this app can redeem
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: false,
@@ -84,3 +88,57 @@ export const step = (taskId: string | null, messages: unknown[]) => call<StepRep
 
 // Stripe page to subscribe (free users) or manage the subscription (pro users).
 export const billingUrl = async (action: 'checkout' | 'portal') => (await call<{ url: string }>('billing', { action })).url;
+
+export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task: string; steps: string[]; text: string };
+
+// One chat answer; the conversation so far goes up (the server checks it and counts it against the daily limit).
+export const chat = async (messages: { role: string; text: string; image?: string }[]) =>
+  (await call<{ reply: ChatReply }>('guide', { mode: 'chat', messages })).reply;
+
+// ---------- account: email codes, browser sign-in, deletion ----------
+
+export async function verifyCode(email: string, code: string, type: 'signup' | 'recovery', newPassword: string): Promise<string | null> {
+  const { error } = await supabase.auth.verifyOtp({ email, token: code, type });
+  if (error) return error.message;
+  if (type === 'recovery') return (await supabase.auth.updateUser({ password: newPassword })).error?.message ?? null;
+  return null;
+}
+export const sendReset = async (email: string) => (await supabase.auth.resetPasswordForEmail(email)).error?.message ?? null;
+export const resendSignup = async (email: string) => (await supabase.auth.resend({ type: 'signup', email })).error?.message ?? null;
+
+export async function oauthUrl(provider: 'google' | 'apple'): Promise<string> {
+  const { data, error } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: OAUTH_REDIRECT, skipBrowserRedirect: true } });
+  if (error || !data.url) throw error ?? new Error('no sign-in url');
+  if (new URL(data.url).origin !== new URL(cfg.url).origin) throw new Error('unexpected sign-in url');
+  return data.url;
+}
+export const finishOauth = async (code: string) => (await supabase.auth.exchangeCodeForSession(code)).error?.message ?? null;
+
+// Which "Continue with…" buttons to show: the providers switched on in Supabase.
+export async function providers(): Promise<{ google: boolean; apple: boolean }> {
+  try {
+    const res = await fetch(`${cfg.url}/auth/v1/settings`, { headers: { apikey: cfg.key }, signal: AbortSignal.timeout(5000) });
+    const ext = (await res.json())?.external ?? {};
+    return { google: ext.google === true, apple: ext.apple === true };
+  } catch { return { google: false, apple: false }; }
+}
+
+export async function passwordUser(): Promise<boolean> {
+  const { data } = await supabase.auth.getSession();
+  return (data.session?.user.app_metadata?.providers ?? [data.session?.user.app_metadata?.provider]).includes('email');
+}
+
+// Deletes the account on the server (which also cancels a Pro subscription), then signs out here.
+// Accounts with a password must type it again, so a borrowed computer can't delete someone's account.
+export async function deleteAccount(password: string): Promise<'ok' | 'wrong_password' | string> {
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  if (!user) return 'auth';
+  if (await passwordUser()) {
+    const { error } = await supabase.auth.signInWithPassword({ email: user.email ?? '', password });
+    if (error) return 'wrong_password';
+  }
+  try { await call('account', { action: 'delete' }); } catch (e) { return e instanceof GuideError ? e.code : 'network'; }
+  await supabase.auth.signOut({ scope: 'local' });
+  return 'ok';
+}

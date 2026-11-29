@@ -6,6 +6,7 @@ import path from 'node:path';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
 import { cleanZones, isShortcut, isStripeUrl, Point, Rect } from './core';
+import * as chat from './chat';
 import { runTask, sendControl, TaskStatus } from './guide';
 import { Language, setLanguage, strings, t } from './i18n';
 import * as privacy from './privacy';
@@ -24,7 +25,6 @@ const panel = mac ? { type: 'panel' as const } : {};
 const BUBBLE = 64;
 const ASK = { width: 460, height: 164 };
 
-interface HistoryItem { q: string; at: string; status: TaskStatus }
 
 let overlay: BrowserWindow;
 let ask: BrowserWindow;
@@ -38,6 +38,23 @@ let shortcut = DEFAULT_SHORTCUT;
 let controlsRect: Rect | null = null; // overlay buttons, in desktop coordinates
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+// Browser sign-in (Google / Apple) comes back as mouseguide://auth-callback?code=…. Any website can open such a
+// link, so it's only accepted for 10 minutes after this app started a sign-in, and the code is useless without
+// the secret (PKCE) that only this app holds.
+let oauthStarted = 0;
+async function handleLink(link: string) {
+  let u: URL;
+  try { u = new URL(link); } catch { return; }
+  if (u.protocol !== 'mouseguide:' || u.hostname !== 'auth-callback' || Date.now() - oauthStarted > 10 * 60_000) return;
+  oauthStarted = 0;
+  const code = u.searchParams.get('code');
+  const error = code ? await backend.finishOauth(code.slice(0, 200)) : (u.searchParams.get('error_description') ?? 'sign-in cancelled');
+  if (error) console.error('oauth callback', error);
+  openMain();
+  notifyMain();
+}
+if (app.isPackaged) app.setAsDefaultProtocolClient('mouseguide');
 
 // ---------- windows ----------
 
@@ -175,9 +192,9 @@ async function moveMainAside() {
   w.hide();
 }
 
-async function startTask(question: string) {
-  if (busy || !question.trim()) return;
-  if (!(await backend.currentEmail())) return openMain();
+async function startTask(question: string): Promise<TaskStatus | null> {
+  if (busy || !question.trim()) return null;
+  if (!(await backend.currentEmail())) { openMain(); return null; }
   busy = true;
   ask.hide();
   await moveMainAside(); // the user needs to see their own screen
@@ -199,11 +216,20 @@ async function startTask(question: string) {
     moveTo: (b) => overlay.setBounds(b),
     onControls,
   });
-  // History stays on this computer, inside the encrypted settings file: question, time and outcome only.
-  const history = (await store.get<HistoryItem[]>('history')) ?? [];
-  await store.set('history', [{ q: question.trim().slice(0, 300), at: new Date().toISOString(), status }, ...history].slice(0, 50));
-  notifyMain();
+  return status;
 }
+
+// Chat hooks: re-render the main window on the right conversation, and move it aside to share the screen.
+const chatUi: chat.ChatUi = {
+  changed: (id) => notifyMain(id),
+  aside: async () => {
+    const d = mainWin && !mainWin.isDestroyed() ? screen.getDisplayMatching(mainWin.getBounds()) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    await moveMainAside();
+    await new Promise((r) => setTimeout(r, 300)); // let the window fade out before the screenshot
+    return d;
+  },
+  back: () => { if (mainWin && !mainWin.isDestroyed()) mainWin.show(); },
+};
 
 // ---------- account, settings, permissions ----------
 
@@ -233,18 +259,20 @@ async function appState() {
     email,
     plan: email ? await backend.plan().catch(() => 'free') : null,
     onboarded: (await store.get<boolean>('onboarded')) === true,
-    history: (await store.get<HistoryItem[]>('history')) ?? [],
+    conversations: (await chat.list()).filter((c) => c.messages.length || c.error).map(({ id, title, updated }) => ({ id, title, updated })),
     settings: {
       openAtLogin: linux ? false : app.getLoginItemSettings().openAtLogin,
       shortcut,
       language: (await store.get<Language>('language')) ?? 'auto',
     },
     perms: permissions(),
+    providers: await backend.providers(),
+    passwordUser: email ? await backend.passwordUser() : false,
     version: app.getVersion(),
   };
 }
 
-const notifyMain = () => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('state:changed', null); };
+const notifyMain = (open?: string) => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('state:changed', { open }); };
 
 function registerShortcut(accel: string): boolean {
   globalShortcut.unregisterAll();
@@ -313,7 +341,14 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0
 ipcMain.on('strings', (e) => { e.returnValue = strings(); });
 
 // mini-question
-ipcMain.on('ask:submit', (e, q) => { if (from(e, ask)) startTask(str(q, 2000)); });
+// A question from the bubble or the shortcut becomes a new chat in the main window.
+ipcMain.on('ask:submit', (e, q) => {
+  const text = str(q, 2000).trim();
+  if (!from(e, ask) || !text) return;
+  ask.hide();
+  openMain();
+  chat.send(null, text, false, chatUi);
+});
 ipcMain.on('ask:close', (e) => { if (from(e, ask)) ask.hide(); });
 
 // overlay
@@ -370,11 +405,59 @@ ipcMain.handle('auth:submit', async (e, d) => {
   const create = d.create === true;
   const error = await backend.signIn(str(d.email, 320), str(d.password, 200), create);
   const email = await backend.currentEmail();
-  return { email, message: error ?? (create && !email ? t('checkEmail') : undefined) };
+  return { email, error: !!error, message: error ?? undefined };
+});
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+ipcMain.handle('auth:verify', async (e, d) => {
+  const email = str(d?.email, 320), code = str(d?.code, 8), password = str(d?.password, 200);
+  if (!from(e, mainWin) || !EMAIL.test(email) || !/^\d{6,8}$/.test(code) || (d.type !== 'signup' && d.type !== 'recovery')) return { message: t('serverError') };
+  if (d.type === 'recovery' && password.length < 8) return { message: t('newPassword') };
+  const error = await backend.verifyCode(email, code, d.type, password);
+  return { email: error ? null : await backend.currentEmail(), message: error ?? undefined };
+});
+ipcMain.handle('auth:reset', async (e, d) => {
+  const email = str(d?.email, 320);
+  if (!from(e, mainWin) || !EMAIL.test(email)) return { message: t('serverError') };
+  return { message: (await backend.sendReset(email)) ?? undefined };
+});
+ipcMain.handle('auth:resend', async (e, d) => {
+  const email = str(d?.email, 320);
+  if (!from(e, mainWin) || !EMAIL.test(email)) return { message: t('serverError') };
+  return { message: (await backend.resendSignup(email)) ?? undefined };
+});
+ipcMain.handle('auth:oauth', async (e, provider) => {
+  if (!from(e, mainWin) || (provider !== 'google' && provider !== 'apple')) return { message: t('serverError') };
+  try {
+    const url = await backend.oauthUrl(provider);
+    oauthStarted = Date.now();
+    await shell.openExternal(url);
+    return {};
+  } catch (err) {
+    console.error('oauth', err);
+    return { message: t('serverError') };
+  }
+});
+ipcMain.handle('account:delete', async (e, d) => {
+  if (!from(e, mainWin)) return { ok: false };
+  const res = await backend.deleteAccount(str(d?.password, 200));
+  if (res === 'wrong_password') return { ok: false, message: t('wrongPassword') };
+  if (res !== 'ok') return { ok: false, message: t(res === 'network' ? 'network' : 'serverError') };
+  await store.reset(); // conversations, zones, settings: nothing of the account stays on this computer
+  registerShortcut(DEFAULT_SHORTCUT);
+  return { ok: true };
 });
 ipcMain.handle('auth:signout', async (e) => { if (from(e, mainWin)) await backend.signOut(); });
-ipcMain.handle('task:start', (e, q) => { if (from(e, mainWin)) startTask(str(q, 2000)); });
-ipcMain.handle('history:clear', async (e) => { if (from(e, mainWin)) await store.set('history', []); });
+ipcMain.handle('chat:get', (e, id) => (from(e, mainWin) ? chat.get(str(id, 64)) : null));
+ipcMain.handle('chat:send', (e, d) => {
+  const text = str(d?.text, 8000).trim();
+  if (!from(e, mainWin) || !text) return null;
+  return chat.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, d.share === true, chatUi);
+});
+ipcMain.handle('chat:choose', (e, d) => {
+  if (!from(e, mainWin) || !Number.isInteger(d?.index) || (d.choice !== 'live' && d.choice !== 'written')) return;
+  chat.choose(str(d.id, 64), d.index, d.choice, chatUi, startTask);
+});
+ipcMain.handle('history:clear', async (e) => { if (from(e, mainWin)) { await chat.clear(); await store.set('history', undefined); } });
 ipcMain.handle('billing:open', (e) => (from(e, mainWin) ? openBilling() : undefined));
 ipcMain.handle('zones:open', (e) => { if (from(e, mainWin)) openZones(); });
 ipcMain.handle('settings:set', (e, d) => (from(e, mainWin) && d ? setSetting(d.key, d.value) : { ok: false }));
@@ -410,6 +493,7 @@ app.whenReady().then(async () => {
   if (process.platform === 'win32') privacy.check().catch(() => {}); // start PowerShell early: its first answer is slow
 
   setLanguage((await store.get<Language>('language')) ?? 'auto');
+  await chat.resetPending(); // a reply that was in flight when MouseGuide closed won't come
   const saved = await store.get<string>('shortcut');
   shortcut = isShortcut(saved) ? saved : DEFAULT_SHORTCUT;
   if (!globalShortcut.register(shortcut, () => showAsk())) console.error(`Shortcut ${shortcut} is taken by another app.`);
@@ -424,7 +508,8 @@ app.whenReady().then(async () => {
   if (!atLogin || !ready) openMain();
 });
 
-app.on('second-instance', openMain);
+app.on('second-instance', (_e, argv) => { const link = argv.find((a) => a.startsWith('mouseguide://')); if (link) handleLink(link); else openMain(); });
+app.on('open-url', (e, url) => { e.preventDefault(); handleLink(url); }); // macOS
 app.on('activate', openMain); // macOS: clicking the Dock icon reopens the window
 app.on('window-all-closed', () => { /* keep running in the tray and the bubble */ });
 app.on('will-quit', () => { globalShortcut.unregisterAll(); privacy.stop(); });

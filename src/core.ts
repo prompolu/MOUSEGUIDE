@@ -218,3 +218,25 @@ export function isShortcut(s: unknown): s is string {
   const key = parts.pop() ?? '';
   return parts.length > 0 && parts.every((p) => MODIFIERS.has(p)) && new Set(parts).size === parts.length && KEY.test(key);
 }
+
+// A chat message as stored on this computer.
+export interface ChatMsg {
+  role: 'user' | 'assistant';
+  text: string;
+  shared?: boolean;                          // a screenshot went with it (the image itself is never stored)
+  howto?: { task: string; steps: string[] }; // "how do I…" answer: the app offers live or written steps
+  choice?: 'live' | 'written';
+  guide?: 'running' | 'done' | 'stopped' | 'failed';
+}
+
+// What the server gets: plain text turns, a how-to replayed as its steps (so the AI keeps context), at most
+// the last 59 messages, always starting with the user's.
+export function apiWindow(messages: ChatMsg[]): { role: 'user' | 'assistant'; text: string; image?: string }[] {
+  const api = messages.map((m) => ({
+    role: m.role,
+    text: (m.howto ? `${m.text}\n${m.howto.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}` : m.text).trim().slice(0, 8000) || '…',
+  }));
+  let start = Math.max(0, api.length - 59);
+  if (api[start]?.role === 'assistant') start++;
+  return api.slice(start);
+}

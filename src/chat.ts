@@ -1,0 +1,131 @@
+import { Display } from 'electron';
+import { randomUUID } from 'node:crypto';
+import * as backend from './backend';
+import { capture, screenshotBlock } from './capture';
+import type { TaskStatus } from './guide';
+import { t } from './i18n';
+import * as privacy from './privacy';
+import * as store from './store';
+import { apiWindow, ChatMsg } from './core';
+
+// Chat conversations, kept only on this computer inside the encrypted settings file. Screenshots the user
+// shares go to the AI with their message and are never stored: only a "shared" flag is.
+export interface Conversation {
+  id: string;
+  title: string;
+  updated: string;
+  messages: ChatMsg[];
+  pending?: boolean; // waiting for the AI's reply
+  error?: string;    // why the last message wasn't answered
+  draft?: string;    // that unanswered message, put back in the box
+}
+
+const KEY = 'conversations';
+const MAX_CONVERSATIONS = 50;
+
+export const list = async () => (await store.get<Conversation[]>(KEY)) ?? [];
+export const get = async (id: string) => (await list()).find((c) => c.id === id) ?? null;
+export const clear = () => store.set(KEY, []);
+
+let lock: Promise<unknown> = Promise.resolve();
+// Read-modify-write of one conversation, one at a time, so a reply and a guide result can't overwrite each other.
+function update(id: string, fn: (c: Conversation) => void): Promise<Conversation | null> {
+  const run = lock.then(async () => {
+    const all = await list();
+    const c = all.find((x) => x.id === id);
+    if (!c) return null;
+    fn(c);
+    c.updated = new Date().toISOString();
+    await store.set(KEY, [c, ...all.filter((x) => x.id !== id)].slice(0, MAX_CONVERSATIONS));
+    return c;
+  });
+  lock = run.catch(() => undefined);
+  return run;
+}
+
+export async function resetPending() {
+  const all = await list();
+  if (all.some((c) => c.pending)) await store.set(KEY, all.map((c) => ({ ...c, pending: false })));
+}
+
+export interface ChatUi {
+  changed(id: string): void;               // re-render; opens this conversation
+  aside(): Promise<Display>;               // hide MouseGuide's window, return the display to capture
+  back(): void;                            // show it again
+}
+
+export async function send(id: string | null, text: string, share: boolean, ui: ChatUi): Promise<string> {
+  if (!id || !(await get(id))) {
+    const c: Conversation = { id: randomUUID(), title: text.slice(0, 80), updated: '', messages: [] };
+    await store.set(KEY, [c, ...(await list())].slice(0, MAX_CONVERSATIONS));
+    id = c.id;
+  }
+  const cid = id;
+
+  // "Share my screen": the same privacy checks and private zones as the live guide.
+  let image: string | undefined;
+  if (share) {
+    const display = await ui.aside();
+    try {
+      if ((await privacy.check()).paused) {
+        await update(cid, (c) => { c.error = t('sharePaused'); c.draft = text; });
+        ui.changed(cid);
+        return cid;
+      }
+      image = screenshotBlock(await capture(display)).source.data;
+    } catch {
+      await update(cid, (c) => { c.error = t('screenPermission'); c.draft = text; });
+      ui.changed(cid);
+      return cid;
+    } finally {
+      ui.back();
+    }
+  }
+
+  const c = await update(cid, (c) => {
+    c.messages.push({ role: 'user', text, ...(image ? { shared: true } : {}) });
+    c.pending = true;
+    c.error = c.draft = undefined;
+  });
+  ui.changed(cid);
+  if (!c) return cid;
+
+  try {
+    const api = apiWindow(c.messages);
+    if (image) api[api.length - 1].image = image;
+    const reply = await backend.chat(api);
+    await update(cid, (c) => {
+      c.messages.push(reply.kind === 'howto'
+        ? { role: 'assistant', text: reply.text, howto: { task: reply.task, steps: reply.steps } }
+        : { role: 'assistant', text: reply.text || t('refused') });
+      c.pending = false;
+    });
+  } catch (e) {
+    const code = e instanceof backend.GuideError ? e.code : 'network';
+    await update(cid, (c) => {
+      c.messages.pop(); // unanswered: the user can send it again
+      c.pending = false;
+      c.draft = text;
+      c.error = t(({ chat_limit: 'chatLimit', busy: 'busy', network: 'network' } as Record<string, string>)[code] ?? 'serverError');
+    });
+  }
+  ui.changed(cid);
+  return cid;
+}
+
+// "Live guide" or "Written steps" under a how-to answer.
+export async function choose(id: string, index: number, choice: 'live' | 'written', ui: ChatUi,
+  startLive: (task: string) => Promise<TaskStatus | null>) {
+  let task = '';
+  await update(id, (c) => {
+    const m = c.messages[index];
+    if (!m?.howto) return;
+    m.choice = choice;
+    if (choice === 'live') { m.guide = 'running'; task = m.howto.task; }
+  });
+  ui.changed(id);
+  if (!task) return;
+  const status = await startLive(task);
+  await update(id, (c) => { const m = c.messages[index]; if (m) m.guide = status ?? undefined; });
+  ui.changed(id);
+}

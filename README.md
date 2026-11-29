@@ -4,6 +4,28 @@ A live AI guide for any app on Windows and macOS. Ask how to do something, and a
 
 It never clicks or types for you: it only shows the way.
 
+## Chat and guides
+
+MouseGuide is also a chat assistant. Any question gets an answer in the chat. When the question is "how do I…" on the computer, the AI calls `offer_guide` instead, and the app asks **"Live guide on my screen" or "Written steps"**:
+- **Live guide:** the guide cursor shows each step on the real screen.
+- **Written steps:** the steps appear in the chat, with "Show me live instead" underneath.
+
+Chat is text only. A **Share my screen** button attaches one screenshot to the next message, after the same privacy checks as the guide: no password fields or private apps, and private zones grayed. Conversations are listed in the sidebar and kept only on the computer, encrypted. Shared screenshots are never stored.
+
+Daily limits:
+- **Free:** 30 messages and 5 live guides.
+- **Pro:** 500 messages and 200 live guides (cost safety caps).
+
+## Accounts
+
+- **Email and password.** New accounts confirm with a **6-digit code** typed in the app. *Forgot password?* sends a code to set a new password.
+- **Continue with Google / Apple.** The buttons appear automatically once the provider is switched on in Supabase. Sign-in happens in the browser and returns through `mouseguide://auth-callback` with PKCE, so a stray link can't sign anyone in. The callback is accepted only within 10 minutes of a sign-in started from the app.
+- **Delete my account** (Settings):
+  - asks for the password again on password accounts;
+  - cancels any Pro subscription in Stripe;
+  - deletes the account on the server (plan, counts and usage go with it);
+  - wipes everything MouseGuide kept on the computer.
+
 ## Interface
 
 - **Floating bubble:** a round blue button that stays on screen. Click it to ask, drag it to move it (it sticks to the nearest side), right-click it for *Open MouseGuide*, *Hide the bubble* and *Quit*. A turning ring shows while a guide is running.
@@ -119,10 +141,18 @@ supabase secrets set GEMINI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SEC
 ```
 
 ```bash
-supabase functions deploy guide billing stripe-webhook
+supabase functions deploy guide billing stripe-webhook account
 ```
 
 Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANTHROPIC_API_KEY` to use Claude. The Stripe secrets are only needed for Pro. `config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
+
+### Sign-in settings in the Supabase dashboard
+
+These steps can't be done from the CLI on the hosted project without `supabase config push`. `supabase/config.toml` holds the same settings for that command.
+
+1. **Authentication → Emails → Templates.** Paste `supabase/templates/confirmation.html` into *Confirm signup* and `supabase/templates/recovery.html` into *Reset password*, so the emails carry a code instead of a link.
+2. **Authentication → URL Configuration → Redirect URLs.** Add `mouseguide://auth-callback`.
+3. **Authentication → Providers.** To show the buttons, switch on **Google** (OAuth client ID and secret from Google Cloud Console) and/or **Apple** (Services ID and key from an Apple Developer account).
 
 ### 2. Stripe (for Pro)
 

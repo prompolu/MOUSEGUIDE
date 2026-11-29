@@ -121,6 +121,15 @@ export async function askGemini(messages: Any[], system: string, key: string, mo
   const shot = req.contents[0].parts[1].inlineData!.data;
   const size = jpegSize(shot);
   if (!size) throw new Error('screenshot size unreadable');
+  const data = await callGemini(req, key, models);
+  const parts = data?.candidates?.[0]?.content?.parts ?? [];
+  const call = parts.find((p: Any) => p.functionCall)?.functionCall;
+  if (!call) return { content: [{ type: 'text', text: '' }], stop_reason: data?.candidates?.[0]?.finishReason === 'SAFETY' ? 'refusal' : 'end_turn' };
+  return toBlocks(call, size);
+}
+
+// One generateContent call, trying each model in turn while they're overloaded or slow.
+export async function callGemini(req: unknown, key: string, models: string): Promise<Any> {
   let res: Response | null = null;
   for (const model of models.split(',').map((m) => m.trim()).filter(Boolean)) {
     try {
@@ -135,9 +144,5 @@ export async function askGemini(messages: Any[], system: string, key: string, mo
   }
   if (!res || res.status === 429 || res.status === 503) throw new GeminiBusy(`gemini busy (${res?.status ?? 'timeout'})`);
   if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const data = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts ?? [];
-  const call = parts.find((p: Any) => p.functionCall)?.functionCall;
-  if (!call) return { content: [{ type: 'text', text: '' }], stop_reason: data?.candidates?.[0]?.finishReason === 'SAFETY' ? 'refusal' : 'end_turn' };
-  return toBlocks(call, size);
+  return res.json();
 }

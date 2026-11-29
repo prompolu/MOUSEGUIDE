@@ -86,6 +86,14 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true
     },
-    "publish": null
+    "publish": null,
+    "protocols": [
+      {
+        "name": "MouseGuide sign-in",
+        "schemes": [
+          "mouseguide"
+        ]
+      }
+    ]
   }
 }

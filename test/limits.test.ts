@@ -78,3 +78,15 @@ test('only the server can read API keys from the Vault, and only the app\'s own'
   assert.equal(await read('GEMINI_API_KEY'), 'test-key');
   assert.equal(await read('OTHER'), null); // not on the allowlist
 });
+
+test('chat: 30 messages a day for free, 500 for pro, counted atomically', async () => {
+  const pg = await db();
+  const use = async (u: string) => (await pg.query<{ ok: boolean }>('select public.use_chat($1) as ok', [u])).rows[0].ok;
+  for (let i = 0; i < 30; i++) assert.equal(await use(ALICE), true);
+  assert.equal(await use(ALICE), false);
+  assert.equal(await use(BOB), true); // per user
+  await pg.exec(`insert into public.profiles values ('${ALICE}', 'pro')`);
+  assert.equal(await use(ALICE), true);
+  const can = (await pg.query<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.use_chat(uuid)', 'execute') as ok`)).rows[0].ok;
+  assert.equal(can, false);
+});

@@ -129,3 +129,20 @@ test('isShortcut accepts modifier+key accelerators only', async () => {
   assert.ok(!isShortcut('Ctrl+A; rm -rf /'));
   assert.ok(!isShortcut(42));
 });
+
+test('apiWindow replays how-to steps, trims long chats and starts with the user', async () => {
+  const { apiWindow } = await import('../src/core.ts');
+  const msgs = [
+    { role: 'user' as const, text: 'How do I add page numbers?' },
+    { role: 'assistant' as const, text: 'Here is how:', howto: { task: 'Add page numbers', steps: ['Open Insert', 'Click Page Number'] } },
+    { role: 'user' as const, text: 'Thanks!', shared: true },
+  ];
+  const api = apiWindow(msgs);
+  assert.equal(api[1].text, 'Here is how:\n1. Open Insert\n2. Click Page Number');
+  assert.equal('shared' in api[2], false); // flags stay local
+  const long = Array.from({ length: 80 }, (_, i) => ({ role: (i % 2 ? 'assistant' : 'user') as 'user' | 'assistant', text: `m${i}` }));
+  const w = apiWindow(long.slice(0, 79));
+  assert.ok(w.length <= 59);
+  assert.equal(w[0].role, 'user');
+  assert.equal(w[w.length - 1].text, 'm78');
+});

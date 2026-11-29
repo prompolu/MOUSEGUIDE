@@ -3,7 +3,8 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { checkBody, MAX_BODY_BYTES, readCapped } from './validate.ts';
-import { askGemini, GeminiBusy } from './gemini.ts';
+import { askGemini, callGemini, GeminiBusy } from './gemini.ts';
+import { CHAT_SYSTEM, ChatMessage, chatReplyFromGemini, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto } from './chat.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
@@ -74,6 +75,29 @@ const anthropic = ANTHROPIC_KEY ? new Anthropic({ apiKey: ANTHROPIC_KEY }) : nul
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+async function chatReply(messages: ChatMessage[]) {
+  const system = CHAT_SYSTEM(RULES);
+  if (PROVIDER === 'gemini') return chatReplyFromGemini(await callGemini(geminiChatRequest(messages, system), GEMINI_KEY!, GEMINI_MODEL));
+  const msg = await anthropic!.messages.create({
+    model: CLAUDE_MODEL,
+    max_tokens: 8000,
+    output_config: { effort: 'low' },
+    system,
+    tools: [CLAUDE_OFFER_GUIDE as Anthropic.Tool],
+    messages: messages.map((m) => ({
+      role: m.role,
+      content: [
+        ...(m.image ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: m.image } }] : []),
+        { type: 'text' as const, text: m.text || '…' },
+      ],
+    })),
+  });
+  if (msg.stop_reason === 'refusal') return { kind: 'answer' as const, text: '' };
+  const use = msg.content.find((b) => b.type === 'tool_use' && b.name === 'offer_guide');
+  const text = msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
+  return use && use.type === 'tool_use' ? howto(use.input, text) : { kind: 'answer' as const, text };
+}
+
 // deno-lint-ignore no-explicit-any
 async function askClaude(messages: any[]) {
   const msg = await anthropic!.beta.messages.create({
@@ -105,6 +129,22 @@ Deno.serve(async (req) => {
   if (raw === null) return json({ error: 'too_large' }, 413);
   let body;
   try { body = JSON.parse(raw); } catch { return json({ error: 'bad_body' }, 400); }
+  // Chat: one answer per message, counted against the daily chat allowance.
+  if (body?.mode === 'chat') {
+    const badChat = checkChat(body);
+    if (badChat) return json({ error: badChat }, 400);
+    const { data: ok, error } = await admin.rpc('use_chat', { p_user: user.id });
+    if (error) { console.error('use_chat', error); return json({ error: 'server' }, 500); }
+    if (!ok) return json({ error: 'chat_limit' }, 429);
+    try {
+      return json({ reply: await chatReply(body.messages) });
+    } catch (e) {
+      if (e instanceof GeminiBusy || e instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 503);
+      console.error('chat failed', e);
+      return json({ error: 'server' }, 502);
+    }
+  }
+
   const bad = checkBody(body);
   if (bad) return json({ error: bad }, 400);
 

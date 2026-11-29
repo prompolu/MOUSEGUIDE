@@ -18,6 +18,7 @@ const BUTTON = { x: 200, y: 150 }; // where the fake app's "Insert" button sits 
 const T0 = Date.now();
 const log = (m) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1)}s] ${m}`);
 const requests = [];
+const chats = [];
 let waiters = [];
 const jwt = (() => {
   const b = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -43,9 +44,14 @@ const server = http.createServer((req, res) => {
       });
     }
     if (req.url.startsWith('/rest/v1/profiles')) return send(200, []);
+    if (req.url.startsWith('/auth/v1/settings')) return send(200, { external: { google: false, apple: false } });
     if (req.url.startsWith('/functions/v1/guide')) {
       const parsed = JSON.parse(body);
       assert.equal(req.headers.authorization, `Bearer ${jwt}`);
+      if (parsed.mode === 'chat') {
+        chats.push(parsed);
+        return send(200, { reply: { kind: 'howto', task: 'Insert a heading', steps: ['Click **Insert**', 'Click Heading'], text: 'Sure, here is how.' } });
+      }
       requests.push(parsed);
       const content = replies()[requests.length - 1];
       send(200, { task_id: '3f2504e0-4f89-11d3-9a0c-0305e82c3301', message: { content, stop_reason: content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn' } });
@@ -141,16 +147,21 @@ const lastImage = (msg) => {
   assert.equal(await main.textContent('#email'), 'test@example.com');
   await main.screenshot({ path: path.join(OUT, 'ui-home.png') });
 
-  // Ask from the home screen's question box.
+  // Ask in the chat: a "how do I…" question gets the live / written choice, then the live guide starts.
   await main.fill('#question', 'How do I insert a heading?');
   await main.press('#question', 'Enter');
+  await main.waitForSelector('#thread .choice .btn');
+  assert.equal(chats.length, 1);
+  assert.deepEqual(chats[0].messages, [{ role: 'user', text: 'How do I insert a heading?' }]);
+  await main.screenshot({ path: path.join(OUT, 'ui-chat-choice.png') });
+  await main.click('#thread .choice .btn'); // ▶ Live guide on my screen
 
   // Step 1: the first request carries the question and a screenshot with the private zone painted gray.
   log('asked');
   const r1 = await waitForRequest(1);
   log('request 1');
   assert.equal(r1.task_id, null);
-  assert.equal(r1.messages[0].content[0].text, 'How do I insert a heading?');
+  assert.equal(r1.messages[0].content[0].text, 'Insert a heading'); // the task from the chat's how-to answer
   const shot1 = lastImage(r1.messages[0]);
   fs.writeFileSync(path.join(OUT, 'sent-screenshot-1.jpg'), Buffer.from(shot1, 'base64'));
   const pixel = (b64, fx, fy) => app.evaluate(({ nativeImage }, [d, fx, fy]) => {
@@ -219,7 +230,9 @@ const lastImage = (msg) => {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('main.html'))?.show());
   await main.evaluate(() => window.dispatchEvent(new Event('focus')));
   await main.waitForFunction(() => document.querySelector('#history .q')?.textContent === 'How do I insert a heading?');
-  assert.match(await main.textContent('#history .meta'), /Done|Terminé/);
+  await main.waitForFunction(() => /finished|terminé/i.test(document.querySelector('#thread .choice')?.textContent ?? ''));
+  await main.click('#thread .choice .btn.secondary'); // Written steps
+  await main.waitForSelector('#thread .choice ol li strong'); // **Insert** shown bold, as text, never as HTML
   await main.screenshot({ path: path.join(OUT, 'ui-home-history.png') });
   await main.click('#account');
   await main.waitForSelector('#settings:not(.hidden)');
