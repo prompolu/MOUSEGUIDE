@@ -62,6 +62,7 @@
           ]
         }
       ],
+      "x64ArchFiles": "Contents/Resources/app.asar.unpacked/node_modules/uiohook-napi/prebuilds/**",
       "hardenedRuntime": true,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
