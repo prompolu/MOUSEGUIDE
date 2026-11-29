@@ -63,7 +63,8 @@ jobs:
         env:
           URL: ${{ vars.MOUSEGUIDE_SUPABASE_URL }}
           KEY: ${{ vars.MOUSEGUIDE_SUPABASE_ANON_KEY }}
-        run: node -e "require('fs').writeFileSync('mouseguide.config.json', JSON.stringify({supabaseUrl: process.env.URL, supabaseAnonKey: process.env.KEY}, null, 2))"
+        run: |
+          node -e "require('fs').writeFileSync('mouseguide.config.json', JSON.stringify({supabaseUrl: process.env.URL, supabaseAnonKey: process.env.KEY}, null, 2))"
       - run: npm run build
       - name: Build installer
         shell: bash
