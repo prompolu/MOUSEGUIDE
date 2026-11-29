@@ -114,17 +114,26 @@ export function toBlocks(call: Any, size: { width: number; height: number }) {
 
 export class GeminiBusy extends Error {}
 
-export async function askGemini(messages: Any[], system: string, key: string, model: string) {
+// `models` is tried in order: the free tier's best model is often overloaded (503) or slow, so the next one
+// takes over. Comma-separated, e.g. "gemini-flash-lite-latest,gemini-flash-latest".
+export async function askGemini(messages: Any[], system: string, key: string, models: string) {
   const req = geminiRequest(messages, system);
   const shot = req.contents[0].parts[1].inlineData!.data;
   const size = jpegSize(shot);
   if (!size) throw new Error('screenshot size unreadable');
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    body: JSON.stringify(req),
-  });
-  if (res.status === 429) throw new GeminiBusy('gemini rate limit');
+  let res: Response | null = null;
+  for (const model of models.split(',').map((m) => m.trim()).filter(Boolean)) {
+    try {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify(req),
+        signal: AbortSignal.timeout(25_000),
+      });
+    } catch { res = null; continue; } // timed out: try the next model
+    if (![404, 429, 500, 503].includes(res.status)) break;
+  }
+  if (!res || res.status === 429 || res.status === 503) throw new GeminiBusy(`gemini busy (${res?.status ?? 'timeout'})`);
   if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = await res.json();
   const parts = data?.candidates?.[0]?.content?.parts ?? [];

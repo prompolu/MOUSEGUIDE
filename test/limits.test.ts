@@ -13,7 +13,10 @@ async function db() {
   const pg = new PGlite();
   // Just enough of Supabase's own schema for the migration to run.
   await pg.exec(`
-    create role anon; create role authenticated;
+    create role anon; create role authenticated; create role service_role;
+    create schema vault;
+    create table vault.decrypted_secrets (name text, decrypted_secret text);
+    insert into vault.decrypted_secrets values ('GEMINI_API_KEY', 'test-key'), ('OTHER', 'nope');
     create schema auth; create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql as 'select null::uuid';
     insert into auth.users values ('${ALICE}'), ('${BOB}');
@@ -62,4 +65,16 @@ test('pro users have a 200-a-day safety cap', async () => {
   await pg.exec(`insert into public.tasks (user_id) select '${ALICE}' from generate_series(1, 199)`);
   assert.ok(await start(pg, ALICE));
   assert.equal(await start(pg, ALICE), null);
+});
+
+test('only the server can read API keys from the Vault, and only the app\'s own', async () => {
+  const pg = await db();
+  const can = async (role: string) =>
+    (await pg.query<{ ok: boolean }>(`select has_function_privilege('${role}', 'public.app_secret(text)', 'execute') as ok`)).rows[0].ok;
+  assert.equal(await can('anon'), false);
+  assert.equal(await can('authenticated'), false);
+  assert.equal(await can('service_role'), true);
+  const read = async (name: string) => (await pg.query<{ v: string | null }>('select public.app_secret($1) as v', [name])).rows[0].v;
+  assert.equal(await read('GEMINI_API_KEY'), 'test-key');
+  assert.equal(await read('OTHER'), null); // not on the allowlist
 });

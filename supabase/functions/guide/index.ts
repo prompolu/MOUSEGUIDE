@@ -5,10 +5,22 @@ import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { checkBody, MAX_BODY_BYTES, readCapped } from './validate.ts';
 import { askGemini, GeminiBusy } from './gemini.ts';
 
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+// A key comes from the function's secrets, or else from the database's encrypted Vault (readable only by this server).
+async function secret(name: string): Promise<string | undefined> {
+  const fromEnv = Deno.env.get(name);
+  if (fromEnv) return fromEnv;
+  const { data, error } = await admin.rpc('app_secret', { p_name: name });
+  if (error) console.error('vault read failed', name, error.message);
+  return data ?? undefined;
+}
+
 // Which AI guides users: Google Gemini (free tier) when GEMINI_API_KEY is set, else Claude. AI_PROVIDER overrides.
-const GEMINI_KEY = Deno.env.get('GEMINI_API_KEY');
+const GEMINI_KEY = await secret('GEMINI_API_KEY');
 const PROVIDER = Deno.env.get('AI_PROVIDER') ?? (GEMINI_KEY ? 'gemini' : 'claude');
-const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-flash-latest';
+// Tried in order: the fast model answers in about a second; the bigger one takes over if it's down.
+const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-flash-lite-latest,gemini-flash-latest';
 const CLAUDE_MODEL = 'claude-opus-5-5';
 
 // Safety rules shared by both AIs.
@@ -56,8 +68,8 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
   },
 ];
 
-const anthropic = PROVIDER === 'claude' && Deno.env.get('ANTHROPIC_API_KEY') ? new Anthropic() : null;
-const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+const ANTHROPIC_KEY = PROVIDER === 'claude' ? await secret('ANTHROPIC_API_KEY') : undefined;
+const anthropic = ANTHROPIC_KEY ? new Anthropic({ apiKey: ANTHROPIC_KEY }) : null;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
