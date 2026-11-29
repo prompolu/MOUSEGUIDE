@@ -67,7 +67,6 @@
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "LSUIElement": true,
         "NSAppleEventsUsageDescription": "MouseGuide checks which app is in front so it never looks at password managers or banking apps."
       }
     },

@@ -243,7 +243,8 @@ function registerShortcut(accel: string): boolean {
 
 async function setSetting(key: unknown, value: unknown): Promise<{ ok: boolean; error?: string }> {
   if (key === 'openAtLogin' && typeof value === 'boolean') {
-    if (!linux) app.setLoginItemSettings({ openAtLogin: value });
+    // Started at login, MouseGuide stays in the background (bubble only) until the user opens it.
+    if (!linux) app.setLoginItemSettings({ openAtLogin: value, args: ['--hidden'] });
     return { ok: true };
   }
   if (key === 'shortcut' && isShortcut(value)) {
@@ -392,7 +393,6 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler(() => false);
   // No default menu (it carries a DevTools shortcut); macOS keeps Edit so copy/paste works in text boxes.
   Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
-  if (mac) app.dock?.hide();
   if (process.platform === 'win32') privacy.check().catch(() => {}); // start PowerShell early: its first answer is slow
 
   setLanguage((await store.get<Language>('language')) ?? 'auto');
@@ -404,10 +404,13 @@ app.whenReady().then(async () => {
   createAsk();
   await createBubble();
   buildTray();
-  // First run, or signed out: the main window walks through welcome, privacy and sign-in.
-  if (!(await store.get<boolean>('onboarded')) || !(await backend.currentEmail().catch(() => null))) openMain();
+  // Like any app: the main window opens when the user launches MouseGuide, not when it starts with the computer.
+  const atLogin = process.argv.includes('--hidden') || (mac && app.getLoginItemSettings().wasOpenedAtLogin);
+  const ready = (await store.get<boolean>('onboarded')) && (await backend.currentEmail().catch(() => null));
+  if (!atLogin || !ready) openMain();
 });
 
 app.on('second-instance', openMain);
+app.on('activate', openMain); // macOS: clicking the Dock icon reopens the window
 app.on('window-all-closed', () => { /* keep running in the tray and the bubble */ });
 app.on('will-quit', () => { globalShortcut.unregisterAll(); privacy.stop(); });
