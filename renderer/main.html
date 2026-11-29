@@ -1,0 +1,157 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>MouseGuide</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  body { overflow: hidden; }
+  /* Room for the window buttons: traffic lights on the left (Mac), controls on the right (Windows). */
+  .titlebar { position: fixed; top: 0; left: 0; right: 0; height: 36px; -webkit-app-region: drag; z-index: 10; }
+  button, input, select, textarea, a, .history li { -webkit-app-region: no-drag; }
+
+  #app { display: grid; grid-template-columns: 260px 1fr; height: 100%; }
+  aside { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 48px 12px 12px; min-height: 0; }
+  .brand { display: flex; align-items: center; gap: 8px; font-family: var(--serif); font-size: 19px; padding: 0 8px 16px; }
+  #new { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }
+  .label { font-size: 12px; color: var(--muted); padding: 18px 8px 6px; }
+  .history { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  .history li { padding: 7px 8px; border-radius: 8px; cursor: pointer; display: flex; flex-direction: column; }
+  .history li:hover, .history li:focus-visible { background: var(--line); }
+  .history .q { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+  .history .meta { font-size: 11.5px; color: var(--muted); }
+  .history .empty { cursor: default; color: var(--muted); font-size: 13px; }
+  .history .empty:hover { background: none; }
+  #account { margin-top: 8px; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-radius: 10px; padding: 8px; }
+  #account:hover { background: var(--line); }
+  .avatar { width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 600; text-transform: uppercase; }
+  #account .who { min-width: 0; }
+  #account .who div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
+
+  main { overflow-y: auto; position: relative; }
+  .view { max-width: 720px; margin: 0 auto; padding: 72px 32px 48px; }
+  #home { min-height: 100%; display: flex; flex-direction: column; justify-content: center; padding-top: 48px; }
+  #greet { font-size: 34px; text-align: center; margin-bottom: 6px; }
+  #sub { text-align: center; color: var(--muted); margin-bottom: 26px; }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
+  .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 14px; font-size: 13.5px; }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  #homeNote { text-align: center; font-size: 12px; margin-top: 28px; }
+
+  #settings h1 { font-size: 30px; margin-bottom: 24px; }
+  .section { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; }
+  .section h2 { font-size: 18px; margin-bottom: 12px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; }
+  .row + .row { border-top: 1px solid var(--line); }
+  .row.hidden + .row { border-top: 0; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  kbd { font: 600 13px ui-monospace, Menlo, Consolas, monospace; background: var(--panel); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 3px 8px; }
+  #shortcutBtn.listening { outline: 2px solid var(--accent); }
+  #shortcutMsg { font-size: 12.5px; color: var(--warn); }
+  .switch { width: 18px; height: 18px; accent-color: var(--accent); }
+  #version { text-align: center; font-size: 12px; }
+
+  /* First run */
+  #onboarding { position: fixed; inset: 0; background: var(--bg); display: grid; place-items: center; z-index: 5; padding: 48px 24px; overflow-y: auto; }
+  .ob { width: 100%; max-width: 480px; }
+  .ob .step { font-size: 12.5px; color: var(--muted); margin-bottom: 14px; }
+  .ob h1 { font-size: 32px; margin-bottom: 12px; }
+  .ob p { margin-bottom: 14px; }
+  .ob .big-logo { width: 56px; height: 56px; margin-bottom: 18px; }
+  .ob .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
+  .ob .card strong { display: block; margin-bottom: 2px; }
+  .perm { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; }
+  .perm + .perm { border-top: 1px solid var(--line); }
+  .granted { color: var(--ok); font-weight: 600; }
+  .ob form { display: flex; flex-direction: column; gap: 10px; }
+  .ob .buttons { display: flex; gap: 8px; margin-top: 6px; }
+  #authMsg { min-height: 1.2em; font-size: 13.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <div class="titlebar"></div>
+
+  <div id="app">
+    <aside>
+      <div class="brand"><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" style="fill:var(--accent)"/><path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" style="fill:var(--accent-ink)"/></svg>MouseGuide</div>
+      <button id="new" class="btn secondary" type="button"><span aria-hidden="true">＋</span><span id="newLabel"></span></button>
+      <div class="label" id="recentLabel"></div>
+      <ul class="history" id="history"></ul>
+      <button id="account" type="button"><span class="avatar" id="avatar"></span><span class="who"><div id="email"></div><div class="muted" id="planLine"></div></span></button>
+    </aside>
+
+    <main>
+      <section id="home" class="view">
+        <h1 id="greet"></h1>
+        <p id="sub"></p>
+        <form id="compose" class="composer">
+          <textarea id="question" rows="2" required></textarea>
+          <button class="send" type="submit" id="send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </form>
+        <div class="chips" id="chips"></div>
+        <p id="homeNote" class="muted"></p>
+      </section>
+
+      <section id="settings" class="view hidden">
+        <h1 id="settingsTitle"></h1>
+        <div class="section">
+          <h2 id="accountTitle"></h2>
+          <div class="row"><div><div id="sEmail"></div><div class="muted" id="sPlan"></div></div>
+            <div class="actions"><button class="btn" id="billing" type="button"></button><button class="btn secondary" id="signOut" type="button"></button></div></div>
+        </div>
+        <div class="section">
+          <h2 id="privacyTitle2"></h2>
+          <p class="muted" id="privacyText"></p>
+          <div class="row"><span id="zonesLabel"></span><button class="btn secondary" id="zones" type="button"></button></div>
+          <div class="row"><span id="historyLabel"></span><button class="btn danger" id="clear" type="button"></button></div>
+        </div>
+        <div class="section">
+          <h2 id="generalTitle"></h2>
+          <div class="row" id="loginRow"><label for="openAtLogin" id="openAtLoginLabel"></label><input type="checkbox" id="openAtLogin" class="switch"></div>
+          <div class="row"><div><div id="shortcutLabel"></div><div id="shortcutMsg"></div></div><button class="btn secondary" id="shortcutBtn" type="button"></button></div>
+          <div class="row"><label for="language" id="languageLabel"></label>
+            <select id="language"><option value="auto" id="langAuto"></option><option value="fr">Français</option><option value="en">English</option></select></div>
+        </div>
+        <p id="version" class="muted"></p>
+      </section>
+    </main>
+  </div>
+
+  <section id="onboarding" class="hidden">
+    <div class="ob" id="ob1">
+      <div class="step" id="ob1Step"></div>
+      <svg class="big-logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" style="fill:var(--accent)"/><path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" style="fill:var(--accent-ink)"/></svg>
+      <h1 id="welcomeTitle"></h1>
+      <p id="welcomeText" class="muted"></p>
+      <div class="buttons"><button class="btn" id="ob1Next" type="button"></button></div>
+    </div>
+    <div class="ob hidden" id="ob2">
+      <div class="step" id="ob2Step"></div>
+      <h1 id="privacyTitle"></h1>
+      <div class="card"><strong>✓</strong><span id="privacySent"></span></div>
+      <div class="card"><strong>✕</strong><span id="privacyNever"></span></div>
+      <div class="card hidden" id="perms">
+        <strong id="permsTitle"></strong>
+        <div class="perm"><span id="permScreenLabel"></span><button class="btn secondary" id="permScreen" type="button"></button></div>
+        <div class="perm"><span id="permInputLabel"></span><button class="btn secondary" id="permInput" type="button"></button></div>
+        <p class="muted" id="permsRestart" style="margin:6px 0 0;font-size:13px"></p>
+      </div>
+      <div class="buttons"><button class="btn secondary" id="ob2Back" type="button"></button><button class="btn" id="ob2Next" type="button"></button></div>
+    </div>
+    <div class="ob hidden" id="ob3">
+      <div class="step" id="ob3Step"></div>
+      <h1 id="signInTitle"></h1>
+      <form id="auth">
+        <input id="emailIn" type="email" autocomplete="username" required>
+        <input id="passwordIn" type="password" autocomplete="current-password" minlength="8" required>
+        <div class="buttons"><button class="btn" id="signIn" type="submit"></button><button class="btn secondary" id="create" type="button"></button></div>
+        <div id="authMsg" role="alert"></div>
+      </form>
+      <div class="buttons hidden" id="finishRow"><button class="btn" id="finish" type="button"></button></div>
+    </div>
+  </section>
+
+  <script src="main.js"></script>
+</body>
+</html>

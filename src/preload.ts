@@ -2,15 +2,26 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 // The only bridge between MouseGuide's local pages and the main process, limited to known channels.
 const SEND = new Set([
-  'ask:submit', 'ask:close', 'auth:submit',
+  'ask:submit', 'ask:close',
   'overlay:control', 'overlay:interactive', 'overlay:controls-rect', 'overlay:hidden-ack',
   'zones:save', 'zones:cancel',
+  'bubble:press', 'bubble:drag', 'bubble:release', 'bubble:menu',
 ]);
-const RECEIVE = new Set(['ask:state', 'overlay:status', 'overlay:step', 'overlay:finish', 'overlay:hide', 'zones:init']);
+const INVOKE = new Set([
+  'app:state', 'auth:submit', 'auth:signout', 'task:start', 'history:clear', 'billing:open',
+  'zones:open', 'settings:set', 'onboarding:done', 'perm:request',
+]);
+const RECEIVE = new Set([
+  'ask:state', 'overlay:status', 'overlay:step', 'overlay:finish', 'overlay:hide', 'zones:init',
+  'state:changed', 'bubble:busy',
+]);
 
 contextBridge.exposeInMainWorld('mg', {
   strings: ipcRenderer.sendSync('strings'),
+  platform: process.platform,
   send: (channel: string, data?: unknown) => { if (SEND.has(channel)) ipcRenderer.send(channel, data); },
+  invoke: (channel: string, data?: unknown) =>
+    INVOKE.has(channel) ? ipcRenderer.invoke(channel, data) : Promise.reject(new Error('unknown channel')),
   on: (channel: string, fn: (data: unknown) => void) => {
     if (RECEIVE.has(channel)) ipcRenderer.on(channel, (_e, data) => fn(data));
   },

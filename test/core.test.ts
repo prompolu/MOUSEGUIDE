@@ -117,3 +117,15 @@ test('isStripeUrl accepts only https Stripe pages', async () => {
   assert.ok(!isStripeUrl('file:///etc/passwd'));
   assert.ok(!isStripeUrl('not a url'));
 });
+
+test('isShortcut accepts modifier+key accelerators only', async () => {
+  const { isShortcut } = await import('../src/core.ts');
+  assert.ok(isShortcut('CommandOrControl+Shift+Space'));
+  assert.ok(isShortcut('Alt+G'));
+  assert.ok(isShortcut('Ctrl+F12'));
+  assert.ok(!isShortcut('G'));                 // no modifier: would fire while typing
+  assert.ok(!isShortcut('Ctrl+Shift'));        // no key
+  assert.ok(!isShortcut('Ctrl+Ctrl+A'));
+  assert.ok(!isShortcut('Ctrl+A; rm -rf /'));
+  assert.ok(!isShortcut(42));
+});

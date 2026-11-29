@@ -1,14 +1,19 @@
-import { app, BrowserWindow, dialog, Display, globalShortcut, ipcMain, IpcMainEvent, Menu, nativeImage, screen, session, shell, systemPreferences, Tray } from 'electron';
+import {
+  app, BrowserWindow, desktopCapturer, dialog, Display, globalShortcut, ipcMain, IpcMainEvent, IpcMainInvokeEvent, Menu,
+  nativeImage, nativeTheme, Rectangle, screen, session, shell, systemPreferences, Tray,
+} from 'electron';
 import path from 'node:path';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanZones, isStripeUrl, Point, Rect } from './core';
-import { runTask, sendControl } from './guide';
-import { strings, t } from './i18n';
+import { cleanZones, isShortcut, isStripeUrl, Point, Rect } from './core';
+import { runTask, sendControl, TaskStatus } from './guide';
+import { Language, setLanguage, strings, t } from './i18n';
 import * as privacy from './privacy';
+import * as store from './store';
 
-const SHORTCUT = 'CommandOrControl+Shift+Space';
+const DEFAULT_SHORTCUT = 'CommandOrControl+Shift+Space';
 const mac = process.platform === 'darwin';
+const linux = process.platform === 'linux';
 const page = (name: string) => path.join(__dirname, '..', 'renderer', `${name}.html`);
 const webPreferences = {
   preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
@@ -16,16 +21,25 @@ const webPreferences = {
 };
 // macOS: a non-activating panel takes typing without stealing focus from the app the user is working in.
 const panel = mac ? { type: 'panel' as const } : {};
+const BUBBLE = 64;
+const ASK = { width: 460, height: 164 };
+
+interface HistoryItem { q: string; at: string; status: TaskStatus }
 
 let overlay: BrowserWindow;
 let ask: BrowserWindow;
+let bubble: BrowserWindow;
+let mainWin: BrowserWindow | null = null;
 let zones: BrowserWindow | null = null;
 let tray: Tray;
 let display: Display;
 let busy = false;
+let shortcut = DEFAULT_SHORTCUT;
 let controlsRect: Rect | null = null; // overlay buttons, in desktop coordinates
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+// ---------- windows ----------
 
 function createOverlay() {
   overlay = new BrowserWindow({
@@ -40,58 +54,81 @@ function createOverlay() {
 
 function createAsk() {
   ask = new BrowserWindow({
-    ...panel, width: 560, height: 260, frame: false, resizable: false, skipTaskbar: true,
-    alwaysOnTop: true, show: false, webPreferences,
+    ...panel, ...ASK, frame: false, transparent: true, resizable: false, skipTaskbar: true,
+    hasShadow: false, alwaysOnTop: true, show: false, webPreferences,
   });
   ask.loadFile(page('ask'));
   ask.on('blur', () => ask.hide());
 }
 
-async function showAsk() {
+// The floating bubble: always reachable, never steals focus from the app the user is in.
+async function createBubble() {
+  bubble = new BrowserWindow({
+    ...panel, width: BUBBLE, height: BUBBLE, transparent: true, frame: false, resizable: false, focusable: false,
+    skipTaskbar: true, hasShadow: false, alwaysOnTop: true, show: false, webPreferences,
+  });
+  bubble.setAlwaysOnTop(true, 'floating');
+  bubble.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  await bubble.loadFile(page('bubble'));
+  const saved = await store.get<Point>('bubblePos');
+  const onScreen = saved && screen.getAllDisplays().some((d) => inside(saved, d.workArea));
+  if (onScreen) bubble.setPosition(saved.x, saved.y);
+  else {
+    const wa = screen.getPrimaryDisplay().workArea;
+    bubble.setPosition(wa.x + wa.width - BUBBLE - 12, Math.round(wa.y + wa.height * 0.6));
+  }
+  if (!(await store.get<boolean>('bubbleHidden'))) bubble.showInactive();
+}
+
+const inside = (p: Point, r: Rectangle) => p.x >= r.x && p.y >= r.y && p.x <= r.x + r.width && p.y <= r.y + r.height;
+
+async function setBubbleHidden(hidden: boolean) {
+  await store.set('bubbleHidden', hidden);
+  if (hidden) bubble.hide(); else bubble.showInactive();
+  refreshTray();
+}
+
+function openMain() {
+  if (mainWin && !mainWin.isDestroyed()) { mainWin.show(); mainWin.focus(); return; }
+  const dark = nativeTheme.shouldUseDarkColors;
+  mainWin = new BrowserWindow({
+    width: 1000, height: 680, minWidth: 760, minHeight: 520, show: false, title: 'MouseGuide',
+    backgroundColor: dark ? '#1d1d1b' : '#faf9f6',
+    ...(mac
+      ? { titleBarStyle: 'hiddenInset' as const }
+      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: dark ? '#252523' : '#f2f0eb', symbolColor: dark ? '#ecebe6' : '#1f1e1c', height: 36 } }),
+    webPreferences,
+  });
+  mainWin.loadFile(page('main'));
+  mainWin.once('ready-to-show', () => mainWin?.show());
+  mainWin.on('closed', () => { mainWin = null; });
+}
+
+nativeTheme.on('updated', () => {
+  if (!mainWin || mainWin.isDestroyed() || mac) return;
+  const dark = nativeTheme.shouldUseDarkColors;
+  mainWin.setTitleBarOverlay({ color: dark ? '#252523' : '#f2f0eb', symbolColor: dark ? '#ecebe6' : '#1f1e1c' });
+});
+
+// Mini-question: next to the bubble when opened from it, else near the top of the screen the mouse is on.
+async function showAsk(near?: Rectangle) {
   if (busy) return;
-  display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-  const { x, y, width } = display.workArea;
-  ask.setPosition(Math.round(x + (width - 560) / 2), Math.round(y + 120));
-  ask.webContents.send('ask:state', { email: await backend.currentEmail() });
+  if (!(await backend.currentEmail())) return openMain();
+  let x: number, y: number;
+  if (near) {
+    const wa = screen.getDisplayMatching(near).workArea;
+    const onLeft = near.x + near.width / 2 < wa.x + wa.width / 2;
+    x = onLeft ? near.x + near.width + 6 : near.x - ASK.width - 6;
+    y = Math.min(Math.max(near.y + near.height / 2 - ASK.height / 2, wa.y), wa.y + wa.height - ASK.height);
+  } else {
+    const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    x = wa.x + (wa.width - ASK.width) / 2;
+    y = wa.y + 120;
+  }
+  ask.setPosition(Math.round(x), Math.round(y));
+  ask.webContents.send('ask:state', {});
   ask.show();
   ask.focus();
-}
-
-let ackWaiter: (() => void) | null = null;
-function hideForCapture(hidden: boolean): Promise<void> {
-  // Linux (development and tests only): without a compositor a transparent window paints black, so hide it outright.
-  if (process.platform === 'linux') {
-    if (hidden) overlay.hide(); else overlay.showInactive();
-    return new Promise((r) => setTimeout(r, hidden ? 150 : 0));
-  }
-  return new Promise((resolve) => {
-    const done = () => { ackWaiter = null; clearTimeout(timer); setTimeout(resolve, hidden ? 60 : 0); }; // let the compositor catch up
-    const timer = setTimeout(done, 1000); // never hang a task on a stuck page
-    ackWaiter = done;
-    overlay.webContents.send('overlay:hide', hidden);
-  });
-}
-
-async function startTask(question: string) {
-  if (busy || !question.trim()) return;
-  busy = true;
-  ask.hide();
-  overlay.showInactive();
-  const onControls = (p: Point) => !!controlsRect && p.x >= controlsRect.x && p.x <= controlsRect.x + controlsRect.width
-    && p.y >= controlsRect.y && p.y <= controlsRect.y + controlsRect.height;
-  await runTask(question.trim(), {
-    status: (text) => overlay.webContents.send('overlay:status', text),
-    step: (s) => overlay.webContents.send('overlay:step', s),
-    finish: (text) => {
-      busy = false;
-      if (!text) return overlay.hide();
-      overlay.webContents.send('overlay:finish', text);
-      setTimeout(() => { if (!busy) overlay.hide(); }, 8000);
-    },
-    hideForCapture,
-    moveTo: (b) => overlay.setBounds(b),
-    onControls,
-  });
 }
 
 function openZones() {
@@ -107,39 +144,60 @@ function openZones() {
   zones.on('closed', () => { zones = null; });
 }
 
-function buildTray() {
-  // A small filled circle drawn in code, so the app ships without image files.
-  const size = 32, bmp = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    if (Math.hypot(x - 15.5, y - 15.5) <= 13) bmp.writeUInt32LE(0xff2f6bff, (y * size + x) * 4);
+// ---------- guided tasks ----------
+
+let ackWaiter: (() => void) | null = null;
+function hideForCapture(hidden: boolean): Promise<void> {
+  // Our own bubble never appears in screenshots either.
+  if (!bubble.isDestroyed()) bubble.setOpacity(hidden ? 0 : 1);
+  // Linux (development and tests only): without a compositor a transparent window paints black, so hide it outright.
+  if (linux) {
+    if (hidden) { overlay.hide(); bubble.hide(); } else { overlay.showInactive(); store.get('bubbleHidden').then((h) => { if (!h) bubble.showInactive(); }); }
+    return new Promise((r) => setTimeout(r, hidden ? 150 : 0));
   }
-  const icon = nativeImage.createFromBitmap(bmp, { width: size, height: size }).resize({ width: 16, height: 16 });
-  if (mac) icon.setTemplateImage(true);
-  tray = new Tray(icon);
-  tray.setToolTip('MouseGuide');
-  refreshMenu();
+  return new Promise((resolve) => {
+    const done = () => { ackWaiter = null; clearTimeout(timer); setTimeout(resolve, hidden ? 60 : 0); }; // let the compositor catch up
+    const timer = setTimeout(done, 1000); // never hang a task on a stuck page
+    ackWaiter = done;
+    overlay.webContents.send('overlay:hide', hidden);
+  });
 }
 
-// Rebuilt after sign-in, sign-out and billing, so the plan item matches the account.
-async function refreshMenu() {
-  const email = await backend.currentEmail().catch(() => null);
-  const plan = email ? await backend.plan().catch(() => 'free' as const) : null;
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: t('trayAsk'), accelerator: SHORTCUT, click: showAsk },
-    { label: t('stop'), click: () => { sendControl('stop'); if (!busy) overlay.hide(); } }, // keyboard-reachable Stop
-    { label: t('trayZones'), click: openZones },
-    { type: 'separator' },
-    ...(plan ? [
-      { label: t(plan === 'pro' ? 'manage' : 'upgrade'), click: () => openBilling(plan) },
-      { label: `${t('signOut')} (${email})`, click: () => backend.signOut().then(refreshMenu) },
-    ] : [{ label: t('signIn'), click: showAsk }]),
-    { type: 'separator' },
-    { label: t('trayQuit'), click: () => app.quit() },
-  ]));
+async function startTask(question: string) {
+  if (busy || !question.trim()) return;
+  if (!(await backend.currentEmail())) return openMain();
+  busy = true;
+  ask.hide();
+  mainWin?.hide(); // the user needs to see their own screen
+  bubble.webContents.send('bubble:busy', true);
+  overlay.showInactive();
+  const onControls = (p: Point) => !!controlsRect && p.x >= controlsRect.x && p.x <= controlsRect.x + controlsRect.width
+    && p.y >= controlsRect.y && p.y <= controlsRect.y + controlsRect.height;
+  const status = await runTask(question.trim(), {
+    status: (text) => overlay.webContents.send('overlay:status', text),
+    step: (s) => overlay.webContents.send('overlay:step', s),
+    finish: (text) => {
+      busy = false;
+      bubble.webContents.send('bubble:busy', false);
+      if (!text) return overlay.hide();
+      overlay.webContents.send('overlay:finish', text);
+      setTimeout(() => { if (!busy) overlay.hide(); }, 8000);
+    },
+    hideForCapture,
+    moveTo: (b) => overlay.setBounds(b),
+    onControls,
+  });
+  // History stays on this computer, inside the encrypted settings file: question, time and outcome only.
+  const history = (await store.get<HistoryItem[]>('history')) ?? [];
+  await store.set('history', [{ q: question.trim().slice(0, 300), at: new Date().toISOString(), status }, ...history].slice(0, 50));
+  notifyMain();
 }
 
-async function openBilling(plan: 'free' | 'pro') {
+// ---------- account, settings, permissions ----------
+
+async function openBilling() {
   try {
+    const plan = await backend.plan();
     const url = await backend.billingUrl(plan === 'pro' ? 'portal' : 'checkout');
     if (!isStripeUrl(url)) throw new Error(`refusing to open ${url}`);
     await shell.openExternal(url);
@@ -149,21 +207,103 @@ async function openBilling(plan: 'free' | 'pro') {
   }
 }
 
+function permissions() {
+  if (!mac) return { screen: true, input: true };
+  return {
+    screen: systemPreferences.getMediaAccessStatus('screen') === 'granted',
+    input: systemPreferences.isTrustedAccessibilityClient(false),
+  };
+}
+
+async function appState() {
+  const email = await backend.currentEmail().catch(() => null);
+  return {
+    email,
+    plan: email ? await backend.plan().catch(() => 'free') : null,
+    onboarded: (await store.get<boolean>('onboarded')) === true,
+    history: (await store.get<HistoryItem[]>('history')) ?? [],
+    settings: {
+      openAtLogin: linux ? false : app.getLoginItemSettings().openAtLogin,
+      shortcut,
+      language: (await store.get<Language>('language')) ?? 'auto',
+    },
+    perms: permissions(),
+    version: app.getVersion(),
+  };
+}
+
+const notifyMain = () => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('state:changed', null); };
+
+function registerShortcut(accel: string): boolean {
+  globalShortcut.unregisterAll();
+  if (globalShortcut.register(accel, () => showAsk())) { shortcut = accel; return true; }
+  globalShortcut.register(shortcut, () => showAsk()); // keep the previous one working
+  return false;
+}
+
+async function setSetting(key: unknown, value: unknown): Promise<{ ok: boolean; error?: string }> {
+  if (key === 'openAtLogin' && typeof value === 'boolean') {
+    if (!linux) app.setLoginItemSettings({ openAtLogin: value });
+    return { ok: true };
+  }
+  if (key === 'shortcut' && isShortcut(value)) {
+    if (!registerShortcut(value)) return { ok: false, error: t('shortcutTaken') };
+    await store.set('shortcut', value);
+    refreshTray();
+    return { ok: true };
+  }
+  if (key === 'language' && (value === 'auto' || value === 'en' || value === 'fr')) {
+    await store.set('language', value);
+    setLanguage(value);
+    refreshTray();
+    for (const w of [overlay, ask, bubble, mainWin]) w?.webContents.reload(); // pages read their text at load
+    return { ok: true };
+  }
+  return { ok: false };
+}
+
+// ---------- tray ----------
+
+function buildTray() {
+  // A small filled circle drawn in code, so the app ships without image files.
+  const size = 32, bmp = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    if (Math.hypot(x - 15.5, y - 15.5) <= 13) bmp.writeUInt32LE(0xff2f5da8, (y * size + x) * 4); // bytes B,G,R,A = #2f5da8
+  }
+  const icon = nativeImage.createFromBitmap(bmp, { width: size, height: size }).resize({ width: 16, height: 16 });
+  if (mac) icon.setTemplateImage(true);
+  tray = new Tray(icon);
+  tray.setToolTip('MouseGuide');
+  refreshTray();
+}
+
+async function refreshTray() {
+  const hidden = (await store.get<boolean>('bubbleHidden')) === true;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: t('openApp'), click: openMain },
+    { label: t('trayAsk'), accelerator: shortcut, click: () => showAsk() },
+    { label: t('stop'), click: () => { sendControl('stop'); if (!busy) overlay.hide(); } }, // keyboard-reachable Stop
+    { label: t(hidden ? 'showBubble' : 'hideBubble'), click: () => setBubbleHidden(!hidden) },
+    { type: 'separator' },
+    { label: t('trayQuit'), click: () => app.quit() },
+  ]));
+}
+
+// ---------- messages from the pages ----------
+
 // Every message is accepted only from the window that owns that channel, and its payload is checked.
-const from = (e: IpcMainEvent, w: BrowserWindow | null) => !!w && !w.isDestroyed() && e.sender === w.webContents;
+const from = (e: IpcMainEvent | IpcMainInvokeEvent, ...ws: (BrowserWindow | null)[]) =>
+  ws.some((w) => !!w && !w.isDestroyed() && e.sender === w.webContents);
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 ipcMain.on('strings', (e) => { e.returnValue = strings(); });
+
+// mini-question
 ipcMain.on('ask:submit', (e, q) => { if (from(e, ask)) startTask(str(q, 2000)); });
 ipcMain.on('ask:close', (e) => { if (from(e, ask)) ask.hide(); });
-ipcMain.on('auth:submit', async (e, d) => {
-  if (!from(e, ask) || !d || typeof d !== 'object') return;
-  const create = d.create === true;
-  const error = await backend.signIn(str(d.email, 320), str(d.password, 200), create);
-  const signed = await backend.currentEmail();
-  ask.webContents.send('ask:state', { email: signed, message: error ?? (create && !signed ? t('checkEmail') : undefined) });
-  refreshMenu();
-});
+
+// overlay
 ipcMain.on('overlay:control', (e, c) => {
   if (!from(e, overlay) || (c !== 'stop' && c !== 'retry')) return;
   sendControl(c);
@@ -178,8 +318,63 @@ ipcMain.on('overlay:controls-rect', (e, r) => {
   controlsRect = rect && Object.values(rect).every(Number.isFinite) ? rect : null;
 });
 ipcMain.on('overlay:hidden-ack', (e) => { if (from(e, overlay)) ackWaiter?.(); });
+
+// private zones editor
 ipcMain.on('zones:save', async (e, rects) => { if (from(e, zones)) { await saveZones(display, cleanZones(rects)); zones?.close(); } });
 ipcMain.on('zones:cancel', (e) => { if (from(e, zones)) zones?.close(); });
+
+// bubble: dragged by hand (a drag region would swallow clicks), snapped to the nearest side when dropped
+let dragStart: Point | null = null;
+ipcMain.on('bubble:press', (e) => { if (from(e, bubble)) { const [x, y] = bubble.getPosition(); dragStart = { x, y }; } });
+ipcMain.on('bubble:drag', (e, d) => {
+  if (from(e, bubble) && dragStart && d) bubble.setPosition(Math.round(dragStart.x + num(d.dx)), Math.round(dragStart.y + num(d.dy)));
+});
+ipcMain.on('bubble:release', async (e, d) => {
+  if (!from(e, bubble)) return;
+  dragStart = null;
+  if (!d?.moved) return busy ? undefined : showAsk(bubble.getBounds());
+  const b = bubble.getBounds();
+  const wa = screen.getDisplayMatching(b).workArea;
+  const x = b.x + b.width / 2 < wa.x + wa.width / 2 ? wa.x + 12 : wa.x + wa.width - b.width - 12;
+  const y = Math.min(Math.max(b.y, wa.y + 12), wa.y + wa.height - b.height - 12);
+  bubble.setPosition(x, y);
+  await store.set('bubblePos', { x, y });
+});
+ipcMain.on('bubble:menu', (e) => {
+  if (!from(e, bubble)) return;
+  Menu.buildFromTemplate([
+    { label: t('openApp'), click: openMain },
+    { label: t('hideBubble'), click: () => setBubbleHidden(true) },
+    { type: 'separator' },
+    { label: t('trayQuit'), click: () => app.quit() },
+  ]).popup({ window: bubble });
+});
+
+// main window
+ipcMain.handle('app:state', (e) => (from(e, mainWin) ? appState() : null));
+ipcMain.handle('auth:submit', async (e, d) => {
+  if (!from(e, mainWin) || !d || typeof d !== 'object') return null;
+  const create = d.create === true;
+  const error = await backend.signIn(str(d.email, 320), str(d.password, 200), create);
+  const email = await backend.currentEmail();
+  return { email, message: error ?? (create && !email ? t('checkEmail') : undefined) };
+});
+ipcMain.handle('auth:signout', async (e) => { if (from(e, mainWin)) await backend.signOut(); });
+ipcMain.handle('task:start', (e, q) => { if (from(e, mainWin)) startTask(str(q, 2000)); });
+ipcMain.handle('history:clear', async (e) => { if (from(e, mainWin)) await store.set('history', []); });
+ipcMain.handle('billing:open', (e) => (from(e, mainWin) ? openBilling() : undefined));
+ipcMain.handle('zones:open', (e) => { if (from(e, mainWin)) openZones(); });
+ipcMain.handle('settings:set', (e, d) => (from(e, mainWin) && d ? setSetting(d.key, d.value) : { ok: false }));
+ipcMain.handle('onboarding:done', async (e) => { if (from(e, mainWin)) await store.set('onboarded', true); });
+ipcMain.handle('perm:request', async (e, kind) => {
+  if (!from(e, mainWin) || !mac) return permissions();
+  if (kind === 'screen') {
+    await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => []); // asks macOS once
+    if (!permissions().screen) await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture');
+  }
+  if (kind === 'input') systemPreferences.isTrustedAccessibilityClient(true);
+  return permissions();
+});
 
 // No page may navigate, open windows, embed webviews or get device permissions.
 app.on('web-contents-created', (_e, wc) => {
@@ -188,24 +383,31 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('will-attach-webview', (ev) => ev.preventDefault());
 });
 
-app.whenReady().then(() => {
+// ---------- start ----------
+
+app.whenReady().then(async () => {
   const configError = backend.init();
   if (configError) { dialog.showErrorBox('MouseGuide', configError); return app.quit(); }
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
-  // No default menu (it carries a DevTools shortcut); macOS keeps Edit so copy/paste works in the ask box.
+  // No default menu (it carries a DevTools shortcut); macOS keeps Edit so copy/paste works in text boxes.
   Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
-  if (mac) {
-    app.dock?.hide();
-    systemPreferences.isTrustedAccessibilityClient(true); // prompts once; needed to see clicks and window titles
-  }
+  if (mac) app.dock?.hide();
   if (process.platform === 'win32') privacy.check().catch(() => {}); // start PowerShell early: its first answer is slow
+
+  setLanguage((await store.get<Language>('language')) ?? 'auto');
+  const saved = await store.get<string>('shortcut');
+  shortcut = isShortcut(saved) ? saved : DEFAULT_SHORTCUT;
+  if (!globalShortcut.register(shortcut, () => showAsk())) console.error(`Shortcut ${shortcut} is taken by another app.`);
+
   createOverlay();
   createAsk();
+  await createBubble();
   buildTray();
-  if (!globalShortcut.register(SHORTCUT, showAsk)) console.error(`Shortcut ${SHORTCUT} is taken by another app.`);
+  // First run, or signed out: the main window walks through welcome, privacy and sign-in.
+  if (!(await store.get<boolean>('onboarded')) || !(await backend.currentEmail().catch(() => null))) openMain();
 });
 
-app.on('second-instance', showAsk);
-app.on('window-all-closed', () => { /* keep running in the tray */ });
+app.on('second-instance', openMain);
+app.on('window-all-closed', () => { /* keep running in the tray and the bubble */ });
 app.on('will-quit', () => { globalShortcut.unregisterAll(); privacy.stop(); });

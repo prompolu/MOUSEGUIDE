@@ -73,7 +73,9 @@ function waitForUser(ins: Instruction, ui: Ui): Promise<Outcome> {
 const COMPUTER_FAIL = 'Not executed: an earlier computer action in this turn failed.';
 const NOT_WORKING = 'The user pressed "Not working?": this step did not work for them or they could not find it. Look at the attached screenshot and find another way.';
 
-export async function runTask(question: string, ui: Ui): Promise<void> {
+export type TaskStatus = 'done' | 'stopped' | 'failed';
+
+export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
   const mac = process.platform === 'darwin';
   const cursorDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   let display = cursorDisplay();
@@ -159,11 +161,12 @@ export async function runTask(question: string, ui: Ui): Promise<void> {
       taskId = reply.task_id;
       const { content, stop_reason } = reply.message;
       messages.push({ role: 'assistant', content });
-      if (stop_reason === 'refusal') return ui.finish(t('refused'));
+      if (stop_reason === 'refusal') { ui.finish(t('refused')); return 'failed'; }
       const uses = content.filter((b) => b.type === 'tool_use');
       if (!uses.length) {
         const text = content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
-        return ui.finish(text || t('done'));
+        ui.finish(text || t('done'));
+        return 'done';
       }
 
       // Batch actions run in order; after a failure the rest are reported as not executed.
@@ -194,11 +197,12 @@ export async function runTask(question: string, ui: Ui): Promise<void> {
       messages.push({ role: 'user', content: results });
     }
   } catch (e) {
-    if (e instanceof Stopped) return ui.finish('');
+    if (e instanceof Stopped) { ui.finish(''); return 'stopped'; }
     const code = e instanceof backend.GuideError ? e.code : (e as Error).message;
     const key = ({ daily_limit: 'limit', task_over: 'taskOver', network: 'network', busy: 'busy', 'screen-permission': 'screenPermission', 'input-permission': 'inputPermission' } as Record<string, string>)[code];
     console.error('task failed:', e);
     ui.finish(t(key ?? 'serverError'));
+    return 'failed';
   } finally {
     input.stop();
   }

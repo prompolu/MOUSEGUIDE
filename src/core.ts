@@ -208,3 +208,13 @@ export function isStripeUrl(url: string): boolean {
     return u.protocol === 'https:' && (u.hostname === 'stripe.com' || u.hostname.endsWith('.stripe.com'));
   } catch { return false; }
 }
+
+// A keyboard shortcut chosen in Settings, in Electron's accelerator format: one or more modifiers plus one key.
+const MODIFIERS = new Set(['CommandOrControl', 'CmdOrCtrl', 'Command', 'Cmd', 'Control', 'Ctrl', 'Alt', 'Option', 'Shift', 'Super', 'Meta']);
+const KEY = /^([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Backspace|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|Delete)$/;
+export function isShortcut(s: unknown): s is string {
+  if (typeof s !== 'string' || s.length > 60) return false;
+  const parts = s.split('+');
+  const key = parts.pop() ?? '';
+  return parts.length > 0 && parts.every((p) => MODIFIERS.has(p)) && new Set(parts).size === parts.length && KEY.test(key);
+}

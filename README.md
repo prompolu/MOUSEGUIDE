@@ -4,6 +4,19 @@ A live AI guide for any app on Windows and macOS. Ask how to do something, and a
 
 It never clicks or types for you: it only shows the way.
 
+## Interface
+
+- **Floating bubble:** a round blue button that stays on screen. Click it to ask, drag it to move it (it sticks to the nearest side), right-click it for *Open MouseGuide*, *Hide the bubble* and *Quit*. A turning ring shows while a guide is running.
+- **Main window:** inspired by the layout of desktop AI assistants.
+  - Left sidebar: recent guided tasks (question, date, outcome) and the account.
+  - Centre: a greeting, a large question box and example tasks.
+  - *Settings*:
+    - **Account:** plan, *Upgrade to Pro* or *Manage subscription*, *Sign out*.
+    - **Privacy:** private zones, *Clear history*.
+    - **General:** open at login, the keyboard shortcut (press to record), language (automatic, French, English).
+- **First run:** welcome; privacy in plain words (with buttons for the two Mac permissions); sign-in.
+- **History** stays on the computer, inside the encrypted settings file: questions, dates and outcomes only, never screenshots.
+
 ## How it works
 
 ```

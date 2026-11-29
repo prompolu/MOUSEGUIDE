@@ -1,34 +1,23 @@
-// Sign-in, then the question box opened by the keyboard shortcut.
+// The mini-question, opened from the bubble or the keyboard shortcut.
 const S = window.mg.strings;
 const $ = (id) => document.getElementById(id);
 
-$('authTitle').textContent = S.signInTitle;
-$('email').placeholder = S.email;
-$('email').setAttribute('aria-label', S.email);
-$('password').placeholder = S.password;
-$('password').setAttribute('aria-label', S.password);
-$('signIn').textContent = S.signIn;
-$('create').textContent = S.createAccount;
-$('question').placeholder = S.askPlaceholder;
-$('question').setAttribute('aria-label', S.askPlaceholder);
-$('go').textContent = S.go;
-$('privacy').textContent = S.privacyNote;
+$('title').textContent = S.homeSub;
+$('question').placeholder = S.homePlaceholder;
+$('question').setAttribute('aria-label', S.homeSub);
+$('go').setAttribute('aria-label', S.go);
+$('note').textContent = S.privacyNote;
 
-const sendAuth = (create) => {
-  if (!$('auth').reportValidity()) return;
-  $('msg').textContent = '…';
-  mg.send('auth:submit', { email: $('email').value.trim(), password: $('password').value, create });
+const submit = () => {
+  const q = $('question').value.trim();
+  if (!q) return;
+  mg.send('ask:submit', q);
+  $('question').value = '';
 };
-$('auth').onsubmit = (e) => { e.preventDefault(); sendAuth(false); };
-$('create').onclick = () => sendAuth(true);
-$('ask').onsubmit = (e) => { e.preventDefault(); mg.send('ask:submit', $('question').value); $('question').value = ''; };
+$('ask').onsubmit = (e) => { e.preventDefault(); submit(); };
+$('question').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+});
 addEventListener('keydown', (e) => { if (e.key === 'Escape') mg.send('ask:close'); });
 
-mg.on('ask:state', ({ email, message }) => {
-  $('auth').classList.toggle('hidden', !!email);
-  $('ask').classList.toggle('hidden', !email);
-  $('msg').textContent = message || '';
-  $('who').textContent = email || '';
-  $('password').value = '';
-  (email ? $('question') : $('email')).focus();
-});
+mg.on('ask:state', () => { $('question').value = ''; $('question').focus(); });

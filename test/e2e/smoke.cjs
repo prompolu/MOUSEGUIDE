@@ -15,6 +15,8 @@ fs.mkdirSync(OUT, { recursive: true });
 const BUTTON = { x: 200, y: 150 }; // where the fake app's "Insert" button sits on screen (measured below)
 
 // ---- stand-in Supabase: auth, profiles, and a scripted "Claude" behind the guide function ----
+const T0 = Date.now();
+const log = (m) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1)}s] ${m}`);
 const requests = [];
 let waiters = [];
 const jwt = (() => {
@@ -111,29 +113,42 @@ const lastImage = (msg) => {
   const pages = async () => {
     for (let i = 0; i < 50; i++) {
       const ws = app.windows();
-      const ask = ws.find((p) => p.url().endsWith('ask.html'));
+      const main = ws.find((p) => p.url().endsWith('main.html'));
       const overlay = ws.find((p) => p.url().endsWith('overlay.html'));
-      if (ask && overlay) return { ask, overlay };
+      const bubble = ws.find((p) => p.url().endsWith('bubble.html'));
+      if (main && overlay && bubble) return { main, overlay, bubble };
       await new Promise((r) => setTimeout(r, 200));
     }
     throw new Error('windows did not open');
   };
-  const { ask, overlay } = await pages();
+  const { main, overlay } = await pages();
 
+  log('launched');
+  // First run: the main window walks through welcome, privacy, then sign-in.
+  await main.waitForLoadState();
+  await main.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));
+  await main.setViewportSize({ width: 1000, height: 680 });
+  await main.screenshot({ path: path.join(OUT, 'ui-welcome.png') });
+  await main.click('#ob1Next');
+  await main.screenshot({ path: path.join(OUT, 'ui-privacy.png') });
+  await main.click('#ob2Next');
+  await main.fill('#emailIn', 'test@example.com');
+  await main.fill('#passwordIn', 'correct-horse-battery');
+  await main.click('#signIn');
+  await main.waitForSelector('#finish', { state: 'visible' });
+  await main.click('#finish');
+  await main.waitForFunction(() => document.getElementById('onboarding').classList.contains('hidden'));
+  assert.equal(await main.textContent('#email'), 'test@example.com');
+  await main.screenshot({ path: path.join(OUT, 'ui-home.png') });
 
-  // Sign in and ask, through the real pages and IPC.
-  await ask.waitForLoadState();
-  await ask.evaluate(() => {
-    document.getElementById('auth').classList.remove('hidden');
-    document.getElementById('email').value = 'test@example.com';
-    document.getElementById('password').value = 'correct-horse-battery';
-    document.getElementById('signIn').click();
-  });
-  await ask.waitForFunction(() => document.getElementById('who').textContent === 'test@example.com');
-  await ask.evaluate(() => { document.getElementById('question').value = 'How do I insert a heading?'; document.getElementById('go').click(); });
+  // Ask from the home screen's question box.
+  await main.fill('#question', 'How do I insert a heading?');
+  await main.press('#question', 'Enter');
 
   // Step 1: the first request carries the question and a screenshot with the private zone painted gray.
+  log('asked');
   const r1 = await waitForRequest(1);
+  log('request 1');
   assert.equal(r1.task_id, null);
   assert.equal(r1.messages[0].content[0].text, 'How do I insert a heading?');
   const shot1 = lastImage(r1.messages[0]);
@@ -151,7 +166,9 @@ const lastImage = (msg) => {
   assert.ok(appPx[2] > 200, `the app under the overlay should be visible in the screenshot, got ${appPx}`);
 
   // The overlay shows the guide cursor, ring and bubble at the button.
+  log('pixels ok');
   await overlay.waitForFunction(() => !document.getElementById('bubble').classList.contains('hidden'));
+  log('step shown');
   assert.equal(await overlay.textContent('#text'), 'Click the Insert button');
   const ring = await overlay.evaluate(() => { const r = document.getElementById('ring').style; return [parseFloat(r.left), parseFloat(r.top)]; });
   assert.deepEqual(ring, [BUTTON.x, BUTTON.y]);
@@ -168,7 +185,9 @@ const lastImage = (msg) => {
   }, [HOOK, BUTTON]);
 
   // Step 2: the result says the click was on target, carries toolset_name and a fresh screenshot.
+  log('clicked');
   const r2 = await waitForRequest(2);
+  log('request 2');
   const results2 = r2.messages[2].content;
   const click = results2.find((b) => b.tool_use_id === 'c1');
   assert.equal(click.toolset_name, 'computer');
@@ -191,9 +210,20 @@ const lastImage = (msg) => {
 
   // Step 3: Claude is done; the overlay shows the final message.
   const r3 = await waitForRequest(3);
+  log('request 3');
   assert.match(r3.messages[4].content.find((b) => b.tool_use_id === 'c2').content[0].text, /typed/);
   await overlay.waitForFunction(() => document.getElementById('status').textContent === 'Done! The heading is inserted.');
   await composite('user-sees-done.png');
+
+  // The finished task is in the sidebar history (question, date, outcome), and the settings page renders.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('main.html'))?.show());
+  await main.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await main.waitForFunction(() => document.querySelector('#history .q')?.textContent === 'How do I insert a heading?');
+  assert.match(await main.textContent('#history .meta'), /Done|Terminé/);
+  await main.screenshot({ path: path.join(OUT, 'ui-home-history.png') });
+  await main.click('#account');
+  await main.waitForSelector('#settings:not(.hidden)');
+  await main.screenshot({ path: path.join(OUT, 'ui-settings.png') });
 
   // Settings on disk never hold the session in a form other apps could lift as plain JSON, when the OS can encrypt.
   const stored = fs.readFileSync(path.join(userData, 'mouseguide.json'), 'utf8');
