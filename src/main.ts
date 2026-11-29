@@ -163,12 +163,24 @@ function hideForCapture(hidden: boolean): Promise<void> {
   });
 }
 
+// A full-screen window lives in its own macOS Space; just hiding it would leave the user (and the
+// screenshots) on an empty black desktop. Leave full screen first, then hide.
+async function moveMainAside() {
+  const w = mainWin;
+  if (!w || w.isDestroyed() || !w.isVisible()) return;
+  if (w.isFullScreen()) {
+    await new Promise<void>((done) => { w.once('leave-full-screen', () => done()); w.setFullScreen(false); setTimeout(done, 2000); });
+    await new Promise((r) => setTimeout(r, 500)); // let the Space-switch animation finish
+  }
+  w.hide();
+}
+
 async function startTask(question: string) {
   if (busy || !question.trim()) return;
   if (!(await backend.currentEmail())) return openMain();
   busy = true;
   ask.hide();
-  mainWin?.hide(); // the user needs to see their own screen
+  await moveMainAside(); // the user needs to see their own screen
   bubble.webContents.send('bubble:busy', true);
   overlay.showInactive();
   const onControls = (p: Point) => !!controlsRect && p.x >= controlsRect.x && p.x <= controlsRect.x + controlsRect.width
