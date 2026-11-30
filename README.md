@@ -152,7 +152,7 @@ Desktop app hardening:
   - the app loads only from its own package.
 
   The server address can't be overridden by environment variables, and only HTTPS is accepted. DevTools are disabled.
-- macOS builds use the hardened runtime with two entitlements: JIT, needed by Electron, and Apple Events, needed for the privacy check.
+- macOS builds use the hardened runtime with two entitlements: JIT, needed by Electron, and Apple Events, needed for the privacy check. They are signed with MouseGuide's own certificate (see *Mac updates*); the in-app updater installs only downloads that carry that same signature and a newer version.
 
 Server hardening:
 - Every function checks the Supabase JWT. The API keys (Gemini, Anthropic, Stripe, service role) exist only as function secrets or in the database Vault, readable only by the server.
@@ -243,7 +243,7 @@ Press **Ctrl+Shift+Space** (Windows) or **Cmd+Shift+Space** (macOS).
 
 **If macOS keeps asking for permissions:**
 - Screen Recording only takes effect in a new process. Use *Settings → Permissions → Restart MouseGuide*, or quit with Cmd+Q; closing the window isn't enough.
-- Unsigned builds count as a new app after every update, so earlier grants don't carry over. Clear the stale entries, reopen MouseGuide, allow, and restart it once:
+- From version 0.5.1, every Mac build is signed with MouseGuide's own certificate, so grants survive updates. Moving from 0.5.0 or earlier (which changed signature on every build) needs clearing the old entries **one last time**, then reopening MouseGuide, allowing, and restarting it:
 
 ```bash
 tccutil reset ScreenCapture com.mouseguide.app
@@ -253,7 +253,9 @@ tccutil reset ScreenCapture com.mouseguide.app
 tccutil reset Accessibility com.mouseguide.app
 ```
 
-Signing with an Apple Developer ID makes grants survive updates.
+**Mac updates (0.5.1 and later):** when a new version is out, the sidebar shows **Update now**. MouseGuide downloads it from this repository's releases, installs it only if it is signed with the same MouseGuide certificate and is newer, then swaps itself and restarts (`src/updater.ts`). Nothing passes through the browser, so macOS doesn't block it and keeps the permissions. If MouseGuide can't update itself (run from the disk image, or a folder it can't write to), the button links to the download page instead.
+
+**The signing certificate** is free and self-signed (not Apple's Developer ID, so a first download still shows macOS's "unverified developer" warning). The first build created it and stored it in Supabase's encrypted Vault; the `signing-key` function gives it only to this repository's own `build.yml` runs (push or manual run on `main`, the release branch or a version tag, never pull requests), which prove who they are with a GitHub OIDC token, and it can never be replaced. The build checks that the finished app and the update zip pass the same signature check the app uses.
 
 ### 4. Installers
 

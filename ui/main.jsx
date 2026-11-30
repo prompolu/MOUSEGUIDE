@@ -752,6 +752,32 @@ function Onboarding({ state, open, refresh, startStep }) {
 }
 const inlineLink = { background: 'none', border: 0, p: 0, font: 'inherit', color: 'secondary.main', textDecoration: 'underline', cursor: 'pointer' };
 
+// A new version: installed from inside the app on a Mac signed with MouseGuide's certificate, else a download link.
+function UpdateBox({ update }) {
+  const [pct, setPct] = useState(null); // null: not started
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { mg.on('update:progress', (p) => setPct(Number(p) || 0)); }, []);
+  const install = async () => {
+    setFailed(false); setPct(0);
+    const r = await mg.invoke('update:install');
+    if (!r?.ok) { setPct(null); setFailed(true); }
+  };
+  const busy = pct !== null;
+  return (
+    <Paper id="updateBox" className={hide(!!update)} variant="outlined" sx={{ p: 1.5, mb: 1, display: 'flex', flexDirection: 'column', gap: 1, borderColor: 'secondary.main', ...enter(0, 'pop') }}>
+      <Typography id="updateText" variant="body2">{update ? S.updateAvailable.replace('{v}', update.version) : ''}</Typography>
+      {busy && <>
+        <LinearProgress variant={pct > 0 && pct < 100 ? 'determinate' : 'indeterminate'} value={pct} color="secondary" aria-label={S.updating} />
+        <Typography variant="caption" color="text.secondary" role="status">{pct >= 100 ? S.updateChecking : S.updating}</Typography>
+      </>}
+      {failed && <Typography variant="caption" color="error" role="alert">{S.updateFailed}</Typography>}
+      {update?.canInstall && !failed
+        ? <Button id="updateBtn" className="btn" variant="contained" color="secondary" disabled={busy} onClick={install}>{S.updateNow}</Button>
+        : <Button id="updateBtn" className="btn" variant="contained" color="secondary" onClick={() => update && mg.invoke('link:open', update.url)}>{S.download}</Button>}
+    </Paper>
+  );
+}
+
 // ---------- the app ----------
 function App() {
   const [state, setState] = useState(null);
@@ -858,10 +884,7 @@ function App() {
             </li>
           )) : <Typography component="li" className="empty" variant="body2" color="text.secondary" sx={{ px: 1.5, py: 1 }}>{S.noHistory}</Typography>}
         </List>
-        <Paper id="updateBox" className={hide(!!state.update)} variant="outlined" sx={{ p: 1.5, mb: 1, display: 'flex', flexDirection: 'column', gap: 1, borderColor: 'secondary.main', ...enter(0, 'pop') }}>
-          <Typography id="updateText" variant="body2">{state.update ? S.updateAvailable.replace('{v}', state.update.version) : ''}</Typography>
-          <Button id="updateBtn" className="btn" variant="contained" color="secondary" onClick={() => state.update && mg.invoke('link:open', state.update.url)}>{S.download}</Button>
-        </Paper>
+        <UpdateBox update={state.update} />
         <ListItemButton id="settingsNav" component="button" className="nav" aria-current={view === 'settings'} selected={view === 'settings'} onClick={() => go('settings')}
           sx={{ borderRadius: 2, flex: 'none', gap: 1.2, minHeight: 44 }}>
           <SettingsIcon fontSize="small" sx={{ color: 'text.secondary' }} /><span id="settingsNavLabel">{S.settings}</span>

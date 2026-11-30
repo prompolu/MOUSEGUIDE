@@ -128,6 +128,7 @@ const server = http.createServer((req, res) => {
       await tryIt('history:clear');
       await tryIt('profile:set', { display_name: 'stolen' });
       await tryIt('profile:photo', null);
+      await tryIt('update:install');
       window.mg.send('zones:save', [{ x: 0, y: 0, width: 1, height: 1 }]);
       window.mg.send('ask:submit', { text: 'stolen question' });
     });
@@ -137,6 +138,7 @@ const server = http.createServer((req, res) => {
   check('other windows can\'t sign out, change settings, clear history or delete the account', after.email === before.email && after.settings.language === before.settings.language && after.conversations.length === before.conversations.length && !seen.some((s) => s.url.includes('/functions/v1/account')), `email ${after.email}, language ${after.settings.language}`);
   check('other windows can\'t send chat messages or questions', seen.filter((s) => s.url.startsWith('/functions/v1/guide')).length === nChat);
   check('other windows can\'t open links', (await opened()).length === 0);
+  check('only the main window can start an update, and only when one is offered', (await main.evaluate(() => window.mg.invoke('update:install'))).ok === false);
   check('other windows can\'t change the profile or photo', !seen.some((s) => s.url.includes('update_my_profile') || s.url.startsWith('/storage/')));
   const badProfile = await main.evaluate(async () => [await window.mg.invoke('profile:set', { avatar_color: 'url(x)' }), await window.mg.invoke('profile:set', 'nope'),
     await window.mg.invoke('profile:photo', 'PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+'), await window.mg.invoke('profile:photo', `/9j/${'A'.repeat(300000)}`)]);

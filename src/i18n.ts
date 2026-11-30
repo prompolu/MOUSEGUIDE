@@ -3,6 +3,10 @@ import { app } from 'electron';
 // Interface text. The guide's own step instructions come from Claude in whatever language the user typed.
 // Exported for the website build (web/build.mjs), which ships the same text.
 export const en = {
+  updateNow: 'Update now',
+  updating: 'Downloading the update…',
+  updateChecking: 'Checking it and restarting…',
+  updateFailed: "Couldn't install the update. Download it from the website instead.",
   lang: 'en',
   stepWelcome: 'Welcome',
   stepPrivacy: 'Privacy',
@@ -253,6 +257,10 @@ export const en = {
 };
 
 export const fr: typeof en = {
+  updateNow: 'Mettre à jour',
+  updating: 'Téléchargement de la mise à jour…',
+  updateChecking: 'Vérification et redémarrage…',
+  updateFailed: "Impossible d'installer la mise à jour. Téléchargez-la plutôt depuis le site.",
   lang: 'fr',
   stepWelcome: 'Bienvenue',
   stepPrivacy: 'Confidentialité',

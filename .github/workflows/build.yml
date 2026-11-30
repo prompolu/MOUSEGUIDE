@@ -106,6 +106,9 @@ jobs:
   package:
     needs: test
     timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write # a short-lived GitHub token that proves to MouseGuide's server this is the real build (Mac signing key)
     strategy:
       fail-fast: false
       matrix:
@@ -115,7 +118,9 @@ jobs:
             files: release/*.exe
           - os: macos-latest
             target: --mac
-            files: release/*.dmg
+            files: |
+              release/*.dmg
+              release/*.zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -135,6 +140,53 @@ jobs:
         run: |
           node -e "require('fs').writeFileSync('mouseguide.config.json', JSON.stringify({supabaseUrl: process.env.URL, supabaseAnonKey: process.env.KEY}, null, 2))"
       - run: npm run build
+      # macOS: sign with MouseGuide's own certificate (free, self-signed). The same signature on every version lets
+      # macOS keep the Screen Recording and Accessibility permissions, and lets the app install only updates signed
+      # with it. The key lives in Supabase's encrypted Vault; the signing-key function gives it only to this
+      # workflow, on a push or manual run of main / the release branch / a version tag (never pull requests).
+      # The very first build creates the key and stores it; an existing key is never replaced.
+      - name: Get MouseGuide's macOS signing key
+        if: runner.os == 'macOS' && github.event_name != 'pull_request' && vars.MOUSEGUIDE_SUPABASE_URL != ''
+        shell: bash
+        env:
+          FN: ${{ vars.MOUSEGUIDE_SUPABASE_URL }}/functions/v1/signing-key
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/signing-key.json"
+          oidc() { curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=mouseguide-signing" | jq -r .value; }
+          # The GitHub token is never printed (curl -sS shows no headers); it is valid for minutes, for this audience only.
+          call() { local t; t=$(oidc); curl -sS -o "$out" -w '%{http_code}' -X POST -H "Authorization: Bearer $t" -H 'Content-Type: application/json' --data @- "$FN"; }
+          code=$(echo '{"action":"get"}' | call)
+          if [ "$code" = 404 ]; then
+            echo "No signing key yet: creating MouseGuide's certificate (valid 20 years)."
+            dir="$RUNNER_TEMP/newkey"; mkdir -p "$dir"; chmod 700 "$dir"
+            pw=$(openssl rand -hex 24); echo "::add-mask::$pw"
+            /usr/bin/openssl req -x509 -newkey rsa:3072 -sha256 -days 7300 -nodes -subj "/CN=MouseGuide Code Signing" \
+              -addext "basicConstraints=critical,CA:false" -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" \
+              -keyout "$dir/key.pem" -out "$dir/cert.pem" 2>/dev/null
+            /usr/bin/openssl pkcs12 -export -inkey "$dir/key.pem" -in "$dir/cert.pem" -name "MouseGuide Code Signing" -passout "pass:$pw" \
+              -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -out "$dir/key.p12"
+            jq -n --rawfile p12 <(base64 < "$dir/key.p12" | tr -d '\n') --arg pw "$pw" '{action: "store", p12: $p12, password: $pw}' | call > /dev/null
+            rm -rf "$dir"
+            code=$(echo '{"action":"get"}' | call) # use whatever is stored (another build may have stored first)
+          fi
+          if [ "$code" != 200 ]; then echo "::error::Signing key not available (HTTP $code: $(jq -r .error "$out" 2>/dev/null))"; exit 1; fi
+          pw=$(jq -r .password "$out"); echo "::add-mask::$pw"
+          jq -r .p12 "$out" | base64 --decode > "$RUNNER_TEMP/sign.p12"
+          rm -f "$out"
+          kc="$RUNNER_TEMP/mouseguide-sign.keychain-db"; kpw=$(openssl rand -hex 16)
+          security create-keychain -p "$kpw" "$kc"
+          security set-keychain-settings -lut 7200 "$kc"
+          security unlock-keychain -p "$kpw" "$kc"
+          security import "$RUNNER_TEMP/sign.p12" -k "$kc" -P "$pw" -T /usr/bin/codesign > /dev/null
+          rm -f "$RUNNER_TEMP/sign.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kpw" "$kc" > /dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          id=$(security find-identity -p codesigning "$kc" | awk '/MouseGuide Code Signing/ {print $2; exit}')
+          if [ -z "$id" ]; then echo "::error::Signing identity not found in the keychain"; exit 1; fi
+          echo "MG_SIGN_IDENTITY=$id" >> "$GITHUB_ENV"
+          echo "MG_KEYCHAIN=$kc" >> "$GITHUB_ENV"
+          echo "Signing with certificate $id"
       - name: Build installer
         shell: bash
         env:
@@ -151,6 +203,26 @@ jobs:
           done
           if [ -z "${CSC_LINK:-}" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
           npx electron-builder ${{ matrix.target }} --publish never
+      # The in-app updater installs a downloaded version only if it carries this same signature: check it does.
+      - name: Check the Mac app's signature
+        if: runner.os == 'macOS' && env.MG_SIGN_IDENTITY != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=release/mac-universal/MouseGuide.app
+          codesign --verify --deep --strict "$app"
+          dr=$(codesign -d -r- "$app" 2>/dev/null | sed -n 's/^designated => //p')
+          echo "Designated requirement: $dr"
+          echo "$dr" | grep -Eq 'certificate (leaf|root) = H"[0-9a-f]{40}"' || { echo "::error::App is not signed with MouseGuide's certificate"; exit 1; }
+          zip=$(ls release/*-mac.zip)
+          rm -rf "$RUNNER_TEMP/unzipped"; mkdir "$RUNNER_TEMP/unzipped"
+          ditto -x -k "$zip" "$RUNNER_TEMP/unzipped"
+          codesign --verify --deep --strict -R="$dr" "$RUNNER_TEMP/unzipped/MouseGuide.app"
+          echo "The update zip passes the in-app updater's check."
+      - name: Remove the signing keychain
+        if: always() && runner.os == 'macOS'
+        shell: bash
+        run: if [ -n "${MG_KEYCHAIN:-}" ]; then security delete-keychain "$MG_KEYCHAIN" || true; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: MouseGuide-${{ runner.os }}
@@ -185,4 +257,4 @@ jobs:
           case "$TAG" in v*) ;; *) TAG="v$(jq -r .version package.json)" ;; esac
           gh release create "$TAG" installers/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "MouseGuide ${TAG#v}" \
-            --notes "Download **MouseGuide-…-universal.dmg** for Mac or **MouseGuide Setup ….exe** for Windows. The apps aren't signed yet: see the README for the one-time steps to open them."
+            --notes "Download **MouseGuide-…-universal.dmg** for Mac or **MouseGuide Setup ….exe** for Windows. On a Mac, MouseGuide 0.5.1 and later update themselves: press **Update now** in the app (the -mac.zip file is for that). First install: see the README."

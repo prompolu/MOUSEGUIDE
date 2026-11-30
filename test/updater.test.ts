@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { appBundle, designatedRequirement, macUpdateZip } from '../src/core.ts';
+import { allowedRun, validKey } from '../supabase/functions/signing-key/claims.ts';
+
+const zip = (name: string, url = `https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.5.1/${name}`) => ({ assets: [{ name: 'MouseGuide-0.5.1-universal.dmg', browser_download_url: url.replace(name, 'MouseGuide-0.5.1-universal.dmg') }, { name, browser_download_url: url }] });
+
+test('the Mac update file comes only from this repository\'s releases', () => {
+  assert.equal(macUpdateZip(zip('MouseGuide-0.5.1-universal-mac.zip')), 'https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.5.1/MouseGuide-0.5.1-universal-mac.zip');
+  for (const bad of [
+    zip('MouseGuide-0.5.1-universal-mac.zip', 'https://evil.example/prompolu/MOUSEGUIDE/releases/download/v0.5.1/MouseGuide-0.5.1-universal-mac.zip'),
+    zip('MouseGuide-0.5.1-universal-mac.zip', 'https://github.com/someone/MOUSEGUIDE/releases/download/v0.5.1/MouseGuide-0.5.1-universal-mac.zip'),
+    zip('MouseGuide-0.5.1-universal-mac.zip', 'https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.5.1/other.zip'),
+    zip('evil.zip'), { assets: 'x' }, null,
+  ]) assert.equal(macUpdateZip(bad), null);
+});
+
+test('only a MouseGuide certificate signature is trusted for updates (never ad-hoc)', () => {
+  const leaf = 'designated => identifier "com.mouseguide.app" and certificate leaf = H"0123456789abcdef0123456789abcdef01234567"';
+  assert.equal(designatedRequirement(`Executable=/x\n${leaf}\n`), leaf.slice('designated => '.length));
+  assert.ok(designatedRequirement(leaf.replace('leaf', 'root')));
+  for (const bad of [
+    'designated => cdhash H"0123456789abcdef0123456789abcdef01234567"',
+    'designated => identifier "com.evil.app" and certificate leaf = H"0123456789abcdef0123456789abcdef01234567"',
+    'designated => identifier "com.mouseguide.app"',
+    `${leaf} or identifier "x"`, '',
+  ]) assert.equal(designatedRequirement(bad), null, bad);
+});
+
+test('the app bundle is found from the executable path', () => {
+  assert.equal(appBundle('/Applications/MouseGuide.app/Contents/MacOS/MouseGuide'), '/Applications/MouseGuide.app');
+  assert.equal(appBundle('/Users/a/Applications/MouseGuide.app/Contents/MacOS/MouseGuide'), '/Users/a/Applications/MouseGuide.app');
+  assert.equal(appBundle('/usr/lib/electron/electron'), null);
+});
+
+const run = { repository: 'prompolu/MOUSEGUIDE', repository_id: '1476854233', repository_owner_id: '325452432', event_name: 'workflow_dispatch',
+  ref: 'refs/heads/claude/sweet-gauss-v63e9m', workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/build.yml@refs/heads/claude/sweet-gauss-v63e9m' };
+test('the signing key goes only to this repository\'s own build workflow', () => {
+  assert.equal(allowedRun(run), null);
+  assert.equal(allowedRun({ ...run, event_name: 'push', ref: 'refs/tags/v0.5.1', workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/build.yml@refs/tags/v0.5.1' }), null);
+  assert.equal(allowedRun({ ...run, repository: 'evil/MOUSEGUIDE' }), 'wrong_repository');
+  assert.equal(allowedRun({ ...run, repository_id: '1' }), 'wrong_repository');
+  assert.equal(allowedRun({ ...run, event_name: 'pull_request' }), 'wrong_event');
+  assert.equal(allowedRun({ ...run, ref: 'refs/heads/claude/other', workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/build.yml@refs/heads/claude/other' }), 'wrong_ref');
+  assert.equal(allowedRun({ ...run, workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/steal.yml@refs/heads/claude/sweet-gauss-v63e9m' }), 'wrong_workflow');
+  assert.equal(allowedRun({ ...run, workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/build.yml@refs/heads/claude/other' }), 'wrong_workflow');
+  assert.equal(allowedRun(null), 'wrong_repository');
+});
+test('only a well-formed key can be stored', () => {
+  assert.ok(validKey({ p12: 'A'.repeat(3000), password: 'a'.repeat(48) }));
+  for (const bad of [{ p12: 'A'.repeat(10), password: 'a'.repeat(48) }, { p12: 'A'.repeat(3000), password: 'short' }, { p12: '<script>'.repeat(400), password: 'a'.repeat(48) }, {}])
+    assert.equal(validKey(bad), false);
+});

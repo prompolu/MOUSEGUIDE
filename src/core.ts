@@ -242,6 +242,31 @@ export function isNewer(latest: string, current: string): boolean {
   return false;
 }
 
+// ---------- Mac self-update ----------
+// The update file for the Mac app in a GitHub release: the universal zip, downloaded only from this repository.
+export function macUpdateZip(release: unknown): string | null {
+  const assets = (release as { assets?: unknown })?.assets;
+  if (!Array.isArray(assets)) return null;
+  for (const a of assets) {
+    const url = (a as { browser_download_url?: unknown })?.browser_download_url, name = (a as { name?: unknown })?.name;
+    if (typeof name === 'string' && /^MouseGuide-\d+\.\d+\.\d+-universal-mac\.zip$/.test(name) && typeof url === 'string'
+      && url.startsWith('https://github.com/prompolu/MOUSEGUIDE/releases/download/v') && url.endsWith(`/${name}`)) return url;
+  }
+  return null;
+}
+// The app's own signature requirement, from `codesign -d -r-`: only a MouseGuide certificate signature counts (an
+// ad-hoc one changes with every build, so nothing could be checked against it).
+export function designatedRequirement(codesignOutput: string): string | null {
+  const m = codesignOutput.match(/^designated => (.+)$/m);
+  const dr = m?.[1].trim();
+  return dr && /^identifier "com\.mouseguide\.app" and certificate (leaf|root) = H"[0-9a-f]{40}"$/.test(dr) ? dr : null;
+}
+// /Applications/MouseGuide.app/Contents/MacOS/MouseGuide -> /Applications/MouseGuide.app
+export function appBundle(exePath: string): string | null {
+  const m = exePath.match(/^(\/.+\.app)\/Contents\/MacOS\/[^/]+$/);
+  return m ? m[1] : null;
+}
+
 // Gemini keys: letters, digits and . _ - only (the same check the server makes).
 export const isGeminiKey = (k: unknown): k is string => typeof k === 'string' && /^[A-Za-z0-9._-]{20,200}$/.test(k);
 

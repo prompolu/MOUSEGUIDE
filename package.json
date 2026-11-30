@@ -1,6 +1,6 @@
 {
   "name": "mouseguide",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "Live on-screen AI guide: a second cursor shows you where to click, step by step, inside any app.",
   "main": "dist/main.js",
@@ -70,6 +70,12 @@
           "arch": [
             "universal"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
         }
       ],
       "x64ArchFiles": "Contents/Resources/app.asar.unpacked/node_modules/uiohook-napi/prebuilds/**",
@@ -104,6 +110,7 @@
           "mouseguide"
         ]
       }
-    ]
+    ],
+    "afterSign": "build/sign-mac.cjs"
   }
 }
