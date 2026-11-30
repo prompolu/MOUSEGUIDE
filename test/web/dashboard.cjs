@@ -133,7 +133,7 @@ async function mockGithub(route) {
   check('downloads per file with a total', dl.length === 3 && /Total42/.test(dl[2]), dl.join(' | '));
   await page.click('#charts .card:nth-child(1) summary');
   check('every chart has its numbers as a table', (await page.$$eval('#charts details', (d) => d.length)) === 8 && (await page.locator('#charts .card').first().locator('tbody tr').count()) === 30);
-  await page.selectOption('#range', '7');
+  await page.click('#range [data-days="7"]');
   await page.waitForFunction(() => document.querySelector('#charts .card .axis') && document.querySelectorAll('#charts .card:nth-child(3) .bar').length === 7);
   check('the period filter reloads 7 days', state.calls.some((c) => c.action === 'stats' && c.days === 7));
   check('security card says Face ID is not set up yet', /isn't set up yet/.test(await page.textContent('#faceidState')));

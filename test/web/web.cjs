@@ -175,7 +175,7 @@ async function mockServer(route) {
   check('attached files go with the message (PDF as is, photo re-saved as JPEG)', lastMsg.files?.length === 2 && lastMsg.files[0].mime === 'application/pdf' && lastMsg.files[1].mime === 'image/jpeg' && lastMsg.files[1].data.startsWith('/9j/'),
     (lastMsg.files ?? []).map((f) => `${f.name}:${f.mime}`).join(', '));
   check('earlier messages are sent without files', withFiles.messages.slice(0, -1).every((m) => !m.files));
-  check('the message shows the file names, and the picker is empty again', (await page.textContent('#thread')).includes('📎 notes.pdf') && await page.isHidden('#attached'));
+  check('the message shows the file names, and the picker is empty again', (await page.textContent('#thread')).includes('notes.pdf') && (await page.locator('#thread .tag svg').count()) >= 1 && await page.isHidden('#attached'));
   const bad = path.join(OUT, 'tool.exe');
   fs.writeFileSync(bad, 'MZ');
   const [pick2] = await Promise.all([page.waitForEvent('filechooser'), page.click('#attach')]);
@@ -278,6 +278,21 @@ async function mockServer(route) {
   const sideBefore = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().right);
   const noScroll = await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   await p2.screenshot({ path: path.join(OUT, 'web-phone-home.png') });
+  const tooSmall = async () => p2.evaluate(() => [...document.querySelectorAll('button, a[href], input:not([type=checkbox]), select, textarea, summary, [role=radio], label:has(input[type=checkbox])')]
+    .filter((e) => e.offsetParent && !e.closest('.hidden') && e.getBoundingClientRect().width > 0)
+    .filter((e) => { const r = e.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((e) => e.id || e.className || e.tagName));
+  const smallHome = await tooSmall();
+  await p2.click('#menu'); await p2.waitForTimeout(300);
+  const smallMenu = await tooSmall();
+  await p2.click('#account'); await p2.waitForTimeout(300);
+  const smallSettings = await tooSmall();
+  check('phone: every control is at least 44 px (home, menu, settings)', !smallHome.length && !smallMenu.length && !smallSettings.length, [...smallHome, ...smallMenu, ...smallSettings].join(', '));
+  await p2.selectOption('#theme', 'dark');
+  check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(28, 28, 28)' && localStorage.getItem('mg.theme') === '"dark"'));
+  await p2.screenshot({ path: path.join(OUT, 'web-phone-dark-settings.png') });
+  await p2.selectOption('#theme', 'system');
+  await p2.goto(URL_);
+  await p2.waitForFunction(() => document.getElementById('onboarding').classList.contains('hidden'));
   await p2.click('#menu');
   await p2.waitForTimeout(400);
   const sideAfter = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().left);

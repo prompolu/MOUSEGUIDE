@@ -1,5 +1,6 @@
 // Private-zone editor: rectangles stored as fractions of the screen, always painted over in screenshots.
 const S = window.mg.strings;
+document.documentElement.lang = S.lang;
 const $ = (id) => document.getElementById(id);
 $('help').textContent = S.zonesHelp;
 $('save').textContent = S.save;

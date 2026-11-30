@@ -11,14 +11,15 @@ let shareNext = false;   // attach a screenshot to the next message
 const web = mg.platform === 'web'; // the website version (web/bridge.js plays the app's part)
 
 // ---------- static text ----------
+document.documentElement.lang = S.lang;
 text('newLabel', S.newChat);
+text('settingsNavLabel', S.settings);
+text('shareLabel', S.shareScreen);
 text('recentLabel', S.recent);
 text('sub', S.homeSub);
 $('question').placeholder = S.homePlaceholder;
 $('question').setAttribute('aria-label', S.homeSub);
 $('send').setAttribute('aria-label', S.go);
-$('share').setAttribute('aria-label', S.shareScreen);
-$('share').title = S.shareScreen;
 text('shareNote', S.shareOn);
 text('homeNote', S.privacyNote);
 text('settingsTitle', S.settings);
@@ -27,8 +28,7 @@ text('signOut', S.signOut);
 text('deleteLabel', S.deleteAccount);
 text('deleteBtn', S.deleteAccount);
 text('deleteWarn', S.deleteWarn);
-$('deletePassword').placeholder = S.passwordToConfirm;
-$('deletePassword').setAttribute('aria-label', S.passwordToConfirm);
+text('deletePasswordLabel', S.passwordToConfirm);
 text('deleteConfirm', S.deleteConfirm);
 text('deleteCancel', S.cancel);
 text('privacyTitle2', S.privacy);
@@ -42,7 +42,21 @@ text('openAtLoginLabel', S.openAtLogin);
 text('shortcutLabel', S.shortcutLabel);
 text('languageLabel', S.language);
 text('langAuto', S.langAuto);
-['1', '2', '3'].forEach((n) => text(`ob${n}Step`, S.step.replace('{n}', n)));
+text('themeLabel', S.appearance);
+text('themeAuto', S.langAuto);
+text('themeLight', S.themeLight);
+text('themeDark', S.themeDark);
+// The three first-run steps, named, with the finished ones ticked.
+['1', '2', '3'].forEach((n) => {
+  const list = $(`ob${n}Step`);
+  list.setAttribute('aria-label', S.step.replace('{n}', n));
+  list.replaceChildren(...[S.stepWelcome, S.stepPrivacy, S.stepSignIn].map((name, k) => {
+    const done = k + 1 < Number(n);
+    const li = el('li', { className: done ? 'done' : '' }, el('span', { className: 'dot' }, done ? icon('check') : String(k + 1)), el('span', { className: 'name', textContent: name }));
+    if (k + 1 === Number(n)) li.setAttribute('aria-current', 'step');
+    return li;
+  }));
+});
 text('welcomeTitle', S.welcomeTitle);
 text('welcomeText', S.welcomeText);
 text('ob1Next', S.continue);
@@ -59,20 +73,25 @@ show('permsSection', mg.platform === 'darwin');
 text('ob2Back', S.back);
 text('ob2Next', S.continue);
 text('signInTitle', S.signInTitle);
-$('emailIn').placeholder = S.email;
-$('emailIn').setAttribute('aria-label', S.email);
-$('passwordIn').placeholder = S.password;
-$('passwordIn').setAttribute('aria-label', S.password);
+text('signInSub', S.signInSub);
+text('emailLabel', S.email);
+text('passwordLabel', S.password);
 text('signIn', S.signIn);
 text('create', S.createAccount);
 text('forgot', S.forgotPassword);
 text('google', S.google);
 text('apple', S.apple);
 text('orLabel', S.orLabel);
-$('codeIn').placeholder = S.codeLabel;
-$('codeIn').setAttribute('aria-label', S.codeLabel);
-$('newPasswordIn').placeholder = S.newPassword;
-$('newPasswordIn').setAttribute('aria-label', S.newPassword);
+text('codeInLabel', S.codeLabel);
+text('newPasswordLabel', S.newPassword);
+// Show or hide what's typed in a password or key field.
+each('.reveal', (b) => {
+  const input = $(b.dataset.for);
+  const paint = () => { const shown = input.type === 'text'; b.replaceChildren(icon(shown ? 'eyeOff' : 'eye')); b.setAttribute('aria-pressed', String(shown)); };
+  b.setAttribute('aria-label', S.showPassword);
+  b.onclick = () => { input.type = input.type === 'password' ? 'text' : 'password'; paint(); input.focus(); };
+  paint();
+});
 text('resend', S.resendCode);
 text('codeBack', S.back);
 text('finish', S.start);
@@ -80,12 +99,13 @@ text('retry', S.retry);
 text('ownKeyTitle', S.ownKeyTitle);
 text('ownKeyHelp', S.ownKeyHelp);
 $('keyIn').placeholder = 'AIza…';
-$('keyIn').setAttribute('aria-label', S.ownKeyTitle);
+text('keyLabel', S.keyLabel);
 text('saveKey', S.saveKey);
 text('removeKey', S.removeKey);
 text('getKey', S.getKey);
 $('attach').setAttribute('aria-label', S.attach);
 $('attach').title = S.attach;
+$('menu').replaceChildren(icon('menu'));
 for (const [id, key] of [['profileTitle', 'profileTitle'], ['nameLabel', 'displayName'], ['colorLabel', 'avatarColor'], ['emojiLabel', 'avatarEmoji'],
   ['emojiHelp', 'avatarEmojiHelp'], ['aboutLabel', 'aboutMe'], ['aboutHelp', 'aboutMeHelp'], ['saveProfile', 'saveProfile'], ['photoRemove', 'photoRemove'], ['usageTitle', 'usageTitle']]) text(id, S[key]);
 text('connectorsTitle', S.connectorsTitle);
@@ -95,10 +115,8 @@ text('googleConnect', S.connect);
 text('googleDisconnect', S.disconnect);
 text('skillsTitle', S.skillsTitle);
 text('skillsHelp', S.skillsHelp);
-$('skillName').placeholder = S.skillName;
-$('skillName').setAttribute('aria-label', S.skillName);
-$('skillText').placeholder = S.skillInstructions;
-$('skillText').setAttribute('aria-label', S.skillInstructions);
+text('skillNameLabel', S.skillName);
+text('skillTextLabel', S.skillInstructions);
 text('skillAlwaysLabel', S.skillAlways);
 text('addSkill', S.addSkill);
 text('pluginsTitle', S.pluginsTitle);
@@ -160,9 +178,14 @@ function formatted(str) {
 }
 
 // ---------- views ----------
+let onView = 'home';
 function view(name) {
+  onView = name;
   show('home', name === 'home');
   show('settings', name === 'settings');
+  document.querySelector('main').classList.toggle('on-settings', name === 'settings');
+  $('settingsNav').setAttribute('aria-current', String(name === 'settings'));
+  each('.conv', (b) => b.setAttribute('aria-current', String(name === 'home' && b.dataset.id === current)));
   if (name === 'home') $('question').focus();
 }
 
@@ -176,14 +199,12 @@ function render() {
   if (!conversations.length) list.append(el('li', { className: 'empty', textContent: S.noHistory }));
   for (const c of conversations) {
     const when = new Date(c.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-    const li = el('li', { tabIndex: 0, className: c.id === current ? 'active' : '' },
-      el('span', { className: 'q', textContent: c.title }), el('span', { className: 'meta', textContent: when }));
-    li.onclick = li.onkeydown = (e) => {
-      if (e.type === 'keydown' && e.key !== 'Enter') return;
-      menu(false);
-      openConversation(c.id);
-    };
-    list.append(li);
+    const b = el('button', { type: 'button', className: 'conv' }, icon('chat'),
+      el('span', { className: 'txt' }, el('span', { className: 'q', textContent: c.title }), el('span', { className: 'meta', textContent: when })));
+    b.dataset.id = c.id;
+    b.setAttribute('aria-current', String(onView === 'home' && c.id === current));
+    b.onclick = () => { menu(false); openConversation(c.id); };
+    list.append(el('li', {}, b));
   }
   const name = state.profile?.display_name;
   if (name) text('greet', `${greeting()}, ${name}`);
@@ -191,6 +212,7 @@ function render() {
   text('email', name || email || '');
   const planText = state.ownKey ? S.planOwnKey : plan === 'pro' ? S.planPro : S.planFree;
   text('planLine', planText);
+  text('planBadge', state.ownKey ? S.planOwnKeyShort : plan === 'pro' ? S.planPro : S.planFree);
   show('updateBox', !!state.update);
   if (state.update) text('updateText', S.updateAvailable.replace('{v}', state.update.version));
 
@@ -209,6 +231,7 @@ function render() {
   $('openAtLogin').checked = settings.openAtLogin;
   renderShortcut(settings.shortcut);
   $('language').value = settings.language;
+  $('theme').value = settings.theme ?? 'system';
   text('version', web ? S.webVersion : `MouseGuide ${version}`);
 
   // first run, or signed out
@@ -264,8 +287,8 @@ function renderThread(c) {
 function message(c, m, i) {
   if (m.role === 'user') {
     const box = el('div', { className: 'msg user' }, m.text);
-    if (m.shared) box.append(el('span', { className: 'tag', textContent: `🖥 ${S.screenShared}` }));
-    for (const f of m.files ?? []) box.append(el('span', { className: 'tag', textContent: `📎 ${f}` }));
+    if (m.shared) box.append(el('span', { className: 'tag' }, icon('monitor'), S.screenShared));
+    for (const f of m.files ?? []) box.append(el('span', { className: 'tag' }, icon('clip'), f));
     return box;
   }
   const box = el('div', { className: 'msg assistant' });
@@ -280,10 +303,10 @@ function message(c, m, i) {
 function eventCard(c, m, i) {
   const e = m.event;
   const when = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const card = el('div', { className: 'choice event' }, el('strong', { textContent: S.eventTitle }),
-    el('dl', {}, el('dt', { textContent: '•' }), el('dd', { textContent: e.summary }),
-      el('dt', { textContent: '🕒' }), el('dd', { textContent: `${when(e.start)} – ${when(e.end)}` }),
-      ...(e.location ? [el('dt', { textContent: '📍' }), el('dd', { textContent: e.location })] : [])));
+  const card = el('div', { className: 'body' }, el('dl', {}, el('dt', {}, icon('text')), el('dd', { textContent: e.summary }),
+    el('dt', {}, icon('clock')), el('dd', { textContent: `${when(e.start)} – ${when(e.end)}` }),
+    ...(e.location ? [el('dt', {}, icon('pin')), el('dd', { textContent: e.location })] : [])));
+  const wrap = el('div', { className: 'choice event' }, el('div', { className: 'head', textContent: S.eventTitle }), card);
   if (!e.status) {
     const btn = (label, cls, add) => { const b = el('button', { type: 'button', className: `btn ${cls}`, textContent: label }); b.onclick = () => { b.disabled = true; mg.invoke('chat:event', { id: c.id, index: i, add }); }; return b; };
     card.append(el('div', { className: 'actions' }, btn(S.eventAdd, '', true), btn(S.cancel, 'secondary', false)));
@@ -291,7 +314,7 @@ function eventCard(c, m, i) {
     card.append(el('p', { textContent: { added: S.eventAdded, cancelled: S.eventCancelled, failed: S.eventFailed }[e.status] }));
     if (e.link) { const b = el('button', { type: 'button', className: 'link', textContent: S.openInCalendar }); b.onclick = () => mg.invoke('link:open', e.link); card.append(b); }
   }
-  return card;
+  return wrap;
 }
 
 // The screenshot the user shared, with a ring on the first thing to click (point: 0–1000 across and down).
@@ -305,20 +328,24 @@ function marker(src, p) {
 // Under a "how do I…" answer: live guide on the screen, or the written steps.
 function choiceCard(c, m, i) {
   const choose = (choice) => mg.invoke('chat:choose', { id: c.id, index: i, choice });
-  const btn = (label, cls, choice) => { const b = el('button', { type: 'button', className: `btn ${cls}`, textContent: label }); b.onclick = () => choose(choice); return b; };
-  const card = el('div', { className: 'choice' });
+  const btn = (label, cls, choice, ic) => { const b = el('button', { type: 'button', className: `btn ${cls}` }, ...(ic ? [icon(ic)] : []), label); b.onclick = () => choose(choice); return b; };
+  const body = el('div', { className: 'body' });
+  let head = S.guideChoice;
   if (m.choice === 'written') {
-    card.append(el('ol', {}, ...m.howto.steps.map((s) => { const li = el('li'); inline(s, li); return li; })));
-    card.append(el('div', { className: 'actions' }, btn(S.liveInstead, 'secondary', 'live')));
+    head = S.writtenGuide;
+    body.append(el('ol', { className: 'steps' }, ...m.howto.steps.map((s) => { const li = el('li'); inline(s, li); return li; })));
+    const live = el('button', { type: 'button', className: 'link' }, icon('play'), S.liveInstead);
+    live.onclick = () => choose('live');
+    body.append(el('div', {}, live));
   } else if (m.choice === 'live') {
+    head = S.liveGuide;
     const status = { running: S.liveRunning, done: S.liveDone, stopped: S.liveStopped, failed: S.liveFailed }[m.guide] ?? '';
-    card.append(el('p', { textContent: status }));
-    if (m.guide !== 'running') card.append(el('div', { className: 'actions' }, btn(S.writtenGuide, 'secondary', 'written'), btn(S.liveGuide, 'secondary', 'live')));
+    body.append(el('p', { textContent: status }));
+    if (m.guide !== 'running') body.append(el('div', { className: 'actions' }, btn(S.writtenGuide, 'secondary', 'written', 'list'), btn(S.liveGuide, 'secondary', 'live', 'play')));
   } else {
-    card.append(el('strong', { textContent: S.guideChoice }));
-    card.append(el('div', { className: 'actions' }, btn(`▶ ${S.liveGuide}`, '', 'live'), btn(S.writtenGuide, 'secondary', 'written')));
+    body.append(el('div', { className: 'actions' }, btn(S.liveGuide, '', 'live', 'play'), btn(S.writtenGuide, 'secondary', 'written', 'list')));
   }
-  return card;
+  return el('div', { className: 'choice' }, el('div', { className: 'head', textContent: head }), body);
 }
 
 function setShare(on) {
@@ -371,6 +398,7 @@ $('zones').onclick = () => mg.invoke('zones:open');
 $('clear').onclick = async () => { await mg.invoke('history:clear'); current = null; refresh(); };
 $('openAtLogin').onchange = (e) => mg.invoke('settings:set', { key: 'openAtLogin', value: e.target.checked });
 $('language').onchange = (e) => mg.invoke('settings:set', { key: 'language', value: e.target.value });
+$('theme').onchange = (e) => mg.invoke('settings:set', { key: 'theme', value: e.target.value });
 
 // Account deletion: asks again, and for the password when the account has one.
 $('deleteBtn').onclick = () => { show('deleteForm', true); text('deleteMsg', ''); (state.passwordUser ? $('deletePassword') : $('deleteConfirm')).focus(); };
@@ -441,7 +469,7 @@ let codeType = null;
 function askCode(type) {
   codeType = type;
   show('auth', false); show('oauth', false); show('codeForm', true);
-  show('newPasswordIn', type === 'recovery');
+  show('newPasswordField', type === 'recovery');
   $('newPasswordIn').required = type === 'recovery';
   text('codeText', S.codeSent.replace('{email}', $('emailIn').value.trim()));
   text('codeHint', type === 'signup' ? S.codeOrLink : '');
@@ -562,9 +590,9 @@ async function readAttachment(file) {
 }
 function renderAttachments(msg = '') {
   $('attached').replaceChildren(...attachments.map((f, i) => {
-    const x = el('button', { type: 'button', textContent: '×', ariaLabel: `${S.removeFile} ${f.name}` });
+    const x = el('button', { type: 'button', ariaLabel: `${S.removeFile} ${f.name}` }, icon('x'));
     x.onclick = () => { attachments.splice(i, 1); renderAttachments(); };
-    return el('span', { className: 'file-chip' }, el('span', { textContent: `📎 ${f.name}` }), x);
+    return el('span', { className: 'file-chip' }, icon('clip'), el('span', { textContent: f.name }), x);
   }));
   show('attached', attachments.length > 0);
   text('attachMsg', msg);
@@ -774,6 +802,6 @@ function renderPlugins() {
     b.onclick = () => saveSkills(installed ? skills.filter((k) => k.plugin !== p.id)
       : [...skills, ...p.skills.filter((s) => !skills.some((k) => k.name === s.name)).map((s) => ({ ...s, id: newId(), plugin: p.id }))]);
     return el('div', { className: 'plugin' }, el('strong', { textContent: S[p.title] }), el('p', { className: 'muted', textContent: S[p.desc] }),
-      ...(p.google ? [el('p', { className: 'muted', textContent: `🔗 ${S.needsGoogle}` })] : []), b);
+      ...(p.google ? [el('p', { className: 'muted needs' }, icon('link'), S.needsGoogle)] : []), b);
   }));
 }

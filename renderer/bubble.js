@@ -1,5 +1,6 @@
 // The floating bubble: click opens the mini-question, drag moves it, right-click opens its menu.
 const S = window.mg.strings;
+document.documentElement.lang = S.lang;
 const b = document.getElementById('b');
 b.setAttribute('aria-label', S.trayAsk);
 b.title = S.trayAsk;

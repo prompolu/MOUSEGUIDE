@@ -1,5 +1,6 @@
 // Draws the guide: a second cursor that glides to the target, a pulsing ring, and an instruction bubble.
 const S = window.mg.strings;
+document.documentElement.lang = S.lang;
 const $ = (id) => document.getElementById(id);
 const show = (el, on = true) => el.classList.toggle('hidden', !on);
 

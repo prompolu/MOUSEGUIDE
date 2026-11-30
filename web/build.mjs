@@ -39,7 +39,7 @@ writeFileSync(`${out}config.js`, `window.MG_CONFIG = ${JSON.stringify({ url: cfg
 // The app's pure logic, compiled as CommonJS: give it its own `exports` and publish it as window.mgCore.
 writeFileSync(`${out}core.js`, `window.mgCore = (function () { var exports = {};\n${read('dist/core.js')}\nreturn Object.freeze(exports); })();\n`);
 copyFileSync(`${root}node_modules/@supabase/supabase-js/dist/umd/supabase.js`, `${out}supabase.js`);
-for (const f of ['main.js', 'theme.css']) copyFileSync(`${root}renderer/${f}`, out + f);
+for (const f of ['main.js', 'theme.css', 'icons.js']) copyFileSync(`${root}renderer/${f}`, out + f);
 copyFileSync(`${root}web/bridge.js`, `${out}bridge.js`);
 copyFileSync(`${root}web/apple-touch-icon.png`, `${out}apple-touch-icon.png`);
 for (const f of ['connected.html', 'connected.js']) copyFileSync(`${root}web/${f}`, out + f); // where Google sends people back // iPhone "Add to Home Screen" ignores SVG icons

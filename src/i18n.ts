@@ -3,6 +3,17 @@ import { app } from 'electron';
 // Interface text. The guide's own step instructions come from Claude in whatever language the user typed.
 // Exported for the website build (web/build.mjs), which ships the same text.
 export const en = {
+  lang: 'en',
+  stepWelcome: 'Welcome',
+  stepPrivacy: 'Privacy',
+  stepSignIn: 'Sign in',
+  signInSub: 'Your guide that shows you where to click.',
+  showPassword: 'Show what I typed',
+  keyLabel: 'Your Gemini key',
+  appearance: 'Appearance',
+  themeLight: 'Light',
+  themeDark: 'Dark',
+  planOwnKeyShort: 'Own key',
   looking: 'Looking at your screen…',
   thinking: 'Working out the next step…',
   pausedPassword: "Paused: a password field is active. Type it yourself, I'm not looking. I'll continue when you leave the field.",
@@ -242,6 +253,17 @@ export const en = {
 };
 
 export const fr: typeof en = {
+  lang: 'fr',
+  stepWelcome: 'Bienvenue',
+  stepPrivacy: 'Confidentialité',
+  stepSignIn: 'Connexion',
+  signInSub: 'Le guide qui vous montre où cliquer.',
+  showPassword: 'Afficher ce que j’ai tapé',
+  keyLabel: 'Votre clé Gemini',
+  appearance: 'Apparence',
+  themeLight: 'Clair',
+  themeDark: 'Sombre',
+  planOwnKeyShort: 'Clé perso',
   looking: "Je regarde votre écran…",
   thinking: "Je prépare l'étape suivante…",
   pausedPassword: "En pause : un champ de mot de passe est actif. Tapez-le vous-même, je ne regarde pas. Je reprends quand vous quittez le champ.",

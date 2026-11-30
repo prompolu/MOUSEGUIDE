@@ -74,7 +74,7 @@ Access: only accounts listed in the `admins` table, checked by the `admin` serve
 ## Interface
 
 - **Floating bubble:** a round blue button that stays on screen. Click it to ask, drag it to move it (it sticks to the nearest side), right-click it for *Open MouseGuide*, *Hide the bubble* and *Quit*. A turning ring shows while a guide is running.
-- **Main window:** inspired by the layout of desktop AI assistants.
+- **Main window:** the approved Ant Design-style layout, built in plain HTML and CSS; the reasons behind colors, type, icons and spacing are in [DESIGN.md](DESIGN.md). Light, dark or follow the computer (Settings → General → Appearance).
   - Left sidebar: recent guided tasks (question, date, outcome) and the account.
   - Centre: a greeting, a large question box and example tasks.
   - *Settings*:

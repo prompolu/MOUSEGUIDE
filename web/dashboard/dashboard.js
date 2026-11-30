@@ -13,7 +13,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   const svg = (tag, attrs = {}) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); return e; };
   const fmt = (n) => new Intl.NumberFormat('en', { notation: n >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(n);
   const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-  const when = (t) => (t ? new Date(t).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+  const when = (t) => (t ? new Date(t).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
   const ago = (t) => { const h = (Date.now() - new Date(t)) / 3.6e6; return h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
 
   // The dashboard session lives only in this tab: closing it signs out.
@@ -112,7 +112,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   async function load() {
     $('updated').textContent = 'Loading…';
     let s;
-    try { s = await admin({ action: 'stats', days: Number($('range').value) }); } catch (e) {
+    try { s = await admin({ action: 'stats', days: days() }); } catch (e) {
       pin = null;
       gateMsg(say(e));
       gate();
@@ -125,11 +125,17 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     return true;
   }
   $('refresh').onclick = load;
-  $('range').onchange = load;
+  // The period: 7, 30 or 90 days, as a radio group (arrow keys move between them).
+  const days = () => Number($('range').querySelector('[aria-checked="true"]').dataset.days);
+  const periods = [...$('range').querySelectorAll('button')];
+  periods.forEach((b, i) => {
+    b.tabIndex = b.getAttribute('aria-checked') === 'true' ? 0 : -1;
+    b.onclick = () => { periods.forEach((x) => { x.setAttribute('aria-checked', String(x === b)); x.tabIndex = x === b ? 0 : -1; }); load(); };
+    b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = periods[(i + d + 3) % 3]; n.click(); n.focus(); } };
+  });
 
   function chip(state, text) {
-    const icon = { good: '✓', warning: '!', critical: '✕' }[state];
-    return el('span', { className: `chip ${state}` }, el('span', { className: 'icon', textContent: icon, ariaHidden: 'true' }), text);
+    return el('span', { className: `chip ${state}` }, window.icon({ good: 'checkCircle', warning: 'warn', critical: 'xCircle' }[state]), text);
   }
 
   function render(s) {
@@ -163,7 +169,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
 
     $('users').tBodies[0].replaceChildren(...s.recent_users.map((u) => el('tr', {},
       el('td', { textContent: u.email ?? '' }),
-      el('td', { className: u.plan === 'pro' ? 'plan-pro' : '', textContent: u.plan === 'pro' ? 'Pro' : 'Free' }),
+      el('td', {}, el('span', { className: u.plan === 'pro' ? 'badge pro' : 'badge', textContent: u.plan === 'pro' ? 'Pro' : 'Free' })),
       el('td', { textContent: when(u.joined) }),
       el('td', { textContent: u.last_active ? day(u.last_active) : 'never' }),
       el('td', { textContent: u.confirmed ? 'yes' : 'not yet' }))));
@@ -244,7 +250,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
 
     const table = el('table', {}, el('thead', {}, el('tr', {}, el('th', { textContent: 'Day' }), ...def.series.map(([, name]) => el('th', { textContent: name })))),
       el('tbody', {}, ...d.slice().reverse().map((row) => el('tr', {}, el('td', { textContent: day(row.day) }), ...def.series.map(([k]) => el('td', { className: 'num', textContent: fmt(row[k]) }))))));
-    return el('div', { className: 'card' },
+    return el('div', { className: 'card chart-card' },
       el('h2', { textContent: def.title }),
       ...(def.sub ? [el('p', { className: 'sub-title', textContent: def.sub })] : []),
       ...(two ? [el('div', { className: 'legend' }, ...def.series.map(([, name], s) => el('span', {}, el('span', { className: `key s${s + 1}` }), name)))] : []),

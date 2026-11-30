@@ -265,6 +265,7 @@ async function appState() {
       openAtLogin: linux ? false : app.getLoginItemSettings().openAtLogin,
       shortcut,
       language: (await store.get<Language>('language')) ?? 'auto',
+      theme: (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'system',
     },
     perms: permissions(),
     providers: await backend.providers(),
@@ -309,6 +310,11 @@ async function setSetting(key: unknown, value: unknown): Promise<{ ok: boolean; 
     const skills = cleanSkills(value);
     if (!skills) return { ok: false };
     await store.set('skills', skills);
+    return { ok: true };
+  }
+  if (key === 'theme' && (value === 'system' || value === 'light' || value === 'dark')) {
+    await store.set('theme', value);
+    nativeTheme.themeSource = value; // every window's CSS follows prefers-color-scheme
     return { ok: true };
   }
   if (key === 'language' && (value === 'auto' || value === 'en' || value === 'fr')) {
@@ -574,6 +580,7 @@ app.whenReady().then(async () => {
   if (process.platform === 'win32') privacy.check().catch(() => {}); // start PowerShell early: its first answer is slow
 
   setLanguage((await store.get<Language>('language')) ?? 'auto');
+  nativeTheme.themeSource = (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'system';
   await chat.resetPending(); // a reply that was in flight when MouseGuide closed won't come
   const saved = await store.get<string>('shortcut');
   shortcut = isShortcut(saved) ? saved : DEFAULT_SHORTCUT;

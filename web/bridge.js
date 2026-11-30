@@ -27,6 +27,10 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     shareScreen: base.webShareScreen, shareOn: base.webShareOn, liveGuide: base.webLiveGuide, liveInstead: base.webLiveInstead,
   };
   document.documentElement.lang = language();
+  // Light, dark, or the device's setting (theme.css reads data-theme).
+  const theme = () => { const t = ls.get('theme', 'system'); return ['light', 'dark'].includes(t) ? t : 'system'; };
+  const paintTheme = () => { if (theme() === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme(); };
+  paintTheme();
 
   const sb = window.supabase.createClient(url, key, {
     auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'mg.auth' },
@@ -229,7 +233,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         email: e, plan, profile, usage,
         onboarded: ls.get('onboarded', false) === true || !!e,
         conversations: conversations().filter((c) => c.messages.length || c.error).map(({ id, title, updated }) => ({ id, title, updated })),
-        settings: { openAtLogin: false, shortcut: 'CommandOrControl+Shift+Space', language: ls.get('language', 'auto') },
+        settings: { openAtLogin: false, shortcut: 'CommandOrControl+Shift+Space', language: ls.get('language', 'auto'), theme: theme() },
         perms: { screen: true, input: true },
         providers: await loadProviders(),
         billingEnabled: false,
@@ -277,6 +281,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     'link:open': open,
     'settings:set': (d) => {
       if (d?.key === 'language' && ['auto', 'en', 'fr'].includes(d.value)) { ls.set('language', d.value); location.reload(); return { ok: true }; }
+      if (d?.key === 'theme' && ['system', 'light', 'dark'].includes(d.value)) { ls.set('theme', d.value); paintTheme(); return { ok: true }; }
       if (d?.key === 'skills') { const k = core.cleanSkills(d.value); if (!k) return { ok: false }; ls.set('skills', k); return { ok: true }; }
       if (d?.key === 'geminiKey' && d.value === '') { ls.set('geminiKey', undefined); return { ok: true }; }
       if (d?.key === 'geminiKey' && core.isGeminiKey(d.value)) { ls.set('geminiKey', d.value); return { ok: true }; }

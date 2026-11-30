@@ -1,10 +1,10 @@
 // The mini-question, opened from the bubble or the keyboard shortcut.
 const S = window.mg.strings;
+document.documentElement.lang = S.lang;
 const $ = (id) => document.getElementById(id);
 
 $('title').textContent = S.homeSub;
 $('question').placeholder = S.homePlaceholder;
-$('question').setAttribute('aria-label', S.homeSub);
 $('go').setAttribute('aria-label', S.go);
 $('note').textContent = S.privacyNote;
 
