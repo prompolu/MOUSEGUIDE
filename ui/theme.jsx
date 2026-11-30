@@ -8,8 +8,8 @@ import '@fontsource/roboto/500.css';
 import '@fontsource/roboto/700.css';
 
 export const COLORS = {
-  light: { primary: '#37474f', secondary: '#026fb0', bg: '#f4f6f7', paper: '#ffffff', field: '#8c8c8c', chat: '#37474f', guide: '#026fb0' },
-  dark: { primary: '#b0bec5', secondary: '#4fc3f7', bg: '#121212', paper: '#1e1e1e', field: '#7a7a7a', chat: '#b0bec5', guide: '#4fc3f7' },
+  light: { primary: '#37474f', secondary: '#026fb0', bg: '#f4f6f7', paper: '#ffffff', field: '#8c8c8c', chat: '#37474f', guide: '#026fb0', rail: '#37474f' },
+  dark: { primary: '#b0bec5', secondary: '#4fc3f7', bg: '#121212', paper: '#1e1e1e', field: '#7a7a7a', chat: '#b0bec5', guide: '#4fc3f7', rail: '#1c262b' },
 };
 
 // Shared motion, used across windows. Each runs once (or while something is loading).

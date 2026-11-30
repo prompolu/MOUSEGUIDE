@@ -138,7 +138,7 @@ const lastImage = (msg) => {
   // First run: the main window walks through welcome, privacy, then sign-in.
   await main.waitForLoadState();
   await main.waitForFunction(() => document.getElementById('onboarding') && !document.getElementById('onboarding').classList.contains('hidden'));
-  await main.setViewportSize({ width: 1000, height: 680 });
+  await main.setViewportSize({ width: 1280, height: 800 }); // the window's default size: all three columns
   await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-welcome.png') });
   await main.click('#ob1Next');

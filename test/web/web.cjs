@@ -144,11 +144,11 @@ async function mockServer(route) {
   check('share note says a screenshot is attached', /attached/i.test(await page.textContent('#shareNote')));
   await page.fill('#question', 'How do I insert a heading?');
   await page.press('#question', 'Enter');
-  await page.waitForSelector('#thread figure.shot img');
+  await page.waitForSelector('figure.shot img'); // beside the chat in the guide panel on wide screens, in the chat on narrow ones
   const req = JSON.parse(sent.filter((s) => s.path === '/functions/v1/guide').pop().body);
   const img = req.messages[req.messages.length - 1].image ?? '';
   check('the screenshot went with the message as a JPEG', img.startsWith('/9j/') && img.length > 1000, `${img.length} chars`);
-  const ring = await page.evaluate(() => { const r = document.querySelector('#thread .shot .ring'); return { left: r.style.left, top: r.style.top, src: document.querySelector('#thread .shot img').src.slice(0, 23) }; });
+  const ring = await page.evaluate(() => { const r = document.querySelector('.shot .ring'); return { left: r.style.left, top: r.style.top, src: document.querySelector('.shot img').src.slice(0, 23) }; });
   check('the first click is circled at the right spot', ring.left === '25%' && ring.top === '50%' && ring.src === 'data:image/jpeg;base64,', JSON.stringify(ring));
   await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'web-shot-marker.png') });
@@ -161,6 +161,9 @@ async function mockServer(route) {
   await page.click('#thread .choice .btn.secondary');
   await page.waitForFunction(() => document.querySelectorAll('#thread .choice ol li').length === 2);
   check('written steps show', true);
+  check('the guide panel keeps the steps in view as a checklist', (await page.locator('#checklist li').count()) === 2);
+  await page.click('#checklist li:first-child input[type=checkbox]');
+  check('ticking a step moves the progress on', /1 of 2 done/.test(await page.textContent('#guidePanel')));
   await page.evaluate(() => window.mg.invoke('link:open', 'https://evil.example/'));
   await page.evaluate(() => window.mg.invoke('link:open', 'javascript:alert(1)'));
   check('untrusted links are refused', (await page.evaluate(() => window.__opened.length)) === 0);
@@ -201,10 +204,12 @@ async function mockServer(route) {
 
   // ---------- desktop-only settings are hidden ----------
   await page.click('#account');
+  await page.click('[data-cat="connections"]');
   const hidden = await page.evaluate(() => ['loginRow', 'zonesRow', 'shortcutRow', 'permsSection'].map((id) => document.getElementById(id).classList.contains('hidden')));
   check('desktop-only settings (login, private zones, shortcut, permissions) are hidden', hidden.every(Boolean), JSON.stringify(hidden));
   check('version reads "MouseGuide for the web"', (await page.textContent('#version')) === 'MouseGuide for the web');
   check('Settings shows the connected Google account', /me@gmail\.com/.test(await page.textContent('#googleState')) && await page.isVisible('#googleDisconnect'));
+  await page.click('#skillsNav');
   await page.fill('#skillName', 'Bad Name!'); await page.fill('#skillText', 'x'); await page.click('#addSkill');
   check('invalid skill names are refused', /lowercase/.test(await page.textContent('#skillMsg')));
   await page.fill('#skillName', 'pirate'); await page.fill('#skillText', 'Answer like a pirate.'); await page.click('#addSkill');
@@ -213,18 +218,40 @@ async function mockServer(route) {
   await plugin.locator('button').click();
   await page.waitForFunction(() => document.getElementById('skillList').textContent.includes('/beginner'));
   check('a plugin installs its skill', await plugin.locator('button').textContent() === 'Remove');
+  await page.click('#chatNav');
   await page.click('#new');
   await page.fill('#question', '/pirate what is a VPN?');
   await page.press('#question', 'Enter');
   await page.waitForFunction(() => document.querySelectorAll('#thread .msg.assistant').length >= 1);
   const sk = JSON.parse(sent.filter((x) => x.path === '/functions/v1/guide').pop().body).skills.map((k) => k.name).sort().join(',');
   check('/pirate and the always-on plugin skill go with the message', sk === 'beginner,pirate', sk);
+  // ---------- conversation list: search, filter, and the home question box's keys ----------
+  await page.fill('#searchChats', 'pirate');
+  check('search finds conversations by title', (await page.locator('#history .conv').count()) === 1 && (await page.textContent('#history .conv')).includes('/pirate'));
+  await page.fill('#searchChats', '');
+  await page.click('#filter button[value="guide"]');
+  const guides = await page.locator('#history .conv').allTextContents();
+  check('the Guides filter keeps how-to conversations and says how they went', guides.length === 2 && guides.some((g) => g.includes('Written steps')) && guides.some((g) => g.includes('Steps')), guides.join(' | '));
+  await page.click('#filter button[value="chat"]');
+  check('the Chats filter says when nothing matches', /No conversation matches/.test(await page.textContent('#history')));
+  await page.click('#filter button[value="all"]');
+  await page.click('#new');
+  await page.focus('#question');
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+  const picked = await page.evaluate(() => [...document.querySelectorAll('#options .Mui-selected')].map((e) => e.id));
+  await page.keyboard.press('Escape');
+  const cleared = await page.locator('#options .Mui-selected').count();
+  check('arrow keys choose a suggestion in the question box, Esc lets go', picked.join() === 'opt-1' && cleared === 0, picked.join());
+  const rows = await page.locator('#options .recent').count();
+  check('the question box lists recent conversations under the suggestions', rows === 2, String(rows));
   // ---------- usage and profile ----------
-  await page.click('#account');
+  await page.click('#usageRing');
+  check('the rail\'s usage ring opens the usage page', await page.isVisible('#usageSection'));
   check('usage: today\'s share of the allowance', (await page.textContent('#usagePct')).startsWith('40%') && (await page.getAttribute('#meter', 'aria-valuenow')) === '40'
     && /120,000 of 300,000 tokens/.test(await page.textContent('#usageDetail')), await page.textContent('#usageDetail'));
   const bars = await page.$$eval('#usageChart svg rect', (r) => ({ chat: r.filter((x) => x.classList.contains('s1')).length, guide: r.filter((x) => x.classList.contains('s2')).length }));
   check('usage: 30 days of chat and live-guide bars, numbers in a table', bars.chat === 29 && bars.guide === 15 && (await page.locator('#usageChart tbody tr').count()) === 29, JSON.stringify(bars));
+  await page.click('[data-cat="profile"]');
   await page.fill('#nameIn', 'Ana');
   await page.fill('#emojiIn', '🦊');
   await page.fill('#aboutIn', `I use a Mac. ${XSS}`);
@@ -251,6 +278,7 @@ async function mockServer(route) {
   check('profile: removing the photo deletes it and goes back to the emoji', photoBytes === null && profileRow.has_photo === false && (await page.textContent('#avatar')) === '🦊');
   await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'web-settings.png') });
+  await page.click('[data-cat="usage"]');
   await page.waitForTimeout(900);
   await page.locator('#usageSection').screenshot({ path: path.join(OUT, 'web-usage.png') });
 
@@ -261,6 +289,7 @@ async function mockServer(route) {
   check('the bridge is frozen (other scripts can\'t replace it)', await page.evaluate(() => { try { window.mg = {}; } catch { /* strict */ } return Object.isFrozen(window.mg) && window.mg.platform === 'web'; }));
 
   // ---------- deleting the account wipes this browser ----------
+  await page.click('[data-cat="account"]');
   await page.click('#deleteBtn');
   await page.fill('#deletePassword', 'correct-horse-battery9');
   await page.click('#deleteConfirm');
@@ -295,6 +324,7 @@ async function mockServer(route) {
   await p2.click('#account'); await p2.waitForTimeout(300);
   const smallSettings = await tooSmall();
   check('phone: every control is at least 44 px (home, menu, settings)', !smallHome.length && !smallMenu.length && !smallSettings.length, [...smallHome, ...smallMenu, ...smallSettings].join(', '));
+  await p2.click('[data-cat="general"]'); await p2.waitForTimeout(300);
   await p2.selectOption('#theme', 'dark');
   check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(18, 18, 18)' && localStorage.getItem('mg.theme') === '"dark"'));
   await p2.waitForTimeout(900); // let entrance animations finish

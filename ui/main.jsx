@@ -4,19 +4,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Avatar, Box, Button, Card, Checkbox, Chip, Divider, FormControlLabel, IconButton, InputBase, LinearProgress, List,
-  ListItemButton, NativeSelect, Paper, Stack, Switch, TextField, Tooltip, Typography, useTheme,
+  Avatar, Box, Button, ButtonBase, Card, CardActionArea, Checkbox, Chip, CircularProgress, Divider, FormControlLabel, IconButton,
+  InputBase, LinearProgress, List, ListItemButton, NativeSelect, Paper, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup,
+  Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
-import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutlineOutlined';
+import BadgeIcon from '@mui/icons-material/BadgeOutlined';
+import ChatIcon from '@mui/icons-material/ChatOutlined';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import DataUsageIcon from '@mui/icons-material/DataUsageOutlined';
 import CheckIcon from '@mui/icons-material/Check';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import DesktopIcon from '@mui/icons-material/DesktopWindowsOutlined';
 import EventIcon from '@mui/icons-material/EventOutlined';
+import ExtensionIcon from '@mui/icons-material/ExtensionOutlined';
 import HighlightOffIcon from '@mui/icons-material/HighlightOff';
+import HistoryIcon from '@mui/icons-material/History';
+import KeyIcon from '@mui/icons-material/KeyOutlined';
+import ReturnIcon from '@mui/icons-material/KeyboardReturn';
 import LinkIcon from '@mui/icons-material/Link';
 import ListIcon from '@mui/icons-material/FormatListNumbered';
 import LockIcon from '@mui/icons-material/LockOutlined';
@@ -25,7 +33,10 @@ import PersonIcon from '@mui/icons-material/PersonOutlined';
 import PlaceIcon from '@mui/icons-material/PlaceOutlined';
 import PlayIcon from '@mui/icons-material/PlayCircle';
 import ScheduleIcon from '@mui/icons-material/Schedule';
+import SearchIcon from '@mui/icons-material/SearchOutlined';
 import SettingsIcon from '@mui/icons-material/SettingsOutlined';
+import ShieldIcon from '@mui/icons-material/ShieldOutlined';
+import TuneIcon from '@mui/icons-material/TuneOutlined';
 import VisibilityIcon from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { COLORS, Formatted, Inline, Logo, Themed, enter, motion } from './theme.jsx';
@@ -39,6 +50,7 @@ const hide = (on) => (on ? '' : 'hidden');
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? S.greetMorning : h < 18 ? S.greetAfternoon : S.greetEvening; };
 const num = (n) => Math.round(n).toLocaleString();
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TOP = web ? 0 : 36; // the desktop window's title bar: dragging only, and where the OS draws its buttons
 const AVATAR_COLORS = ['#0f766e', '#b45309', '#9d174d', '#4338ca', '#15803d', '#b91c1c', '#475569']; // all 4.5:1 with white
 const PLUGINS = [
   { id: 'email', title: 'pluginEmailTitle', desc: 'pluginEmailDesc', skills: [{ name: 'email', always: false, instructions: 'When I ask for an email, write a clear, polite email: a subject line, a greeting, short paragraphs and a friendly closing. Then offer a shorter version.' }] },
@@ -221,7 +233,7 @@ const Dots = () => (
     {[0, 1, 2].map((k) => <Box key={k} component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'secondary.main', animation: `${motion.dots} 1.1s ${k * 0.15}s infinite ease-in-out` }} />)}
   </Box>
 );
-function Message({ c, m, i }) {
+function Message({ c, m, i, inPanel }) {
   if (m.role === 'user') {
     return (
       <Box className="msg user" sx={{ alignSelf: 'flex-end', maxWidth: { xs: '92%', sm: '80%' }, bgcolor: 'action.selected', borderRadius: '16px 16px 4px 16px', px: 2, py: 1.2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...enter(0) }}>
@@ -234,7 +246,7 @@ function Message({ c, m, i }) {
   return (
     <Box className="msg assistant" sx={{ lineHeight: 1.65, overflowWrap: 'anywhere', ...enter(0), '& p': { m: '0 0 8px' }, '& h3': { fontSize: 16, m: '10px 0 6px' }, '& ul, & ol': { m: '0 0 8px', pl: 3 }, '& code': { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13, bgcolor: 'action.hover', borderRadius: 1, px: 0.6 } }}>
       {m.text && <Formatted text={m.text} />}
-      {m.preview && m.howto?.point && <Marker src={m.preview} p={m.howto.point} />}
+      {m.preview && m.howto?.point && !inPanel && <Marker src={m.preview} p={m.howto.point} />}
       {m.howto && <ChoiceCard c={c} m={m} i={i} />}
       {m.event && <EventCard c={c} m={m} i={i} />}
     </Box>
@@ -293,7 +305,7 @@ function Usage({ state }) {
   if (!u) return <Card id="usageSection" className="hidden" />;
   const resets = new Date(u.resets_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return (
-    <Section id="usageSection" title={S.usageTitle} i={2}>
+    <Section id="usageSection" title={S.usageTitle} i={0}>
       <div id="usageToday" className={hide(!state.ownKey)}>
         <Typography id="usagePct" variant="h6" sx={{ fontWeight: 600 }}>{S.usagePct.replace('{pct}', pct)}</Typography>
         <LinearProgress id="meter" className={pct >= 100 ? 'full' : ''} variant="determinate" value={bar} color={pct >= 100 ? 'error' : 'secondary'}
@@ -334,7 +346,7 @@ function ProfileSection({ state, refresh }) {
     } catch (err) { setMsg({ text: err.message, bad: true }); }
   };
   return (
-    <Section id="profileSection" title={S.profileTitle} i={1}>
+    <Section id="profileSection" title={S.profileTitle}>
       <Stack direction="row" sx={{ alignItems: "center", gap: 2, mb: 2 }}>
         <UserAvatar id="bigAvatar" profile={p} email={state.email} size={64} />
         <Button id="photoBtn" className="btn secondary" variant="outlined" onClick={() => { const i = document.getElementById('photoFile'); i.value = ''; i.click(); }}>{p.photo ? S.photoChange : S.photoAdd}</Button>
@@ -417,7 +429,7 @@ function KeySection({ state, refresh }) {
     refresh();
   };
   return (
-    <Section title={<span id="ownKeyTitle">{S.ownKeyTitle}</span>} i={4}>
+    <Section title={<span id="ownKeyTitle">{S.ownKeyTitle}</span>} i={0}>
       <Typography id="ownKeyHelp" variant="body2" color="text.secondary" sx={{ mb: 2 }}>{S.ownKeyHelp}</Typography>
       <Stack component="form" id="keyForm" direction="row" onSubmit={save} sx={{ gap: 1, alignItems: "flex-start" }}>
         <PasswordField id="keyIn" label={S.keyLabel} autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} mono />
@@ -437,7 +449,7 @@ function ConnectorsSection({ state, refresh }) {
   const [waiting, setWaiting] = useState(null);
   const status = waiting && !g?.connected ? waiting : !g?.available ? S.connectorUnavailable : g.connected ? S.connectedAs.replace('{email}', g.email ?? 'Google') : S.notConnected;
   return (
-    <Section id="connectorsSection" title={S.connectorsTitle} i={5}>
+    <Section id="connectorsSection" title={S.connectorsTitle} i={0}>
       <Typography id="connectorsHelp" variant="body2" color="text.secondary">{S.connectorsHelp}</Typography>
       <Row>
         <div><div id="googleName">{S.googleName}</div><Typography id="googleState" variant="body2" color="text.secondary">{status}</Typography></div>
@@ -463,7 +475,7 @@ function SkillsSection({ state, saveSkills }) {
     setName(''); setText(''); setAlways(false); setMsg('');
   };
   return (
-    <Section id="skillsSection" title={S.skillsTitle} i={6}>
+    <Section id="skillsSection" title={S.skillsTitle} i={0}>
       <Typography id="skillsHelp" variant="body2" color="text.secondary">{S.skillsHelp}</Typography>
       <Box component="ul" id="skillList" sx={{ listStyle: 'none', m: '8px 0 12px', p: 0 }}>
         {skills.length ? skills.map((k, i) => (
@@ -491,7 +503,7 @@ function SkillsSection({ state, saveSkills }) {
 function PluginsSection({ state, saveSkills }) {
   const skills = state.skills ?? [];
   return (
-    <Section id="pluginsSection" title={S.pluginsTitle} i={7}>
+    <Section id="pluginsSection" title={S.pluginsTitle} i={1}>
       <Typography id="pluginsHelp" variant="body2" color="text.secondary" sx={{ mb: 2 }}>{S.pluginsHelp}</Typography>
       <Box id="pluginList" sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 1.5 }}>
         {PLUGINS.map((p, i) => {
@@ -549,49 +561,84 @@ function Shortcut({ accel, refresh }) {
   );
 }
 
-function Settings({ state, refresh, onSignedOut, setPerms, saveSkills, shown }) {
-  const s = state.settings;
+// Settings categories, listed in the second column; only the chosen one shows (the others stay in the page, hidden).
+const CATS = [
+  ['account', S.account, PersonIcon],
+  ['profile', S.profileTitle, BadgeIcon, 'email'],
+  ['usage', S.catUsage, DataUsageIcon],
+  ['privacy', S.privacy, ShieldIcon],
+  ['connections', S.connectorsTitle, LinkIcon, 'email'],
+  ['skills', S.catSkills, ExtensionIcon],
+  ['key', S.catKey, KeyIcon],
+  ['perms', S.permsSettingsTitle, LockIcon, 'mac'],
+  ['general', S.general, TuneIcon],
+];
+const catsFor = (state) => CATS.filter(([, , , need]) => !need || (need === 'email' ? !!state.email : mg.platform === 'darwin'));
+
+function CategoryList({ state, cat, pick }) {
   return (
-    <Box id="settings" component="section" className={`view ${hide(shown)}`} sx={{ maxWidth: 900, mx: 'auto', px: { xs: 2, sm: 4 }, pt: { xs: 8, sm: 6 }, pb: 6 }}>
-      <Typography id="settingsTitle" variant="h4" component="h1" sx={{ fontWeight: 700, mb: 3, ...enter(0) }}>{S.settings}</Typography>
-      <AccountSection state={state} onSignedOut={onSignedOut} />
-      {state.email ? <ProfileSection state={state} refresh={refresh} /> : <div id="profileSection" className="hidden" />}
-      <Usage state={state} />
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 2, alignItems: 'start', '& > .MuiCard-root': { mb: 0 }, mb: 2 }}>
-        <Section title={<span id="privacyTitle2">{S.privacy}</span>} i={3}>
+    <>
+      <Typography id="settingsTitle" variant="h6" component="h1" sx={{ fontWeight: 700, px: 1, pb: 1.5 }}>{S.settings}</Typography>
+      <List id="settingsCats" component="ul" sx={{ flex: 1, overflowY: 'auto', py: 0 }}>
+        {catsFor(state).map(([k, label, Icon], i) => (
+          <li key={k}>
+            <ListItemButton component="button" data-cat={k} aria-current={cat === k ? 'page' : undefined} selected={cat === k} onClick={() => pick(k)}
+              sx={{ borderRadius: 2, width: '100%', gap: 1.5, minHeight: 48, mb: 0.3, ...enter(i) }}>
+              <Icon fontSize="small" sx={{ color: cat === k ? 'secondary.main' : 'text.secondary' }} />
+              <Box component="span" sx={{ fontSize: 14, textAlign: 'left' }}>{label}</Box>
+            </ListItemButton>
+          </li>
+        ))}
+      </List>
+    </>
+  );
+}
+
+function Settings({ state, refresh, onSignedOut, setPerms, saveSkills, shown, cat }) {
+  const s = state.settings;
+  const only = (k) => hide(cat === k);
+  return (
+    <Box id="settings" component="section" aria-labelledby="settingsTitle" className={`view ${hide(shown)}`}
+      sx={{ maxWidth: 820, mx: 'auto', px: { xs: 2, sm: 4 }, pt: { xs: 9, md: `${TOP + 24}px` }, pb: 6 }}>
+      <div className={only('account')}><AccountSection state={state} onSignedOut={onSignedOut} /></div>
+      <div className={only('profile')}>{state.email ? <ProfileSection state={state} refresh={refresh} /> : <div id="profileSection" className="hidden" />}</div>
+      <div className={only('usage')}><Usage state={state} /></div>
+      <div className={only('privacy')}>
+        <Section title={<span id="privacyTitle2">{S.privacy}</span>}>
           <Typography id="privacyText" variant="body2" color="text.secondary">{S.privacyNote}</Typography>
           <Stack direction="row" sx={{ gap: 2, my: 1 }}><LinkButton onClick={() => openDoc('PRIVACY.md')}>{S.privacyPolicy}</LinkButton><LinkButton onClick={() => openDoc('TERMS.md')}>{S.terms}</LinkButton></Stack>
           <Row id="zonesRow" className={hide(!web)}><span id="zonesLabel">{S.trayZones.replace('…', '')}</span><Button id="zones" className="btn secondary" variant="outlined" onClick={() => mg.invoke('zones:open')}>{S.trayZones}</Button></Row>
           <Row><span id="historyLabel">{S.historyLabel}</span><Button id="clear" className="btn danger" variant="outlined" color="error" onClick={async () => { await mg.invoke('history:clear'); onSignedOut(true); }}>{S.clearHistory}</Button></Row>
         </Section>
-        <KeySection state={state} refresh={refresh} />
-      </Box>
-      {state.email ? <ConnectorsSection state={state} refresh={refresh} /> : <div id="connectorsSection" className="hidden" />}
-      <SkillsSection state={state} saveSkills={saveSkills} />
-      <PluginsSection state={state} saveSkills={saveSkills} />
-      <Box id="permsSection" className={hide(mg.platform === 'darwin')}>
-        <Section title={<span id="permsSettingsTitle">{S.permsSettingsTitle}</span>} i={8}>
+      </div>
+      <div className={only('connections')}>{state.email ? <ConnectorsSection state={state} refresh={refresh} /> : <div id="connectorsSection" className="hidden" />}</div>
+      <div className={only('skills')}><SkillsSection state={state} saveSkills={saveSkills} /><PluginsSection state={state} saveSkills={saveSkills} /></div>
+      <div className={only('key')}><KeySection state={state} refresh={refresh} /></div>
+      <Box id="permsSection" className={hide(mg.platform === 'darwin' && cat === 'perms')}>
+        <Section title={<span id="permsSettingsTitle">{S.permsSettingsTitle}</span>}>
           <Row><span>{S.permScreen}</span><PermButtons perms={state.perms} setPerms={setPerms} kind="screen" /></Row>
           <Row><span>{S.permInput}</span><PermButtons perms={state.perms} setPerms={setPerms} kind="input" /></Row>
           <Row><Typography color="text.secondary">{S.permsRestart}</Typography><Button className="btn secondary restart" variant="outlined" onClick={() => mg.invoke('app:relaunch')}>{S.restartApp}</Button></Row>
         </Section>
       </Box>
-      <Section title={<span id="generalTitle">{S.general}</span>} i={9}>
-        <Row id="loginRow" className={hide(!web && mg.platform !== 'linux')}>
-          <label htmlFor="openAtLogin" id="openAtLoginLabel">{S.openAtLogin}</label>
-          <Switch id="openAtLogin" checked={!!s.openAtLogin} onChange={(e) => mg.invoke('settings:set', { key: 'openAtLogin', value: e.target.checked }).then(refresh)} />
-        </Row>
-        <Shortcut accel={s.shortcut} refresh={refresh} />
-        <Row><label htmlFor="theme" id="themeLabel">{S.appearance}</label>
-          <NativeSelect value={s.theme ?? 'system'} inputProps={{ id: 'theme' }} onChange={(e) => mg.invoke('settings:set', { key: 'theme', value: e.target.value }).then(refresh)}>
-            <option value="system">{S.langAuto}</option><option value="light">{S.themeLight}</option><option value="dark">{S.themeDark}</option>
-          </NativeSelect></Row>
-        <Row><label htmlFor="language" id="languageLabel">{S.language}</label>
-          <NativeSelect value={s.language} inputProps={{ id: 'language' }} onChange={(e) => mg.invoke('settings:set', { key: 'language', value: e.target.value })}>
-            <option value="auto">{S.langAuto}</option><option value="fr">Français</option><option value="en">English</option>
-          </NativeSelect></Row>
-      </Section>
-      <Typography id="version" variant="body2" color="text.secondary" align="center">{web ? S.webVersion : `MouseGuide ${state.version}`}</Typography>
+      <div className={only('general')}>
+        <Section title={<span id="generalTitle">{S.general}</span>}>
+          <Row id="loginRow" className={hide(!web && mg.platform !== 'linux')}>
+            <label htmlFor="openAtLogin" id="openAtLoginLabel">{S.openAtLogin}</label>
+            <Switch id="openAtLogin" checked={!!s.openAtLogin} onChange={(e) => mg.invoke('settings:set', { key: 'openAtLogin', value: e.target.checked }).then(refresh)} />
+          </Row>
+          <Shortcut accel={s.shortcut} refresh={refresh} />
+          <Row><label htmlFor="theme" id="themeLabel">{S.appearance}</label>
+            <NativeSelect value={s.theme ?? 'system'} inputProps={{ id: 'theme' }} onChange={(e) => mg.invoke('settings:set', { key: 'theme', value: e.target.value }).then(refresh)}>
+              <option value="system">{S.langAuto}</option><option value="light">{S.themeLight}</option><option value="dark">{S.themeDark}</option>
+            </NativeSelect></Row>
+          <Row><label htmlFor="language" id="languageLabel">{S.language}</label>
+            <NativeSelect value={s.language} inputProps={{ id: 'language' }} onChange={(e) => mg.invoke('settings:set', { key: 'language', value: e.target.value })}>
+              <option value="auto">{S.langAuto}</option><option value="fr">Français</option><option value="en">English</option>
+            </NativeSelect></Row>
+        </Section>
+        <Typography id="version" variant="body2" color="text.secondary" align="center">{web ? S.webVersion : `MouseGuide ${state.version}`}</Typography>
+      </div>
     </Box>
   );
 }
@@ -752,6 +799,192 @@ function Onboarding({ state, open, refresh, startStep }) {
 }
 const inlineLink = { background: 'none', border: 0, p: 0, font: 'inherit', color: 'secondary.main', textDecoration: 'underline', cursor: 'pointer' };
 
+// ---------- workspace pieces: rail, conversation list, guide panel, today panel ----------
+const usagePct = (state) => {
+  const u = state.usage;
+  if (!u || state.ownKey) return null;
+  return Math.min(100, Math.round((((u.today.chat ?? 0) + (u.today.guide ?? 0)) / u.budget) * 100));
+};
+function Ring({ pct, size = 40, color, track, text }) {
+  return (
+    <Box aria-hidden="true" sx={{ position: 'relative', width: size, height: size, flex: 'none' }}>
+      <CircularProgress variant="determinate" value={100} size={size} thickness={4.5} sx={{ color: track, position: 'absolute', inset: 0 }} />
+      <CircularProgress variant="determinate" value={pct} size={size} thickness={4.5} sx={{ color, position: 'absolute', inset: 0, '& circle': { strokeLinecap: 'round' } }} />
+      <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: Math.round(size * 0.26), fontWeight: 700, color: text }}>{pct}%</Box>
+    </Box>
+  );
+}
+const Kbd = ({ children }) => (
+  <Box component="kbd" sx={{ font: '500 11px ui-monospace, Menlo, Consolas, monospace', border: 1, borderColor: 'divider', borderBottomWidth: 2, borderRadius: 1, px: 0.6, mr: 0.5, bgcolor: 'background.paper' }}>{children}</Box>
+);
+
+const railFocus = { '&:focus-visible': { outline: '2px solid #fff', outlineOffset: 1 } };
+const RailItem = ({ id, Icon, label, on, onClick }) => (
+  <ButtonBase id={id} aria-current={on ? 'page' : undefined} onClick={onClick}
+    sx={{ flexDirection: 'column', gap: 0.4, width: 60, minHeight: 56, borderRadius: 2.5, fontSize: 11, fontWeight: 500, fontFamily: 'inherit',
+      color: on ? '#fff' : 'rgba(255,255,255,.8)', bgcolor: on ? 'rgba(255,255,255,.16)' : 'transparent', transition: 'background-color .2s, color .2s',
+      '&:hover': { bgcolor: 'rgba(255,255,255,.1)', color: '#fff' }, ...railFocus }}>
+    <Icon sx={{ transition: 'transform .2s', ...(on ? { transform: 'scale(1.08)' } : {}) }} />{label}
+  </ButtonBase>
+);
+function Rail({ state, view, cat, go }) {
+  const pct = usagePct(state);
+  const who = state.profile?.display_name || state.email || '';
+  const mode = useTheme().palette.mode;
+  return (
+    <Stack component="nav" aria-label={S.menu} sx={{ width: 72, flex: 'none', bgcolor: COLORS[mode].rail, alignItems: 'center', gap: 0.8, pt: `${TOP + 10}px`, pb: 1.5 }}>
+      <Logo size={34} sx={{ marginBottom: 10 }} />
+      <RailItem id="chatNav" Icon={ChatIcon} label={S.navChat} on={view === 'home'} onClick={() => go('home')} />
+      <RailItem id="skillsNav" Icon={ExtensionIcon} label={S.skillsTitle} on={view === 'settings' && cat === 'skills'} onClick={() => go('settings', 'skills')} />
+      <RailItem id="settingsNav" Icon={SettingsIcon} label={S.settings} on={view === 'settings' && cat !== 'skills'} onClick={() => go('settings', cat === 'skills' ? 'account' : cat)} />
+      <Box sx={{ flex: 1 }} />
+      {pct !== null && (
+        <Tooltip title={S.usagePct.replace('{pct}', pct)} placement="right">
+          <ButtonBase id="usageRing" aria-label={S.usagePct.replace('{pct}', pct)} onClick={() => go('settings', 'usage')} sx={{ borderRadius: '50%', width: 48, height: 48, ...railFocus }}>
+            <Ring pct={pct} color={COLORS.dark.secondary} track="rgba(255,255,255,.18)" text="#fff" />
+          </ButtonBase>
+        </Tooltip>
+      )}
+      <Tooltip title={who} placement="right">
+        <ButtonBase id="account" onClick={() => go('settings', 'account')} sx={{ borderRadius: '50%', p: 0.5, '& .MuiAvatar-root': { boxShadow: '0 0 0 2px rgba(255,255,255,.55)' }, ...railFocus }}>
+          <UserAvatar id="avatar" profile={state.profile} email={state.email} size={36} />
+          <span id="email" className="sr-only">{who}</span>
+        </ButtonBase>
+      </Tooltip>
+    </Stack>
+  );
+}
+
+const DAY = 86_400_000;
+function groupOf(updated) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const t = new Date(updated).getTime(), d = today.getTime();
+  return t >= d ? 'groupToday' : t >= d - DAY ? 'groupYesterday' : t >= d - 7 * DAY ? 'groupWeek' : 'groupOlder';
+}
+const STATUS = { running: ['statusRunning', 'secondary'], done: ['statusDone', 'success'], stopped: ['statusStopped', 'default'], failed: ['statusFailed', 'error'], written: ['writtenGuide', 'secondary'], steps: ['statusSteps', 'secondary'] };
+const StatusChip = ({ status }) => (STATUS[status]
+  ? <Chip className="status" size="small" variant="outlined" color={STATUS[status][1]} label={S[STATUS[status][0]]} sx={{ height: 22, fontSize: 12, flex: 'none' }} />
+  : null);
+
+function ConvList({ state, current, chatOpen, openConv, newChat }) {
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState('all');
+  const words = q.trim().toLowerCase();
+  const rows = state.conversations.filter((c) => (filter === 'all' || c.kind === filter) && (!words || c.title.toLowerCase().includes(words)));
+  const groups = ['groupToday', 'groupYesterday', 'groupWeek', 'groupOlder'].map((g) => [g, rows.filter((c) => groupOf(c.updated) === g)]).filter(([, l]) => l.length);
+  let n = 0;
+  return (
+    <>
+      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1, px: 1, pb: 1.5 }}>
+        <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>{S.chatsTitle}</Typography>
+        <Button id="new" className="btn" variant="contained" color="secondary" startIcon={<AddIcon />} onClick={newChat}><span id="newLabel">{S.newChat}</span></Button>
+      </Stack>
+      <Box sx={{ px: 1, pb: 1 }}>
+        <TextField id="searchChats" type="search" size="small" fullWidth placeholder={S.searchChats} value={q} onChange={(e) => setQ(e.target.value)}
+          slotProps={{ htmlInput: { 'aria-label': S.searchChats }, input: { startAdornment: <SearchIcon fontSize="small" sx={{ mr: 1, color: 'text.secondary' }} /> } }} />
+      </Box>
+      <Box sx={{ px: 1, pb: 1 }}>
+        <ToggleButtonGroup id="filter" exclusive fullWidth size="small" value={filter} onChange={(_e, v) => v && setFilter(v)} aria-label={S.filterLabel}>
+          <ToggleButton value="all">{S.filterAll}</ToggleButton><ToggleButton value="guide">{S.filterGuides}</ToggleButton><ToggleButton value="chat">{S.filterChats}</ToggleButton>
+        </ToggleButtonGroup>
+      </Box>
+      <List id="history" component="ul" sx={{ flex: 1, overflowY: 'auto', py: 0 }}>
+        {groups.map(([g, list]) => [
+          <Typography key={g} component="li" variant="overline" color="text.secondary" sx={{ display: 'block', px: 1.5, pt: 1, lineHeight: 2.2 }}>{S[g]}</Typography>,
+          ...list.map((c) => (
+            <li key={c.id}>
+              <ListItemButton component="button" className="conv" data-id={c.id} aria-current={chatOpen && c.id === current ? 'page' : undefined} selected={chatOpen && c.id === current}
+                onClick={() => openConv(c.id)} sx={{ borderRadius: 2, mb: 0.3, width: '100%', gap: 1, minHeight: 52, ...enter(n++) }}>
+                <Box sx={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
+                  <Box component="span" className="q" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 14 }}>{c.title}</Box>
+                  <Box component="span" className="meta" sx={{ fontSize: 12, color: 'text.secondary' }}>{c.kind === 'guide' ? S.kindGuide : S.kindChat}</Box>
+                </Box>
+                <StatusChip status={c.status} />
+              </ListItemButton>
+            </li>
+          )),
+        ])}
+        {!rows.length && <Typography component="li" className="empty" variant="body2" color="text.secondary" sx={{ px: 1.5, py: 1 }}>{state.conversations.length ? S.noMatch : S.noHistory}</Typography>}
+      </List>
+    </>
+  );
+}
+
+// The latest how-to answer, kept in view: the screenshot with the first click, and the steps as a checklist.
+const ticked = new Map(); // shortcut: ticks last until the app closes and aren't saved with the conversation; save them if people ask
+function GuidePanel({ c, m, i }) {
+  const key = `${c.id}:${i}`;
+  const [done, setDone] = useState(() => ticked.get(key) ?? []);
+  const steps = m.howto.steps;
+  const toggle = (k) => { const next = done.includes(k) ? done.filter((x) => x !== k) : [...done, k]; ticked.set(key, next); setDone(next); };
+  const nextStep = steps.findIndex((_, k) => !done.includes(k));
+  const progress = S.guideProgress.replace('{done}', done.length).replace('{total}', steps.length);
+  const status = m.choice === 'live' ? { running: S.liveRunning, done: S.liveDone, stopped: S.liveStopped, failed: S.liveFailed }[m.guide] : null;
+  return (
+    <Stack id="guidePanel" sx={{ gap: 1.5 }}>
+      <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.6 }}>{S.guidePanel}</Typography>
+      <Typography id="guideTask" variant="subtitle1" component="h2" sx={{ fontWeight: 600, lineHeight: 1.35, mt: -1 }}>{m.howto.task}</Typography>
+      <div>
+        <LinearProgress variant="determinate" value={(done.length / steps.length) * 100} color="secondary" aria-label={progress}
+          sx={{ height: 6, borderRadius: 3, bgcolor: 'action.selected', '& .MuiLinearProgress-bar': { borderRadius: 3, transition: 'transform .5s cubic-bezier(.2,.8,.2,1)' } }} />
+        <Typography variant="caption" color="text.secondary">{progress}</Typography>
+      </div>
+      {m.preview && m.howto.point && <Marker src={m.preview} p={m.howto.point} />}
+      <Box component="ul" id="checklist" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+        {steps.map((s, k) => {
+          const on = done.includes(k);
+          return (
+            <Box component="li" key={k} sx={{ border: 1, borderColor: k === nextStep ? 'secondary.main' : 'transparent', borderRadius: 2, bgcolor: k === nextStep ? 'action.hover' : 'transparent', transition: 'border-color .25s, background-color .25s', ...enter(k) }}>
+              <FormControlLabel control={<Checkbox color="secondary" checked={on} onChange={() => toggle(k)} />}
+                label={<Box component="span" sx={{ textDecoration: on ? 'line-through' : 'none', color: on ? 'text.secondary' : 'text.primary', fontSize: 14 }}>{k + 1}. <Inline text={s} /></Box>}
+                sx={{ m: 0, py: 0.4, pr: 1, width: '100%', alignItems: 'flex-start', '& .MuiCheckbox-root': { mt: -0.6 } }} />
+            </Box>
+          );
+        })}
+      </Box>
+      <Typography variant="caption" color="text.secondary">{S.guideTick}</Typography>
+      {status && <Stack direction="row" role="status" sx={{ alignItems: 'center', gap: 1 }}>{m.guide === 'running' && <Dots />}<Typography variant="body2">{status}</Typography></Stack>}
+      {m.guide !== 'running' && (
+        <Button id="panelLive" className="btn" variant="contained" color="secondary" size="large" startIcon={<PlayIcon />}
+          onClick={() => mg.invoke('chat:choose', { id: c.id, index: i, choice: 'live' })}>{S.liveGuide}</Button>
+      )}
+    </Stack>
+  );
+}
+
+// Beside the home screen: today's allowance, the Google connection and the skills, each opening its settings.
+function TodayPanel({ state, go }) {
+  const theme = useTheme();
+  const pct = usagePct(state);
+  const g = state.connectors?.google;
+  const skills = state.skills ?? [];
+  const resets = state.usage ? new Date(state.usage.resets_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '';
+  const card = (title, cat, i, body) => (
+    <Card sx={{ borderRadius: 3, ...enter(i) }}>
+      <CardActionArea data-open={cat} onClick={() => go('settings', cat)} sx={{ p: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}><Typography variant="overline" color="text.secondary" component="h2" sx={{ lineHeight: 1.8 }}>{title}</Typography>{body}</Box>
+        <ChevronRightIcon sx={{ color: 'text.secondary' }} />
+      </CardActionArea>
+    </Card>
+  );
+  return (
+    <Stack id="todayPanel" sx={{ gap: 1.5 }}>
+      {pct !== null && card(S.groupToday, 'usage', 0, (
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5, mt: 0.5 }}>
+          <Ring pct={pct} size={52} color={theme.palette.secondary.main} track={theme.palette.action.selected} text={theme.palette.text.primary} />
+          <div><Typography variant="body2">{S.usagePct.replace('{pct}', pct)}</Typography><Typography variant="caption" color="text.secondary">{S.usageResets.replace('{time}', resets)}</Typography></div>
+        </Stack>
+      ))}
+      {state.email && g?.available && card(S.connectorsTitle, 'connections', 1, (
+        <Typography variant="body2" sx={{ mt: 0.5 }}>{g.connected ? S.connectedAs.replace('{email}', g.email ?? 'Google') : S.notConnected}</Typography>
+      ))}
+      {card(S.skillsTitle, 'skills', 2, skills.length
+        ? <Stack direction="row" sx={{ gap: 0.6, flexWrap: 'wrap', mt: 0.5 }}>{skills.map((k) => <Chip key={k.id} size="small" variant="outlined" label={`/${k.name}`} />)}</Stack>
+        : <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{S.noSkills}</Typography>)}
+    </Stack>
+  );
+}
+
 // A new version: installed from inside the app on a Mac signed with MouseGuide's certificate, else a download link.
 function UpdateBox({ update }) {
   const [pct, setPct] = useState(null); // null: not started
@@ -764,7 +997,7 @@ function UpdateBox({ update }) {
   };
   const busy = pct !== null;
   return (
-    <Paper id="updateBox" className={hide(!!update)} variant="outlined" sx={{ p: 1.5, mb: 1, display: 'flex', flexDirection: 'column', gap: 1, borderColor: 'secondary.main', ...enter(0, 'pop') }}>
+    <Paper id="updateBox" className={hide(!!update)} variant="outlined" sx={{ p: 1.5, m: 1, display: 'flex', flexDirection: 'column', gap: 1, borderColor: 'secondary.main', ...enter(0, 'pop') }}>
       <Typography id="updateText" variant="body2">{update ? S.updateAvailable.replace('{v}', update.version) : ''}</Typography>
       {busy && <>
         <LinearProgress variant={pct > 0 && pct < 100 ? 'determinate' : 'indeterminate'} value={pct} color="secondary" aria-label={S.updating} />
@@ -778,18 +1011,22 @@ function UpdateBox({ update }) {
   );
 }
 
-// ---------- the app ----------
+// ---------- the app: rail | conversations (or settings categories) | chat (or a setting) | guide panel ----------
+const SUGGESTIONS = ['ex1', 'ex2', 'ex3', 'ex4'];
 function App() {
   const [state, setState] = useState(null);
   const [thread, setThread] = useState(null);
   const [current, setCurrent] = useState(null);
   const [view, setView] = useState('home');
+  const [cat, setCat] = useState('account');
   const [menuOpen, setMenuOpen] = useState(false);
   const [question, setQuestion] = useState('');
+  const [active, setActive] = useState(-1); // highlighted suggestion in the home question box
   const [share, setShare] = useState(false);
   const [attachments, setAttachments] = useState([]);
   const [attachMsg, setAttachMsg] = useState('');
   const [startStep, setStartStep] = useState(1);
+  const wide = useMediaQuery((t) => t.breakpoints.up('lg'), { noSsr: true });
   const currentRef = useRef(null);
   const refreshes = useRef(0);
   const started = useRef(false);
@@ -830,12 +1067,18 @@ function App() {
   if (!needsOnboarding) started.current = false;
   const signedOut = (keepView) => { open(null); setThread(null); if (!keepView) setView('home'); refresh(); };
 
-  const go = (v) => { setMenuOpen(false); setView(v); if (v === 'home') setTimeout(() => document.getElementById('question')?.focus(), 30); };
-  const send = async (e) => {
+  // Rail buttons keep the phone menu open (they change what it lists); picking a conversation or a setting closes it.
+  const go = (v, c, keepMenu) => {
+    if (!keepMenu) setMenuOpen(false);
+    setView(v);
+    if (c) setCat(c);
+    if (v === 'home') setTimeout(() => document.getElementById('question')?.focus(), 30);
+  };
+  const send = async (e, text) => {
     e?.preventDefault();
-    const q = question.trim();
+    const q = (text ?? question).trim();
     if (!q) return;
-    setQuestion('');
+    setQuestion(''); setActive(-1);
     const files = attachments;
     setAttachments([]); setAttachMsg('');
     const sh = share;
@@ -853,90 +1096,103 @@ function App() {
     setAttachments(next); setAttachMsg(msg);
     document.getElementById('question')?.focus();
   };
+  const openConv = async (id) => { setMenuOpen(false); open(id); setQuestion(''); await refresh(); go('home'); };
+  const newChat = () => { open(null); setThread(null); setQuestion(''); setShare(false); refresh(); go('home'); };
+
   const chatting = !!thread && (thread.messages.length > 0 || thread.pending);
   const name = state.profile?.display_name;
   const greet = name ? `${greeting()}, ${name}` : greeting();
-  const planText = state.ownKey ? S.planOwnKey : state.plan === 'pro' ? S.planPro : S.planFree;
+  let guideAt = -1;
+  thread?.messages.forEach((m, i) => { if (m.howto) guideAt = i; });
+  const panel = !wide || view !== 'home' ? null : chatting ? (guideAt >= 0 ? 'guide' : null) : 'today';
+
+  // Home question box: suggestions, then recent conversations; arrow keys choose, Enter asks or opens.
+  const options = chatting ? [] : [...SUGGESTIONS.map((k) => ({ text: S[k] })), ...state.conversations.slice(0, 3).map((c) => ({ conv: c }))];
+  const pick = (o) => { setActive(-1); if (o.conv) openConv(o.conv.id); else send(null, o.text); };
+  const onKey = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (options[active]) pick(options[active]); else send(); return; }
+    if (e.key === 'Escape' && (active >= 0 || question)) { e.stopPropagation(); if (active >= 0) setActive(-1); else setQuestion(''); return; }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length && !question.includes('\n')) {
+      e.preventDefault();
+      const n = options.length + 1, d = e.key === 'ArrowDown' ? 1 : -1;
+      setActive((a) => ((a + 1 + d + n) % n) - 1);
+    }
+  };
 
   return (
-    <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '272px 1fr' }, height: '100vh' }}>
+    <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: panel ? 'auto minmax(0, 1fr) 340px' : 'auto minmax(0, 1fr)' }, height: '100vh' }}>
       <Box className="titlebar" sx={{ position: 'fixed', top: 0, left: 0, right: 0, height: 36, WebkitAppRegion: 'drag', zIndex: 10, pointerEvents: web ? 'none' : 'auto' }} />
       <Box component="aside" sx={{
-        bgcolor: 'background.paper', borderRight: 1, borderColor: 'divider', display: 'flex', flexDirection: 'column', gap: 0.5, p: '44px 12px 12px', minHeight: 0, zIndex: 20, WebkitAppRegion: 'no-drag',
-        '@media (max-width: 899.95px)': { position: 'fixed', top: 0, bottom: 0, left: 0, width: 'min(300px, 86vw)', transform: menuOpen ? 'none' : 'translateX(-102%)', transition: 'transform .25s cubic-bezier(.2,.8,.2,1)', pt: 2, boxShadow: 8 },
+        display: 'flex', bgcolor: 'background.paper', borderRight: 1, borderColor: 'divider', minHeight: 0, zIndex: 20, WebkitAppRegion: 'no-drag',
+        '@media (max-width: 899.95px)': { position: 'fixed', top: 0, bottom: 0, left: 0, width: 'min(372px, 92vw)', transform: menuOpen ? 'none' : 'translateX(-102%)', transition: 'transform .25s cubic-bezier(.2,.8,.2,1)', boxShadow: 8 },
       }}>
-        <Stack direction="row" sx={{ alignItems: "center", gap: 1.2, px: 1, pb: 2 }}><Logo /><Typography variant="h6" sx={{ fontWeight: 700 }}>MouseGuide</Typography></Stack>
-        <Button id="new" className="btn secondary" variant="outlined" size="large" startIcon={<AddIcon />} sx={{ justifyContent: 'flex-start' }}
-          onClick={() => { open(null); setThread(null); setQuestion(''); setShare(false); refresh(); go('home'); }}><span id="newLabel">{S.newChat}</span></Button>
-        <Typography id="recentLabel" variant="caption" color="text.secondary" sx={{ px: 1, pt: 2, pb: 0.5 }}>{S.recent}</Typography>
-        <List id="history" component="ul" sx={{ flex: 1, overflowY: 'auto', py: 0 }}>
-          {state.conversations.length ? state.conversations.map((c, i) => (
-            <li key={c.id}>
-              <ListItemButton component="button" className="conv" data-id={c.id} aria-current={view === 'home' && c.id === current} selected={view === 'home' && c.id === current}
-                onClick={async () => { setMenuOpen(false); open(c.id); setQuestion(''); await refresh(); go('home'); }}
-                sx={{ borderRadius: 2, mb: 0.3, width: '100%', gap: 1.2, alignItems: 'center', minHeight: 44, ...enter(i) }}>
-                <ChatBubbleOutlineIcon fontSize="small" sx={{ color: 'text.secondary' }} />
-                <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
-                  <Box component="span" className="q" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 14 }}>{c.title}</Box>
-                  <Box component="span" className="meta" sx={{ fontSize: 12, color: 'text.secondary' }}>{new Date(c.updated).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</Box>
-                </Box>
-              </ListItemButton>
-            </li>
-          )) : <Typography component="li" className="empty" variant="body2" color="text.secondary" sx={{ px: 1.5, py: 1 }}>{S.noHistory}</Typography>}
-        </List>
-        <UpdateBox update={state.update} />
-        <ListItemButton id="settingsNav" component="button" className="nav" aria-current={view === 'settings'} selected={view === 'settings'} onClick={() => go('settings')}
-          sx={{ borderRadius: 2, flex: 'none', gap: 1.2, minHeight: 44 }}>
-          <SettingsIcon fontSize="small" sx={{ color: 'text.secondary' }} /><span id="settingsNavLabel">{S.settings}</span>
-        </ListItemButton>
-        <ListItemButton id="account" component="button" onClick={() => go('settings')} sx={{ borderRadius: 2, flex: 'none', gap: 1.2, mt: 0.5, minHeight: 56 }}>
-          <UserAvatar id="avatar" profile={state.profile} email={state.email} />
-          <Box sx={{ minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.4 }}>
-            <Box component="span" id="email" sx={{ maxWidth: '100%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: 14 }}>{name || state.email || ''}</Box>
-            <Chip id="planLine" label={planText} size="small" color="secondary" variant="outlined" sx={{ maxWidth: '100%' }} />
-          </Box>
-        </ListItemButton>
+        <Rail state={state} view={view} cat={cat} go={(v, c) => go(v, c, true)} />
+        <Stack sx={{ width: { md: 280, lg: 300 }, flex: { xs: 1, md: 'none' }, minWidth: 0, pt: `${TOP + 14}px`, px: 1, pb: 1 }}>
+          {view === 'settings'
+            ? <CategoryList state={state} cat={cat} pick={(k) => { setCat(k); setMenuOpen(false); }} />
+            : <ConvList state={state} current={current} chatOpen={chatting} openConv={openConv} newChat={newChat} />}
+          <UpdateBox update={state.update} />
+        </Stack>
       </Box>
 
-      <Box component="main" onClick={(e) => { if (!e.target.closest('#menu')) setMenuOpen(false); }} sx={{ overflowY: 'auto', position: 'relative', bgcolor: view === 'settings' ? 'background.default' : 'background.paper', transition: 'background-color .3s' }}>
+      <Box component="main" onClick={(e) => { if (!e.target.closest('#menu')) setMenuOpen(false); }} sx={{ overflowY: 'auto', position: 'relative', bgcolor: 'background.default' }}>
         <IconButton id="menu" aria-label={S.menu} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}
           sx={{ display: { xs: 'inline-flex', md: 'none' }, position: 'fixed', top: 10, left: 10, zIndex: 15, width: 44, height: 44, border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper' }}><MenuIcon /></IconButton>
 
         <Box id="home" component="section" className={`view ${hide(view === 'home')} ${chatting ? 'chatting' : ''}`} key={`home-${view}`}
-          sx={{ maxWidth: 800, mx: 'auto', px: { xs: 2, sm: 4 }, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: chatting ? 'flex-start' : 'center', pt: chatting ? { xs: 8, sm: 5 } : 6, pb: 2.5, ...enter(0, 'fade', 250) }}>
-          {(
-            <div id="intro" className={hide(!chatting)}>
-              <Typography id="greet" variant="h3" component="h1" align="center" aria-label={greet} sx={{ fontWeight: 700, fontSize: { xs: 30, sm: 40 }, mb: 1 }}>
-                {greet.split(' ').map((w, i, all) => <Box component="span" aria-hidden="true" key={`${w}${i}`} sx={{ display: 'inline-block', whiteSpace: 'pre', ...enter(i, 'rise', 500) }}>{w}{i < all.length - 1 ? ' ' : ''}</Box>)}
-              </Typography>
-              <Typography component="label" htmlFor="question" id="sub" align="center" color="text.secondary" sx={{ display: "block", fontSize: 17, mb: 3.5, ...enter(3) }}>{S.homeSub}</Typography>
-            </div>
-          )}
-          <Box id="thread" className={hide(chatting)} aria-live="polite" sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2.5, py: 1, px: 0.3 }}>
-            {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} />)}
+          sx={{ maxWidth: chatting ? 800 : 720, mx: 'auto', px: { xs: 2, sm: 4 }, height: '100%', display: 'flex', flexDirection: 'column', pt: chatting ? { xs: 8, md: `${TOP + 8}px` } : { xs: 9, md: 'max(48px, 11vh)' }, pb: 2.5, ...enter(0, 'fade', 250) }}>
+          <div id="intro" className={hide(!chatting)}>
+            <Typography id="greet" variant="h3" component="h1" align="center" aria-label={greet} sx={{ fontWeight: 700, fontSize: { xs: 30, sm: 38 }, mb: 1 }}>
+              {greet.split(' ').map((w, i, all) => <Box component="span" aria-hidden="true" key={`${w}${i}`} sx={{ display: 'inline-block', whiteSpace: 'pre', ...enter(i, 'rise', 500) }}>{w}{i < all.length - 1 ? ' ' : ''}</Box>)}
+            </Typography>
+            <Typography component="label" htmlFor="question" id="sub" align="center" color="text.secondary" sx={{ display: 'block', fontSize: 17, mb: 3.5, ...enter(3) }}>{S.homeSub}</Typography>
+          </div>
+          {chatting && <Typography id="chatTitle" component="h1" variant="subtitle1" noWrap sx={{ fontWeight: 600, py: 1.5, borderBottom: 1, borderColor: 'divider', flex: 'none' }}>{thread.title}</Typography>}
+          <Box id="thread" className={hide(chatting)} aria-live="polite" sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2.5, py: 2, px: 0.3 }}>
+            {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} inPanel={panel === 'guide' && i === guideAt} />)}
             {thread?.pending && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary', ...enter(0) }}><Dots /><span>{S.thinkingChat}</span></Box>}
           </Box>
           <Typography id="chatError" className={hide(!!thread?.error)} role="alert" color="error" variant="body2" sx={{ mb: 1 }}>
             <span id="chatErrorText">{thread?.error ?? ''}</span> <LinkButton id="retry" onClick={() => question.trim() && send()}>{S.retry}</LinkButton>
           </Typography>
           <Paper component="form" id="compose" onSubmit={send} variant="outlined"
-            sx={{ borderRadius: 4, p: '12px 12px 10px 18px', boxShadow: 3, transition: 'border-color .2s, box-shadow .2s', '&:focus-within': { borderColor: 'secondary.main', boxShadow: 6 }, ...enter(4, 'rise', 450) }}>
-            <InputBase id="question" fullWidth multiline minRows={2} maxRows={7} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={S.homePlaceholder}
-              inputProps={{ 'aria-label': S.homeSub }} sx={{ fontSize: 16 }}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
-            <Stack direction="row" sx={{ alignItems: "center", gap: 1, mt: 0.5 }}>
-              <Tooltip title={S.attach}><IconButton id="attach" aria-label={S.attach} onClick={() => { const i = document.getElementById('attachFile'); i.value = ''; i.click(); }}><AttachFileIcon /></IconButton></Tooltip>
-              <Button id="share" variant={share ? 'contained' : 'outlined'} color={share ? 'secondary' : 'inherit'} aria-pressed={share} startIcon={<DesktopIcon />}
-                sx={{ borderColor: 'divider' }} onClick={async () => { if (!share && mg.beforeShare && !(await mg.beforeShare())) return; setShare(!share); }}>
-                <Box component="span" id="shareLabel" sx={{ display: { xs: 'none', sm: 'inline' } }}>{S.shareScreen}</Box>
-              </Button>
-              <Box sx={{ flex: 1 }} />
-              <IconButton id="send" type="submit" aria-label={S.go}
-                sx={{ width: 44, height: 44, color: '#fff', backgroundImage: (t) => `linear-gradient(110deg, ${t.palette.primary.main}, ${COLORS.light.secondary}, ${t.palette.primary.main})`, backgroundSize: '200% 100%',
-                  animation: `${motion.sheen} 1.6s linear 2`, transition: 'transform .15s', '&:hover': { animation: `${motion.sheen} 1.2s linear infinite`, transform: 'scale(1.06)' }, '&:active': { transform: 'scale(.95)' } }}>
-                <ArrowUpwardIcon />
-              </IconButton>
-            </Stack>
+            sx={{ borderRadius: 4, overflow: 'hidden', flex: 'none', boxShadow: chatting ? 3 : 8, transition: 'border-color .2s, box-shadow .2s', '&:focus-within': { borderColor: 'secondary.main' }, ...enter(4, 'rise', 450) }}>
+            <Box sx={{ p: '12px 12px 10px 18px' }}>
+              <InputBase id="question" fullWidth multiline minRows={chatting ? 1 : 2} maxRows={7} value={question} onChange={(e) => { setQuestion(e.target.value); setActive(-1); }} placeholder={S.homePlaceholder}
+                inputProps={{ 'aria-label': S.homeSub }} sx={{ fontSize: chatting ? 16 : 18 }} onKeyDown={onKey} />
+              <Stack direction="row" sx={{ alignItems: "center", gap: 1, mt: 0.5 }}>
+                <Tooltip title={S.attach}><IconButton id="attach" aria-label={S.attach} onClick={() => { const i = document.getElementById('attachFile'); i.value = ''; i.click(); }}><AttachFileIcon /></IconButton></Tooltip>
+                <Button id="share" variant={share ? 'contained' : 'outlined'} color={share ? 'secondary' : 'inherit'} aria-pressed={share} startIcon={<DesktopIcon />}
+                  sx={{ borderColor: 'divider' }} onClick={async () => { if (!share && mg.beforeShare && !(await mg.beforeShare())) return; setShare(!share); }}>
+                  <Box component="span" id="shareLabel" sx={{ display: { xs: 'none', sm: 'inline' } }}>{S.shareScreen}</Box>
+                </Button>
+                <Box sx={{ flex: 1 }} />
+                <IconButton id="send" type="submit" aria-label={S.go}
+                  sx={{ width: 44, height: 44, color: '#fff', backgroundImage: (t) => `linear-gradient(110deg, ${t.palette.primary.main}, ${COLORS.light.secondary}, ${t.palette.primary.main})`, backgroundSize: '200% 100%',
+                    animation: `${motion.sheen} 1.6s linear 2`, transition: 'transform .15s', '&:hover': { animation: `${motion.sheen} 1.2s linear infinite`, transform: 'scale(1.06)' }, '&:active': { transform: 'scale(.95)' } }}>
+                  <ArrowUpwardIcon />
+                </IconButton>
+              </Stack>
+            </Box>
+            <Box id="chips" className={hide(!chatting)} sx={{ borderTop: 1, borderColor: 'divider' }}>
+              <List component="ul" id="options" sx={{ p: 1 }}>
+                {options.map((o, k) => [
+                  (k === 0 || (o.conv && !options[k - 1].conv)) && <Typography key={`h${k}`} component="li" variant="overline" color="text.secondary" sx={{ display: 'block', px: 1.5, lineHeight: 2.2 }}>{o.conv ? S.recent : S.suggestions}</Typography>,
+                  <li key={o.conv ? o.conv.id : o.text}>
+                    <ListItemButton component="button" type="button" id={`opt-${k}`} className={o.conv ? 'recent' : 'chip'} selected={k === active} onClick={() => pick(o)}
+                      sx={{ borderRadius: 2, width: '100%', gap: 1.5, minHeight: 40, ...enter(k + 5, 'fade') }}>
+                      {o.conv ? <HistoryIcon fontSize="small" sx={{ color: 'text.secondary' }} /> : <SearchIcon fontSize="small" sx={{ color: 'text.secondary' }} />}
+                      <Box component="span" sx={{ flex: 1, minWidth: 0, textAlign: 'left', fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.conv ? o.conv.title : o.text}</Box>
+                      {o.conv && <StatusChip status={o.conv.status} />}
+                      {k === active && <ReturnIcon fontSize="small" sx={{ color: 'text.secondary' }} />}
+                    </ListItemButton>
+                  </li>,
+                ])}
+              </List>
+              <Stack direction="row" aria-hidden="true" sx={{ gap: 2.5, px: 2.5, py: 1, bgcolor: 'action.hover', color: 'text.secondary', fontSize: 12, '@media (pointer: coarse)': { display: 'none' } }}>
+                <span><Kbd>↑</Kbd><Kbd>↓</Kbd>{S.keysChoose}</span><span><Kbd>Enter</Kbd>{S.keysAsk}</span><span><Kbd>Esc</Kbd>{S.keysClear}</span>
+              </Stack>
+            </Box>
           </Paper>
           <Typography id="shareNote" className={hide(share)} variant="body2" color="secondary" sx={{ m: '6px 6px 0', ...enter(0, 'fade') }}>{S.shareOn}</Typography>
           <Stack id="attached" className={hide(attachments.length > 0)} direction="row" sx={{ gap: 0.8, flexWrap: "wrap", m: '8px 4px 0' }}>
@@ -948,19 +1204,19 @@ function App() {
             ))}
           </Stack>
           <Typography id="attachMsg" className={`attach-msg ${hide(!!attachMsg)}`} role="alert" variant="body2" color="error" sx={{ m: '6px 6px 0' }}>{attachMsg}</Typography>
-          {<>
-            <Stack id="chips" className={hide(!chatting)} direction="row" sx={{ justifyContent: "center", flexWrap: "wrap", gap: 1.2, mt: 2.5 }}>
-              {['ex1', 'ex2', 'ex3', 'ex4'].map((k, i) => (
-                <Chip key={k} className="chip" label={S[k]} variant="outlined" clickable onClick={() => { setQuestion(S[k]); document.getElementById('question')?.focus(); }}
-                  sx={{ height: 38, fontSize: 14, borderRadius: 99, transition: 'transform .15s, border-color .15s', '&:hover': { transform: 'translateY(-2px)', borderColor: 'secondary.main', color: 'secondary.main' }, ...enter(i + 5, 'pop') }} />
-              ))}
-            </Stack>
-            <Typography id="homeNote" className={hide(!chatting)} variant="body2" color="text.secondary" align="center" sx={{ mt: 4, fontSize: 12.5, ...enter(9, 'fade') }}>{S.privacyNote}</Typography>
-          </>}
+          <Typography id="homeNote" className={hide(!chatting)} variant="body2" color="text.secondary" align="center" sx={{ mt: 3, fontSize: 12.5, ...enter(9, 'fade') }}>{S.privacyNote}</Typography>
         </Box>
 
-        <Settings key={`settings-${view}`} shown={view === 'settings'} state={state} refresh={refresh} onSignedOut={signedOut} setPerms={(p) => setState({ ...state, perms: p })} saveSkills={saveSkills} />
+        <Settings key={`settings-${view}-${cat}`} shown={view === 'settings'} cat={cat} state={state} refresh={refresh} onSignedOut={signedOut} setPerms={(p) => setState({ ...state, perms: p })} saveSkills={saveSkills} />
       </Box>
+
+      {panel && (
+        <Box component="section" aria-label={panel === 'guide' ? S.guidePanel : S.groupToday} sx={{ borderLeft: 1, borderColor: 'divider', bgcolor: 'background.paper', overflowY: 'auto', p: `${TOP + 16}px 20px 20px`, ...enter(0, 'fade', 300) }}>
+          {panel === 'guide'
+            ? <GuidePanel key={`${thread.id}:${guideAt}`} c={thread} m={thread.messages[guideAt]} i={guideAt} />
+            : <TodayPanel state={state} go={go} />}
+        </Box>
+      )}
 
       <Onboarding state={state} open={needsOnboarding} refresh={async () => { await refresh(); go('home'); }} startStep={startStep} />
       <input type="file" id="shotFile" accept="image/*" hidden />

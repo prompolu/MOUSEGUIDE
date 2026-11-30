@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList, cleanProfile, isProfilePhoto } from '../src/core.ts';
+import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList, cleanProfile, isProfilePhoto, conversationSummary } from '../src/core.ts';
 
 test('fitSize keeps aspect and limits', () => {
   assert.deepEqual(fitSize(1920, 1080), { width: 1280, height: 720 });
@@ -227,4 +227,17 @@ test('profile fields: only known fields, within limits, and colors from the list
     assert.equal(cleanProfile(bad), null, JSON.stringify(bad));
   assert.ok(isProfilePhoto('/9j/4AAQSkZJRg=='));
   for (const bad of [null, 'iVBORw0KGgo=', '/9j/<script>', `/9j/${'A'.repeat(270_000)}`]) assert.equal(isProfilePhoto(bad), false);
+});
+
+test('conversation list rows say what kind of conversation it was', () => {
+  const base = { id: 'a', title: 'T', updated: 'u' };
+  const howto = { task: 't', steps: ['s'] };
+  assert.deepEqual(conversationSummary({ ...base, messages: [{ role: 'user', text: 'hi' }, { role: 'assistant', text: 'yo' }] }), { ...base, kind: 'chat' });
+  assert.equal(conversationSummary({ ...base, messages: [{ role: 'assistant', text: '', howto }] }).status, 'steps');
+  assert.equal(conversationSummary({ ...base, messages: [{ role: 'assistant', text: '', howto, choice: 'written' }] }).status, 'written');
+  assert.equal(conversationSummary({ ...base, messages: [{ role: 'assistant', text: '', howto, choice: 'live', guide: 'done' }] }).status, 'done');
+  assert.equal(conversationSummary({ ...base, messages: [{ role: 'assistant', text: '', howto, choice: 'live' }] }).status, 'stopped');
+  // the newest guide wins, and messages themselves never leave
+  const r = conversationSummary({ ...base, messages: [{ role: 'assistant', text: '', howto, choice: 'written' }, { role: 'assistant', text: '', howto, choice: 'live', guide: 'running' }] });
+  assert.equal(r.status, 'running'); assert.equal('messages' in r, false);
 });

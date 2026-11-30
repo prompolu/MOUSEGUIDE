@@ -232,7 +232,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       return {
         email: e, plan, profile, usage,
         onboarded: ls.get('onboarded', false) === true || !!e,
-        conversations: conversations().filter((c) => c.messages.length || c.error).map(({ id, title, updated }) => ({ id, title, updated })),
+        conversations: conversations().filter((c) => c.messages.length || c.error).map(mgCore.conversationSummary),
         settings: { openAtLogin: false, shortcut: 'CommandOrControl+Shift+Space', language: ls.get('language', 'auto'), theme: theme() },
         perms: { screen: true, input: true },
         providers: await loadProviders(),

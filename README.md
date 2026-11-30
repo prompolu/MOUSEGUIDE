@@ -10,7 +10,7 @@ MouseGuide is also a chat assistant. Any question gets an answer in the chat. Wh
 - **Live guide:** the guide cursor shows each step on the real screen.
 - **Written steps:** the steps appear in the chat, with "Show me live instead" underneath.
 
-Chat is text only. A **Share my screen** button attaches one screenshot to the next message, after the same privacy checks as the guide: no password fields or private apps, and private zones grayed. Conversations are listed in the sidebar and kept only on the computer, encrypted. Shared screenshots are never stored.
+Chat is text only. A **Share my screen** button attaches one screenshot to the next message, after the same privacy checks as the guide: no password fields or private apps, and private zones grayed. Conversations are listed beside the chat and kept only on the computer, encrypted. Shared screenshots are never stored.
 
 Daily allowance, in AI tokens (what Gemini reports for each answer; chat and live guides share it, reset at midnight UTC):
 - **Free:** 300,000 tokens a day (a chat answer is usually 500 to 3,000; a live-guide step with its screenshot about 2,000).
@@ -48,7 +48,7 @@ Until then, Settings shows Google as not available. A public launch needs Google
 
 ## Profile
 
-*Settings → Profile*: a name (used in the greeting and sidebar), a photo or a color + emoji avatar, and "About me", which the AI receives as context below its safety rules. Saved only through `update_my_profile()` (those five fields, validated; never the plan). Photos are cropped to a 256-pixel JPEG on the device and stored in the private `avatars` bucket (JPEG only, 200 KB, each user can only read and write `<their id>/avatar.jpg`). Deleting the account deletes the photo.
+*Settings → Profile*: a name (used in the greeting and on the avatar), a photo or a color + emoji avatar, and "About me", which the AI receives as context below its safety rules. Saved only through `update_my_profile()` (those five fields, validated; never the plan). Photos are cropped to a 256-pixel JPEG on the device and stored in the private `avatars` bucket (JPEG only, 200 KB, each user can only read and write `<their id>/avatar.jpg`). Deleting the account deletes the photo.
 
 ## Owner dashboard
 
@@ -75,9 +75,11 @@ Access: only accounts listed in the `admins` table, checked by the `admin` serve
 
 - **Floating bubble:** a round blue button that stays on screen. Click it to ask, drag it to move it (it sticks to the nearest side), right-click it for *Open MouseGuide*, *Hide the bubble* and *Quit*. A turning ring shows while a guide is running.
 - **Main window:** React + MUI (Material UI) in slate and sky blue, with lively motion that switches off under "reduce motion"; the reasons behind colors, type, icons and each animation are in [DESIGN.md](DESIGN.md). Light, dark or follow the computer (Settings → General → Appearance).
-  - Left sidebar: recent guided tasks (question, date, outcome) and the account.
-  - Centre: a greeting, a large question box and example tasks.
-  - *Settings*:
+  - Slate rail on the left: Chat, Skills, Settings, today's allowance ring and the account.
+  - Conversation list: search, an All / Guides / Chats filter, groups by day, and how each guide went.
+  - Centre: a greeting and the question box, with suggestions and recent conversations under it (arrow keys choose, Enter asks); in a conversation, the messages with the question box at the bottom.
+  - Guide panel on the right (wide windows): the task, the screenshot with the first click circled, the steps as a checklist, and the live-guide button. On the home screen it shows today's allowance, the Google connection and skills.
+  - *Settings*, one category at a time from the list on the left:
     - **Account:** plan, *Upgrade to Pro* or *Manage subscription*, *Sign out*.
     - **Privacy:** private zones, *Clear history*.
     - **General:** open at login, the keyboard shortcut (press to record), language (automatic, French, English).
@@ -253,7 +255,7 @@ tccutil reset ScreenCapture com.mouseguide.app
 tccutil reset Accessibility com.mouseguide.app
 ```
 
-**Mac updates (0.5.1 and later):** when a new version is out, the sidebar shows **Update now**. MouseGuide downloads it from this repository's releases, installs it only if it is signed with the same MouseGuide certificate and is newer, then swaps itself and restarts (`src/updater.ts`). Nothing passes through the browser, so macOS doesn't block it and keeps the permissions. If MouseGuide can't update itself (run from the disk image, or a folder it can't write to), the button links to the download page instead.
+**Mac updates (0.5.1 and later):** when a new version is out, the column beside the chat shows **Update now**. MouseGuide downloads it from this repository's releases, installs it only if it is signed with the same MouseGuide certificate and is newer, then swaps itself and restarts (`src/updater.ts`). Nothing passes through the browser, so macOS doesn't block it and keeps the permissions. If MouseGuide can't update itself (run from the disk image, or a folder it can't write to), the button links to the download page instead.
 
 **The signing certificate** is free and self-signed (not Apple's Developer ID, so a first download still shows macOS's "unverified developer" warning). The first build created it and stored it in Supabase's encrypted Vault; the `signing-key` function gives it only to this repository's own `build.yml` runs (push or manual run on `main`, the release branch or a version tag, never pull requests), which prove who they are with a GitHub OIDC token, and it can never be replaced. The build checks that the finished app and the update zip pass the same signature check the app uses.
 

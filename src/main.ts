@@ -5,7 +5,7 @@ import {
 import path from 'node:path';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, cleanProfile, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect } from './core';
+import { cleanAttachments, conversationSummary, cleanProfile, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -110,8 +110,9 @@ async function setBubbleHidden(hidden: boolean) {
 function openMain() {
   if (mainWin && !mainWin.isDestroyed()) { mainWin.show(); mainWin.focus(); return; }
   const dark = nativeTheme.shouldUseDarkColors;
+  const area = screen.getPrimaryDisplay().workAreaSize; // room for all three columns, but never bigger than the screen
   mainWin = new BrowserWindow({
-    width: 1000, height: 680, minWidth: 760, minHeight: 520, show: false, title: 'MouseGuide',
+    width: Math.min(1280, area.width), height: Math.min(800, area.height), minWidth: 760, minHeight: 520, show: false, title: 'MouseGuide',
     backgroundColor: dark ? '#1e1e1e' : '#ffffff',
     ...(mac
       ? { titleBarStyle: 'hiddenInset' as const }
@@ -261,7 +262,7 @@ async function appState() {
     email,
     plan: email ? await backend.plan().catch(() => 'free') : null,
     onboarded: (await store.get<boolean>('onboarded')) === true,
-    conversations: (await chat.list()).filter((c) => c.messages.length || c.error).map(({ id, title, updated }) => ({ id, title, updated })),
+    conversations: (await chat.list()).filter((c) => c.messages.length || c.error).map(conversationSummary),
     settings: {
       openAtLogin: linux ? false : app.getLoginItemSettings().openAtLogin,
       shortcut,
