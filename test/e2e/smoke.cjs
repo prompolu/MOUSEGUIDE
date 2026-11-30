@@ -149,7 +149,10 @@ const lastImage = (msg) => {
   await main.fill('#passwordIn', 'correct-horse-battery');
   await main.check('#agree');
   await main.click('#signIn');
-  await main.waitForSelector('#finish', { state: 'visible' });
+  // Once timed out on a Windows runner with no clue why: say what the sign-in screen showed.
+  await main.waitForSelector('#finish', { state: 'visible' }).catch(async (e) => {
+    throw new Error(`sign-in didn't finish; the screen said: "${await main.textContent('#authMsg').catch(() => '?')}"`, { cause: e });
+  });
   await main.click('#finish');
   await main.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
   assert.equal(await main.textContent('#email'), 'test@example.com');
