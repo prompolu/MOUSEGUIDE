@@ -3,104 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' __SUPABASE__ https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' __SUPABASE__ https://api.github.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>MouseGuide dashboard</title>
 <link rel="icon" href="../icon.svg">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="MG Dashboard">
-<link rel="stylesheet" href="../theme.css">
-<link rel="stylesheet" href="dashboard.css">
+<link rel="stylesheet" href="../ui/dashboard.css">
 </head>
 <body>
-  <!-- Sign-in and unlock: nothing below is fetched until the server has checked the password AND Face ID or the PIN. -->
-  <section id="gate" class="gate">
-    <div class="card narrow">
-      <svg class="logo big" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#2f5da8"/><path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" fill="#fff"/></svg>
-      <h1>MouseGuide dashboard</h1>
-      <form id="signin">
-        <p class="muted">Sign in with your MouseGuide account.</p>
-        <label for="email">Email</label>
-        <input id="email" type="email" autocomplete="username" required>
-        <label for="password">Password</label>
-        <input id="password" type="password" autocomplete="current-password" required>
-        <button class="btn" type="submit">Sign in</button>
-      </form>
-      <form id="newpin" class="hidden">
-        <p>Choose a 6-digit PIN. You'll use it to open the dashboard when Face ID isn't available.</p>
-        <label for="pin1">New PIN</label>
-        <input id="pin1" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required>
-        <label for="pin2">Same PIN again</label>
-        <input id="pin2" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required>
-        <button class="btn" type="submit">Save PIN</button>
-      </form>
-      <div id="unlock" class="hidden">
-        <p>Confirm it's you.</p>
-        <button class="btn wide hidden" id="faceid" type="button">Unlock with Face ID</button>
-        <form id="pinform">
-          <label for="pin">6-digit PIN</label>
-          <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required>
-          <button class="btn secondary" type="submit">Unlock with PIN</button>
-        </form>
-      </div>
-      <p id="gateMsg" role="alert"></p>
-      <button class="link hidden" id="gateSignout" type="button">Sign out</button>
-    </div>
-  </section>
-
-  <main id="dash" class="hidden">
-    <header class="top">
-      <div class="top-in">
-        <h1><svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#2f5da8"/><path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" fill="#fff"/></svg>MouseGuide dashboard</h1>
-        <div class="controls">
-          <div class="seg" id="range" role="radiogroup" aria-label="Period">
-            <button type="button" role="radio" data-days="7" aria-checked="false">7 days</button><button type="button" role="radio" data-days="30" aria-checked="true">30 days</button><button type="button" role="radio" data-days="90" aria-checked="false">90 days</button>
-          </div>
-          <button class="btn secondary" id="refresh" type="button"><i data-icon="refresh"></i>Refresh</button>
-          <button class="btn secondary" id="lock" type="button"><i data-icon="lock"></i>Lock</button>
-        </div>
-      </div>
-    </header>
-    <p class="muted small" id="updated" aria-live="polite"></p>
-
-    <section class="health" id="health" aria-label="Health"></section>
-    <section class="tiles" id="tiles" aria-label="Totals"></section>
-
-    <section class="grid" id="charts"></section>
-
-    <section class="card">
-      <h2>Recent users</h2>
-      <div class="scroll"><table id="users"><thead><tr><th>Email</th><th>Plan</th><th>Joined</th><th>Last active</th><th>Email confirmed</th></tr></thead><tbody></tbody></table></div>
-    </section>
-    <section class="card">
-      <h2>Latest errors from the apps</h2>
-      <div class="scroll"><table id="errors"><thead><tr><th>When</th><th>Version</th><th>System</th><th>Kind</th><th>Message</th></tr></thead><tbody></tbody></table></div>
-    </section>
-    <section class="card">
-      <h2>Downloads</h2>
-      <div class="scroll"><table id="downloads"><thead><tr><th>Release</th><th>File</th><th>Downloads</th></tr></thead><tbody></tbody></table></div>
-    </section>
-    <section class="card">
-      <h2>Security</h2>
-      <p class="muted" id="faceidState"></p>
-      <div class="actions">
-        <button class="btn secondary" id="enroll" type="button">Set up Face ID on this device</button>
-        <button class="btn secondary" id="changePin" type="button">Change PIN</button>
-      </div>
-      <form id="changePinForm" class="hidden row-form">
-        <label for="newPin">New 6-digit PIN</label>
-        <input id="newPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" required>
-        <button class="btn" type="submit">Save</button>
-      </form>
-      <p id="securityMsg" role="alert"></p>
-    </section>
-  </main>
-
-  <div id="tip" class="tip hidden" role="status"></div>
-  <script src="../icons.js"></script>
+  <!-- Sign-in and unlock: nothing is fetched until the server has checked the password AND Face ID or the PIN. -->
+  <div id="root"></div>
   <script src="../config.js"></script>
   <script src="../supabase.js"></script>
-  <script src="dashboard.js"></script>
+  <script src="../ui/dashboard.js"></script>
 </body>
 </html>

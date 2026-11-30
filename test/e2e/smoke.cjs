@@ -95,6 +95,7 @@ const lastImage = (msg) => {
     const over = await overlay.screenshot({ omitBackground: true });
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.setContent(`<body style="margin:0"><img style="position:absolute;left:0;top:${800 - (await target.evaluate(() => innerHeight))}px" src="data:image/png;base64,${under.toString('base64')}"><img style="position:absolute;left:0;top:0" src="data:image/png;base64,${over.toString('base64')}"></body>`);
+    await page.waitForTimeout(900); // let entrance animations finish
     await page.screenshot({ path: path.join(OUT, name) });
     await page.close();
   };
@@ -136,10 +137,12 @@ const lastImage = (msg) => {
   log('launched');
   // First run: the main window walks through welcome, privacy, then sign-in.
   await main.waitForLoadState();
-  await main.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));
+  await main.waitForFunction(() => document.getElementById('onboarding') && !document.getElementById('onboarding').classList.contains('hidden'));
   await main.setViewportSize({ width: 1000, height: 680 });
+  await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-welcome.png') });
   await main.click('#ob1Next');
+  await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-privacy.png') });
   await main.click('#ob2Next');
   await main.fill('#emailIn', 'test@example.com');
@@ -148,8 +151,9 @@ const lastImage = (msg) => {
   await main.click('#signIn');
   await main.waitForSelector('#finish', { state: 'visible' });
   await main.click('#finish');
-  await main.waitForFunction(() => document.getElementById('onboarding').classList.contains('hidden'));
+  await main.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
   assert.equal(await main.textContent('#email'), 'test@example.com');
+  await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-home.png') });
 
   // Ask in the chat: a "how do I…" question gets the live / written choice, then the live guide starts.
@@ -158,6 +162,7 @@ const lastImage = (msg) => {
   await main.waitForSelector('#thread .choice .btn');
   assert.equal(chats.length, 1);
   assert.deepEqual(chats[0].messages, [{ role: 'user', text: 'How do I insert a heading?' }]);
+  await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-chat-choice.png') });
   if (process.env.E2E_UI_ONLY) {
     // CI Macs can't grant Screen Recording, so there the run stops before the live guide.
@@ -244,9 +249,11 @@ const lastImage = (msg) => {
   await main.waitForFunction(() => /finished|terminé/i.test(document.querySelector('#thread .choice')?.textContent ?? ''));
   await main.click('#thread .choice .btn.secondary'); // Written steps
   await main.waitForSelector('#thread .choice ol li strong'); // **Insert** shown bold, as text, never as HTML
+  await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-home-history.png') });
   await main.click('#account');
   await main.waitForSelector('#settings:not(.hidden)');
+  await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-settings.png') });
 
   // Settings on disk never hold the session in a form other apps could lift as plain JSON, when the OS can encrypt.

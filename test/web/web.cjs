@@ -98,7 +98,7 @@ async function mockServer(route) {
   check('iPhone home-screen icon is linked and served as a PNG', touch.linked && touch.type === 'image/png' && touch.size > 1000, JSON.stringify(touch));
 
   // ---------- first run with the web's own texts ----------
-  await page.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));
+  await page.waitForFunction(() => document.getElementById('onboarding') && !document.getElementById('onboarding').classList.contains('hidden'));
   const welcome = await page.textContent('#welcomeText');
   check('welcome text describes the web version', /desktop app/i.test(welcome), welcome.slice(0, 80));
   await page.click('#ob1Next');
@@ -115,14 +115,16 @@ async function mockServer(route) {
   check('signing in or creating an account needs the policy agreement first', sent.slice(before).every((x) => !x.path.startsWith('/auth/v1/token') && !x.path.startsWith('/auth/v1/signup'))
     && /tick the box/.test(await page.textContent('#authMsg')) && await page.evaluate(() => document.activeElement.id === 'agree' && document.getElementById('agreeRow').classList.contains('missing')));
   check('the agreement links to the privacy policy and terms', (await page.$$eval('#agreeText button', (b) => b.map((x) => x.textContent))).join('|') === 'Privacy policy|Terms of use');
+  await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'web-signin.png') });
   await page.check('#agree');
   await page.fill('#passwordIn', 'correct-horse-battery9');
   await page.click('#signIn');
   // On the web, signing in lands straight in the chat (no extra "Start" step).
-  await page.waitForFunction(() => document.getElementById('onboarding').classList.contains('hidden'));
+  await page.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
   check('signed in', (await page.textContent('#email')) === 'web@example.com');
   check('home note is the web privacy note', /stay in this browser/i.test(await page.textContent('#homeNote')));
+  await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'web-home.png') });
 
   // ---------- chat: HTML in answers stays text ----------
@@ -134,6 +136,7 @@ async function mockServer(route) {
 
   // ---------- a shared screenshot, with the first click circled ----------
   const shot = path.join(OUT, 'shared.png');
+  await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: shot });
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#share')]);
   await chooser.setFiles(shot);
@@ -147,6 +150,7 @@ async function mockServer(route) {
   check('the screenshot went with the message as a JPEG', img.startsWith('/9j/') && img.length > 1000, `${img.length} chars`);
   const ring = await page.evaluate(() => { const r = document.querySelector('#thread .shot .ring'); return { left: r.style.left, top: r.style.top, src: document.querySelector('#thread .shot img').src.slice(0, 23) }; });
   check('the first click is circled at the right spot', ring.left === '25%' && ring.top === '50%' && ring.src === 'data:image/jpeg;base64,', JSON.stringify(ring));
+  await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'web-shot-marker.png') });
 
   // ---------- live guide → desktop app; written steps work ----------
@@ -245,7 +249,9 @@ async function mockServer(route) {
   await page.click('#photoRemove');
   await page.waitForFunction(() => !document.querySelector('#avatar img'));
   check('profile: removing the photo deletes it and goes back to the emoji', photoBytes === null && profileRow.has_photo === false && (await page.textContent('#avatar')) === '🦊');
+  await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'web-settings.png') });
+  await page.waitForTimeout(900);
   await page.locator('#usageSection').screenshot({ path: path.join(OUT, 'web-usage.png') });
 
   // ---------- what this browser keeps ----------
@@ -258,7 +264,7 @@ async function mockServer(route) {
   await page.click('#deleteBtn');
   await page.fill('#deletePassword', 'correct-horse-battery9');
   await page.click('#deleteConfirm');
-  await page.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));
+  await page.waitForFunction(() => document.getElementById('onboarding') && !document.getElementById('onboarding').classList.contains('hidden'));
   const after = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('mg.')));
   check('deleting the account removes conversations, key and session from the browser', after.length === 0, after.join(',') || 'nothing left');
   check('no CSP violations during normal use', csp.length === 0, csp[0] ?? '');
@@ -269,18 +275,20 @@ async function mockServer(route) {
   await phone.route(`${cfg.supabaseUrl}/**`, mockServer);
   const p2 = await phone.newPage();
   await p2.goto(URL_);
-  await p2.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));
+  await p2.waitForFunction(() => document.getElementById('onboarding') && !document.getElementById('onboarding').classList.contains('hidden'));
+  await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-welcome.png') });
   await p2.click('#ob1Next'); await p2.click('#ob2Next');
   await p2.fill('#emailIn', 'web@example.com'); await p2.fill('#passwordIn', 'correct-horse-battery9'); await p2.check('#agree');
   await p2.click('#signIn');
-  await p2.waitForFunction(() => document.getElementById('onboarding').classList.contains('hidden'));
+  await p2.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
   const sideBefore = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().right);
   const noScroll = await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-home.png') });
   const tooSmall = async () => p2.evaluate(() => [...document.querySelectorAll('button, a[href], input:not([type=checkbox]), select, textarea, summary, [role=radio], label:has(input[type=checkbox])')]
-    .filter((e) => e.offsetParent && !e.closest('.hidden') && e.getBoundingClientRect().width > 0)
-    .filter((e) => { const r = e.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).map((e) => e.id || e.className || e.tagName));
+    .filter((e) => e.offsetParent && !e.closest('.hidden, [aria-hidden="true"]') && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0)
+    .filter((e) => e.offsetWidth < 44 || e.offsetHeight < 44).map((e) => `${e.id || e.getAttribute('aria-label') || e.textContent.slice(0, 20) || e.className} ${e.offsetWidth}x${e.offsetHeight}`)); // layout size: entrance animations scale things briefly
   const smallHome = await tooSmall();
   await p2.click('#menu'); await p2.waitForTimeout(300);
   const smallMenu = await tooSmall();
@@ -288,15 +296,17 @@ async function mockServer(route) {
   const smallSettings = await tooSmall();
   check('phone: every control is at least 44 px (home, menu, settings)', !smallHome.length && !smallMenu.length && !smallSettings.length, [...smallHome, ...smallMenu, ...smallSettings].join(', '));
   await p2.selectOption('#theme', 'dark');
-  check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(28, 28, 28)' && localStorage.getItem('mg.theme') === '"dark"'));
+  check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(18, 18, 18)' && localStorage.getItem('mg.theme') === '"dark"'));
+  await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-dark-settings.png') });
   await p2.selectOption('#theme', 'system');
   await p2.goto(URL_);
-  await p2.waitForFunction(() => document.getElementById('onboarding').classList.contains('hidden'));
+  await p2.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
   await p2.click('#menu');
   await p2.waitForTimeout(400);
   const sideAfter = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().left);
   check('phone: sidebar hidden until the menu button opens it', sideBefore <= 0 && sideAfter >= 0, `${sideBefore} → ${sideAfter}`);
+  await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-menu.png') });
   await p2.mouse.click(370, 400); // tap outside the sidebar
   await p2.waitForTimeout(400);

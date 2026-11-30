@@ -111,10 +111,10 @@ function openMain() {
   const dark = nativeTheme.shouldUseDarkColors;
   mainWin = new BrowserWindow({
     width: 1000, height: 680, minWidth: 760, minHeight: 520, show: false, title: 'MouseGuide',
-    backgroundColor: dark ? '#1d1d1b' : '#faf9f6',
+    backgroundColor: dark ? '#1e1e1e' : '#ffffff',
     ...(mac
       ? { titleBarStyle: 'hiddenInset' as const }
-      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: dark ? '#252523' : '#f2f0eb', symbolColor: dark ? '#ecebe6' : '#1f1e1c', height: 36 } }),
+      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: dark ? '#1e1e1e' : '#ffffff', symbolColor: dark ? '#e8e8e8' : '#1f1f1f', height: 36 } }),
     webPreferences,
   });
   mainWin.loadFile(page('main'));
@@ -125,7 +125,7 @@ function openMain() {
 nativeTheme.on('updated', () => {
   if (!mainWin || mainWin.isDestroyed() || mac) return;
   const dark = nativeTheme.shouldUseDarkColors;
-  mainWin.setTitleBarOverlay({ color: dark ? '#252523' : '#f2f0eb', symbolColor: dark ? '#ecebe6' : '#1f1e1c' });
+  mainWin.setTitleBarOverlay({ color: dark ? '#1e1e1e' : '#ffffff', symbolColor: dark ? '#e8e8e8' : '#1f1f1f' });
 });
 
 // Mini-question: next to the bubble when opened from it, else near the top of the screen the mouse is on.
