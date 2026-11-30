@@ -32,7 +32,7 @@ function Bubble() {
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') mg.send('bubble:release', { moved: false }); }}
         sx={{
           position: 'absolute', inset: 8, borderRadius: '50%', border: 0, p: 0, cursor: 'grab', display: 'grid', placeItems: 'center', color: '#fff',
-          backgroundImage: 'linear-gradient(135deg, #37474f, #0277bd)', boxShadow: '0 2px 6px rgba(0,0,0,.25), 0 6px 18px rgba(2,119,189,.35)',
+          backgroundImage: 'linear-gradient(135deg, #37474f, #026fb0)', boxShadow: '0 2px 6px rgba(0,0,0,.25), 0 6px 18px rgba(2,111,176,.35)',
           animation: `${motion.pop} 450ms cubic-bezier(.2,.8,.2,1) both`, transition: 'transform .15s', '&:hover': { transform: 'scale(1.08)' }, '&:active': { cursor: 'grabbing', transform: 'scale(.96)' },
         }}
       >

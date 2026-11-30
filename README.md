@@ -22,7 +22,7 @@ If a message fails (no network, AI busy), it goes back in the box with a **Try a
 
 ## Website
 
-The same chat runs in the browser at **https://prompolu.github.io/MOUSEGUIDE/**, on computers and phones (no install). It's the desktop app's own chat window (`renderer/`): `web/bridge.js` plays the app's part, signing in with Supabase directly and keeping conversations in the browser. What differs:
+The same chat runs in the browser at **https://prompolu.github.io/MOUSEGUIDE/**, on computers and phones (no install). It's the desktop app's own chat window (`ui/main.jsx`): `web/bridge.js` plays the app's part, signing in with Supabase directly and keeping conversations in the browser. What differs:
 - **No live guide:** a browser can't draw over other apps or see clicks outside its tab. "Live guide" offers the desktop app download instead; written steps work as usual.
 - **Share a screenshot:** the browser's own picker (screen, window or tab), or a photo on phones. Under a how-to answer, the screenshot appears with the **first click circled**.
 - **Settings:** account, history, own Gemini key, language. No private zones, shortcut or start at login.
@@ -74,7 +74,7 @@ Access: only accounts listed in the `admins` table, checked by the `admin` serve
 ## Interface
 
 - **Floating bubble:** a round blue button that stays on screen. Click it to ask, drag it to move it (it sticks to the nearest side), right-click it for *Open MouseGuide*, *Hide the bubble* and *Quit*. A turning ring shows while a guide is running.
-- **Main window:** the approved Ant Design-style layout, built in plain HTML and CSS; the reasons behind colors, type, icons and spacing are in [DESIGN.md](DESIGN.md). Light, dark or follow the computer (Settings → General → Appearance).
+- **Main window:** React + MUI (Material UI) in slate and sky blue, with lively motion that switches off under "reduce motion"; the reasons behind colors, type, icons and each animation are in [DESIGN.md](DESIGN.md). Light, dark or follow the computer (Settings → General → Appearance).
   - Left sidebar: recent guided tasks (question, date, outcome) and the account.
   - Centre: a greeting, a large question box and example tasks.
   - *Settings*:
@@ -337,7 +337,8 @@ Last full run (30 November 2026): all passed, except the per-IP sign-in limit de
 | `src/backend.ts` | Supabase sign-in, guide steps and billing |
 | `src/store.ts` | encrypted settings file |
 | `src/i18n.ts` | English and French interface text |
-| `renderer/` | overlay, ask box and private-zone editor pages |
+| `ui/` | every screen, in React + MUI: main window, ask box, bubble, on-screen guide, private zones, owner dashboard; `ui/build.mjs` bundles them into `renderer/ui/` (part of `npm run build`) |
+| `renderer/` | the page shells Electron and the website load (strict Content-Security-Policy, local files only) |
 | `supabase/functions/` | `guide` (AI chat and steps), `billing` (Stripe pages), `stripe-webhook` (plan updates), `account` (delete account), `report` (error reports) |
 | `supabase/migrations/` | tables, limits, billing columns, Vault secrets, error reports, locked table grants |
 | `test/security/` | attack tests: desktop app, live server, AI prompt injection |

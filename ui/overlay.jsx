@@ -10,13 +10,13 @@ import { Themed, motion } from './theme.jsx';
 const mg = window.mg;
 const S = mg.strings;
 document.documentElement.lang = S.lang;
-const GUIDE = '#0277bd', WARN = '#c62828';
+const GUIDE = '#026fb0', WARN = '#c62828';
 const ringPulse = keyframes`0% { transform: scale(.7); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; }`;
 const dash = keyframes`to { stroke-dashoffset: -18; }`;
 const bob = keyframes`50% { transform: translate(var(--dx, 0), var(--dy, 12px)); }`;
 const ringSx = (warn) => ({
   position: 'absolute', width: 46, height: 46, m: '-23px 0 0 -23px', border: `3px solid ${warn ? WARN : GUIDE}`, borderRadius: '50%', zIndex: 3,
-  boxShadow: `0 0 0 4px ${warn ? 'rgba(198,40,40,.25)' : 'rgba(2,119,189,.25)'}`,
+  boxShadow: `0 0 0 4px ${warn ? 'rgba(198,40,40,.25)' : 'rgba(2,111,176,.25)'}`,
   animation: `${ringPulse} 1.3s ease-out infinite`,
 });
 const t = (p) => `translate(${p.x - 3}px, ${p.y - 2}px)`; // arrow tip sits on the point
