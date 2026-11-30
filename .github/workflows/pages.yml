@@ -5,7 +5,7 @@ name: website
 on:
   push:
     branches: [main, claude/sweet-gauss-v63e9m]
-    paths: ['web/**', 'renderer/**', 'src/core.ts', 'src/i18n.ts', 'mouseguide.config.json', 'package-lock.json', 'test/web/**', '.github/workflows/pages.yml']
+    paths: ['ui/**', 'web/**', 'renderer/**', 'src/core.ts', 'src/i18n.ts', 'mouseguide.config.json', 'package-lock.json', 'test/web/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions: {}
