@@ -190,6 +190,13 @@ const DANGEROUS_TEXT = [
 ];
 const DANGEROUS_KEYS = new Set(['super+r', 'win+r', 'meta+r', 'super+x', 'win+x', 'ctrl+alt+t']); // Run box, admin menu, terminal
 
+// A "Have I Been Pwned" range answer (lines "SUFFIX:COUNT"): is this password's hash suffix listed?
+// Padding lines have a count of 0.
+export function inBreachList(suffix: string, body: string): boolean {
+  const want = suffix.toUpperCase();
+  return body.split('\n').some((line) => { const [s, n] = line.trim().split(':'); return s?.toUpperCase() === want && Number(n) > 0; });
+}
+
 export function isDangerous(name: string, input: Record<string, unknown>): boolean {
   const text = typeof input.text === 'string' ? input.text : '';
   if (name === 'type') return DANGEROUS_TEXT.some((re) => re.test(text));

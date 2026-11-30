@@ -33,10 +33,11 @@ export async function set(key: string, value: unknown): Promise<void> {
   if (value === undefined) delete data[key]; else data[key] = value;
   const json = JSON.stringify(data);
   writing = writing.then(async () => {
+    const encrypt = await safeStorage.isAsyncEncryptionAvailable();
+    // The real app never writes the session or chats readable: better unsaved than exposed.
+    if (!encrypt && app.isPackaged && process.platform !== 'linux') throw new Error('no OS key store');
     // shortcut: plain text where the OS has no key store (Linux without a keyring), development only
-    const body = (await safeStorage.isAsyncEncryptionAvailable())
-      ? JSON.stringify({ enc: (await safeStorage.encryptStringAsync(json)).toString('base64') })
-      : json;
+    const body = encrypt ? JSON.stringify({ enc: (await safeStorage.encryptStringAsync(json)).toString('base64') }) : json;
     await fs.mkdir(path.dirname(file()), { recursive: true });
     const tmp = file() + '.tmp';
     await fs.writeFile(tmp, body, { mode: 0o600 }); // write-then-rename so a crash can't corrupt it

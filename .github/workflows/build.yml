@@ -34,6 +34,26 @@ jobs:
           npm i --no-save playwright@1.63.0
           npx playwright install --with-deps chromium
           npm run e2e
+      - name: Attack the real app from inside (isolation, IPC, links, injected HTML, secrets at rest)
+        run: xvfb-run -a -s "-screen 0 1280x800x24" node test/security/desktop.cjs
+
+  # Every commit, the whole history: no API key, token or password may ever be committed.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Gitleaks (checksum-verified download)
+        run: |
+          V=8.21.2
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v$V/gitleaks_${V}_linux_x64.tar.gz"
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v$V/gitleaks_${V}_checksums.txt"
+          grep linux_x64 "gitleaks_${V}_checksums.txt" | sha256sum -c -
+          tar -xzf "gitleaks_${V}_linux_x64.tar.gz" gitleaks
+          ./gitleaks detect --source . --redact --verbose
 
   # The same end-to-end run on real Windows and macOS machines. Windows does the whole live guide; CI Macs can't
   # grant Screen Recording, so there only the windows, onboarding and chat are checked.

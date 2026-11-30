@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector } from '../src/core.ts';
+import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList } from '../src/core.ts';
 
 test('fitSize keeps aspect and limits', () => {
   assert.deepEqual(fitSize(1920, 1080), { width: 1280, height: 720 });
@@ -192,4 +192,12 @@ test('dropOlderImages keeps the text and replaces every screenshot already sent'
   assert.equal(msgs[0].content[0].text, 'q');
   assert.equal(msgs[2].content[0].content[0].text, 'ok');
   assert.equal(msgs[2].content[0].tool_use_id, 'a');
+});
+
+test('breach list: matches the suffix with a count, ignores padding and other hashes', () => {
+  const body = '0018A45C4D1DEF81644B54AB7F969B88D65:1\r\n00D4F6E8FA6EECAD2A3AA415EEC418D38EC:2\r\n011053FD0102E94D6AE2F8B83D76FAF94F6:0';
+  assert.equal(inBreachList('00d4f6e8fa6eecad2a3aa415eec418d38ec', body), true);
+  assert.equal(inBreachList('011053FD0102E94D6AE2F8B83D76FAF94F6', body), false); // padding entry
+  assert.equal(inBreachList('FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF', body), false);
+  assert.equal(inBreachList('', ''), false);
 });

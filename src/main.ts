@@ -19,7 +19,7 @@ const linux = process.platform === 'linux';
 const page = (name: string) => path.join(__dirname, '..', 'renderer', `${name}.html`);
 const webPreferences = {
   preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
-  webSecurity: true, devTools: !app.isPackaged,
+  webSecurity: true, devTools: !app.isPackaged, disableBlinkFeatures: 'Auxclick', // no middle-click opening links
 };
 // macOS: a non-activating panel takes typing without stealing focus from the app the user is working in.
 const panel = mac ? { type: 'panel' as const } : {};
@@ -411,6 +411,7 @@ ipcMain.handle('app:state', (e) => (from(e, mainWin) ? appState() : null));
 ipcMain.handle('auth:submit', async (e, d) => {
   if (!from(e, mainWin) || !d || typeof d !== 'object') return null;
   const create = d.create === true;
+  if (create && await backend.breached(str(d.password, 200))) return { email: null, error: true, message: t('breachedPassword') };
   const error = await backend.signIn(str(d.email, 320), str(d.password, 200), create);
   const email = await backend.currentEmail();
   return { email, error: !!error, message: error ?? undefined };
@@ -420,6 +421,7 @@ ipcMain.handle('auth:verify', async (e, d) => {
   const email = str(d?.email, 320), code = str(d?.code, 8), password = str(d?.password, 200);
   if (!from(e, mainWin) || !EMAIL.test(email) || !/^\d{6,8}$/.test(code) || (d.type !== 'signup' && d.type !== 'recovery')) return { message: t('serverError') };
   if (d.type === 'recovery' && password.length < 8) return { message: t('newPassword') };
+  if (d.type === 'recovery' && await backend.breached(password)) return { message: t('breachedPassword') };
   const error = await backend.verifyCode(email, code, d.type, password);
   return { email: error ? null : await backend.currentEmail(), message: error ?? undefined };
 });

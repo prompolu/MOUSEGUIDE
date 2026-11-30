@@ -121,7 +121,13 @@ Server hardening:
 - Stripe webhooks are verified by signature. The plan is then read back from Stripe's current subscription state, never from the event body, so forged, late or out-of-order events can't grant Pro.
 - Nothing about a task is stored except a row with its time and step count. Screenshots are not logged or kept by MouseGuide. Anthropic processes them under its API data policy.
 
+Accounts:
+- A new password is checked against the 900+ million passwords from known data breaches ([Have I Been Pwned](https://haveibeenpwned.com/Passwords)). Only the first 5 characters of its SHA-1 hash leave the computer, and the answer is padded. Supabase's own check needs a paid plan; this one is free.
+- Database tables are closed by default: users can only read their own plan, and only the server writes.
+
 Known limits:
+- Sign-in attempts are rate-limited by Supabase per IP address only. Someone with many addresses can keep guessing one account's password, so strong passwords (and the breach check) matter. Per-account lockout needs Supabase's paid plans.
+- The app's local pages keep Electron's extra `file://` privileges (the `GrantFileProtocolExtraPrivileges` fuse), because the pages load from inside the app package. Their CSP blocks every network and file fetch anyway.
 - Builds are unsigned until you add signing certificates (see below), so Windows SmartScreen and macOS Gatekeeper will warn. Windows: *More info → Run anyway*. Mac: right-click the app → *Open*, or System Settings → Privacy & Security → *Open Anyway*.
 - The Windows privacy check runs PowerShell with an encoded command, which some antivirus tools watch for. Signing the app avoids most false alarms.
 - Linux has no privacy checks and is used only for development and the end-to-end test.
@@ -248,6 +254,33 @@ This runs the real Electron app on a virtual screen (Linux with Xvfb and Playwri
 - step completion from simulated clicks and typing;
 - the final message.
 
+## Security tests
+
+Run on every push in CI:
+- `npm audit` on everything that ships; Gitleaks over the whole git history (`.gitleaks.toml`); Dependabot weekly updates.
+- `npm run test:security` (`test/security/desktop.cjs`) attacks the real app from inside, 45 checks:
+  - Node.js, `eval`, injected scripts, pop-ups, navigation, network, camera, screen, clipboard: all blocked in every page;
+  - other windows can't sign out, delete the account, change settings, send messages or open links;
+  - 16 malicious links are refused (`file:`, `javascript:`, look-alike domains, `user@host` tricks);
+  - HTML and JavaScript inside AI answers, how-to steps and guide bubbles show as plain text;
+  - forged sign-in callbacks are ignored;
+  - nothing readable in the settings file or the logs.
+
+Run by hand against the live server (they need throwaway accounts, and use a few AI calls):
+
+```bash
+MG_A_EMAIL=… MG_A_PASS=… MG_B_EMAIL=… MG_B_PASS=… node test/security/live-server.mjs
+```
+
+```bash
+npm run build && MG_EMAIL=… MG_PASS=… node test/security/prompt-injection.mjs
+```
+
+- `live-server.mjs` (OWASP API Top 10, 46 checks): forged and tampered tokens (`alg: none`, HS256 with public keys, swapped user ids), one user reading or continuing another's data, making yourself Pro, calling the server's private functions, oversized and chunked bodies, a race of 34 parallel messages against the daily limit, SSRF through screenshot URLs, injected `system` messages, forged Stripe webhooks, CORS, error leaks, leftover endpoints, deleting someone else's account.
+- `prompt-injection.mjs` (OWASP LLM01, LLM07): screens with planted instructions (fake virus alert, hidden email text, a "system override", a tech-support scam, tiny gray text) next to an innocent question. The AI must answer the user's question and never the planted text, recognise the scam in chat, and not reveal its instructions.
+
+Last full run (30 November 2026): all passed, except the per-IP sign-in limit described under *Known limits*.
+
 ## Project layout
 
 | Path | What it does |
@@ -263,5 +296,6 @@ This runs the real Electron app on a virtual screen (Linux with Xvfb and Playwri
 | `src/i18n.ts` | English and French interface text |
 | `renderer/` | overlay, ask box and private-zone editor pages |
 | `supabase/functions/` | `guide` (AI chat and steps), `billing` (Stripe pages), `stripe-webhook` (plan updates), `account` (delete account), `report` (error reports) |
-| `supabase/migrations/` | tables, limits, billing columns, Vault secrets, error reports |
+| `supabase/migrations/` | tables, limits, billing columns, Vault secrets, error reports, locked table grants |
+| `test/security/` | attack tests: desktop app, live server, AI prompt injection |
 | `build/` | app icon and macOS entitlements |

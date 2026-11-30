@@ -1,0 +1,10 @@
+# Secret scanning rules (gitleaks). The default rules, minus two values that are public on purpose.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public by design"
+regexes = [
+  '''sb_publishable_[A-Za-z0-9_-]+''',  # Supabase publishable key: ships inside the app, protected by row-level security
+  '''AIzaSyD-abcdefghijklmnopqrstuvwxyz12345''',  # fake key in a unit test
+]

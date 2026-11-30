@@ -14,6 +14,8 @@ async function db() {
   // Just enough of Supabase's own schema for the migration to run.
   await pg.exec(`
     create role anon; create role authenticated; create role service_role;
+    -- Supabase's defaults: every new table in public is fully granted to the API roles.
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     create schema vault;
     create table vault.decrypted_secrets (name text, decrypted_secret text);
     insert into vault.decrypted_secrets values ('GEMINI_API_KEY', 'test-key'), ('OTHER', 'nope');
@@ -103,4 +105,14 @@ test('error reports: stored for the user, capped at 50 a day, fields trimmed', a
   assert.equal(await rep('one too many'), false);
   const can = (await pg.query<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.report_error(uuid, text, text, text, text, text)', 'execute') as ok`)).rows[0].ok;
   assert.equal(can, false);
+});
+
+test('users can only read their own plan: no other table access, no writes anywhere', async () => {
+  const pg = await db();
+  const r = await pg.query<{ t: string; role: string; priv: string }>(`
+    select c.relname as t, r.role, p.priv from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    cross join (values ('anon'), ('authenticated')) r(role)
+    cross join (values ('select'), ('insert'), ('update'), ('delete')) p(priv)
+    where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege(r.role, c.oid, p.priv)`);
+  assert.deepEqual(r.rows.map((x) => `${x.role} ${x.priv} ${x.t}`), ['authenticated select profiles']);
 });

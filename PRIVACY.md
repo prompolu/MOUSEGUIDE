@@ -20,6 +20,7 @@ MouseGuide is a desktop assistant that answers questions and shows you, step by 
 | Your question and the conversation so far | Each chat message | Our server, then Google Gemini | No |
 | A screenshot of your screen | During a live guide, and when you press "Share my screen" | Our server, then Google Gemini | No |
 | Error reports (error message, app version, operating system; no content) | When the app hits an error | Supabase | Yes, for fixing bugs |
+| The first 5 characters of a fingerprint (SHA-1 hash) of a new password, never the password | When you create an account or choose a new password | Have I Been Pwned (api.pwnedpasswords.com), to warn you if the password appeared in a data breach | No |
 
 **Google Gemini.** MouseGuide uses Google's Gemini AI. On Google's free tier, **Google may use what is sent, including screenshots, to improve its products, and human reviewers may read it**. If you add your own Gemini key in Settings, your requests follow the terms of your own Google account. Don't ask questions or share screens you wouldn't want Google to see.
 

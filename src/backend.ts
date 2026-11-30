@@ -1,8 +1,10 @@
 import { app } from 'electron';
 import { createClient, FunctionsHttpError, SupabaseClient } from '@supabase/supabase-js';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as store from './store';
+import { inBreachList } from './core';
 
 // The Supabase URL and publishable key ship inside the app (they are public by design).
 // Environment variables override the file only in development, so a packaged app can't be redirected.
@@ -45,6 +47,18 @@ export function init(): string | null {
 export async function currentEmail(): Promise<string | null> {
   const { data } = await supabase.auth.getSession();
   return data.session?.user.email ?? null;
+}
+
+// Is this password in a known data breach? Only the first 5 characters of its SHA-1 hash leave the computer
+// (k-anonymity), and the answer is padded so its size reveals nothing. Offline: don't block the user.
+export async function breached(password: string): Promise<boolean> {
+  const h = createHash('sha1').update(password).digest('hex').toUpperCase();
+  try {
+    const res = await fetch(`https://api.pwnedpasswords.com/range/${h.slice(0, 5)}`, { headers: { 'Add-Padding': 'true' }, signal: AbortSignal.timeout(5000) });
+    return res.ok && inBreachList(h.slice(5), await res.text());
+  } catch {
+    return false;
+  }
 }
 
 export async function signIn(email: string, password: string, create: boolean): Promise<string | null> {
