@@ -8,6 +8,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      release:
+        description: Also publish this commit as a GitHub release (tag v + the version in package.json)
+        type: boolean
+        default: false
 
 permissions:
   contents: read # read-only token: this workflow never writes to the repository
@@ -151,15 +156,19 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-  # A version tag (v1.2.3) publishes both installers as a GitHub release: a permanent public download page.
+  # A version tag (v1.2.3), or a manual run with "release" ticked, publishes both installers as a GitHub release:
+  # a permanent public download page. A manual run tags the commit itself (v + the package.json version).
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write # only this job can write, and only to create the release
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: MouseGuide-*
@@ -170,6 +179,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la installers
-          gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" \
-            --title "MouseGuide ${GITHUB_REF_NAME#v}" \
+          TAG="$GITHUB_REF_NAME"
+          case "$TAG" in v*) ;; *) TAG="v$(jq -r .version package.json)" ;; esac
+          gh release create "$TAG" installers/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "MouseGuide ${TAG#v}" \
             --notes "Download **MouseGuide-…-universal.dmg** for Mac or **MouseGuide Setup ….exe** for Windows. The apps aren't signed yet: see the README for the one-time steps to open them."
