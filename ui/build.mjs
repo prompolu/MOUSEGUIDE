@@ -2,11 +2,14 @@
 // font files), so the pages load only local files under their strict Content-Security-Policy.
 import { build } from 'esbuild';
 import { rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
-const out = new URL('../renderer/ui/', import.meta.url).pathname;
+const here = (p) => fileURLToPath(new URL(p, import.meta.url)); // a real path on Windows too (no "/D:/...")
+
+const out = here('../renderer/ui/');
 rmSync(out, { recursive: true, force: true });
 await build({
-  entryPoints: ['main', 'ask', 'bubble', 'overlay', 'zones', 'dashboard'].map((n) => new URL(`./${n}.jsx`, import.meta.url).pathname),
+  entryPoints: ['main', 'ask', 'bubble', 'overlay', 'zones', 'dashboard'].map((n) => here(`./${n}.jsx`)),
   outdir: out,
   bundle: true,
   minify: true,
