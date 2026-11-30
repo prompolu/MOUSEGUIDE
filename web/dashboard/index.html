@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' __SUPABASE__ https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>MouseGuide dashboard</title>
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <!-- Sign-in and unlock: nothing below is fetched until the server has checked the password AND Face ID or the PIN. -->
+  <section id="gate" class="gate">
+    <div class="card narrow">
+      <h1>MouseGuide dashboard</h1>
+      <form id="signin">
+        <p class="muted">Sign in with your MouseGuide account.</p>
+        <input id="email" type="email" autocomplete="username" placeholder="Email" aria-label="Email" required>
+        <input id="password" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+        <button class="btn" type="submit">Sign in</button>
+      </form>
+      <form id="newpin" class="hidden">
+        <p>Choose a 6-digit PIN. You'll use it to open the dashboard when Face ID isn't available.</p>
+        <input id="pin1" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" placeholder="New PIN" aria-label="New PIN" required>
+        <input id="pin2" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" placeholder="Same PIN again" aria-label="Same PIN again" required>
+        <button class="btn" type="submit">Save PIN</button>
+      </form>
+      <div id="unlock" class="hidden">
+        <p>Confirm it's you.</p>
+        <button class="btn wide hidden" id="faceid" type="button">Unlock with Face ID</button>
+        <form id="pinform">
+          <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" placeholder="6-digit PIN" aria-label="6-digit PIN" required>
+          <button class="btn secondary" type="submit">Unlock with PIN</button>
+        </form>
+      </div>
+      <p id="gateMsg" role="alert"></p>
+      <button class="link hidden" id="gateSignout" type="button">Sign out</button>
+    </div>
+  </section>
+
+  <main id="dash" class="hidden">
+    <header class="top">
+      <h1>MouseGuide dashboard</h1>
+      <div class="controls">
+        <label for="range" class="muted">Period</label>
+        <select id="range"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select>
+        <button class="btn secondary" id="refresh" type="button">Refresh</button>
+        <button class="btn secondary" id="lock" type="button">Lock</button>
+      </div>
+      <p class="muted small" id="updated" aria-live="polite"></p>
+    </header>
+
+    <section class="health" id="health" aria-label="Health"></section>
+    <section class="tiles" id="tiles" aria-label="Totals"></section>
+
+    <section class="grid" id="charts"></section>
+
+    <section class="card">
+      <h2>Recent users</h2>
+      <div class="scroll"><table id="users"><thead><tr><th>Email</th><th>Plan</th><th>Joined</th><th>Last active</th><th>Email confirmed</th></tr></thead><tbody></tbody></table></div>
+    </section>
+    <section class="card">
+      <h2>Latest errors from the apps</h2>
+      <div class="scroll"><table id="errors"><thead><tr><th>When</th><th>Version</th><th>System</th><th>Kind</th><th>Message</th></tr></thead><tbody></tbody></table></div>
+    </section>
+    <section class="card">
+      <h2>Downloads</h2>
+      <div class="scroll"><table id="downloads"><thead><tr><th>Release</th><th>File</th><th>Downloads</th></tr></thead><tbody></tbody></table></div>
+    </section>
+    <section class="card">
+      <h2>Security</h2>
+      <p class="muted" id="faceidState"></p>
+      <div class="actions">
+        <button class="btn secondary" id="enroll" type="button">Set up Face ID on this device</button>
+        <button class="btn secondary" id="changePin" type="button">Change PIN</button>
+      </div>
+      <form id="changePinForm" class="hidden row-form">
+        <input id="newPin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" placeholder="New 6-digit PIN" aria-label="New 6-digit PIN" required>
+        <button class="btn" type="submit">Save</button>
+      </form>
+      <p id="securityMsg" role="alert"></p>
+    </section>
+  </main>
+
+  <div id="tip" class="tip hidden" role="status"></div>
+  <script src="../config.js"></script>
+  <script src="../supabase.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>

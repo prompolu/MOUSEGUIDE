@@ -138,6 +138,7 @@ Deno.serve(withCors(async (req) => {
     return json({ error: 'bad_key' }, 400);
   }
   const ownKey: string | null = body?.user_key ?? null;
+  if (ownKey) await admin.rpc('note_own_key', { p_user: user.id }); // for the owner dashboard: their use isn't counted otherwise
   if (!ownKey && (PROVIDER === 'gemini' ? !GEMINI_KEY : !anthropic)) return json({ error: 'ai_not_configured' }, 503);
   const useGemini = !!ownKey || PROVIDER === 'gemini';
   // Chat: one answer per message, counted against the daily chat allowance.

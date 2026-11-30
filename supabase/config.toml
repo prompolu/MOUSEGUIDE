@@ -35,5 +35,13 @@ verify_jwt = false
 [functions.account]
 verify_jwt = true
 
+# Face ID / Touch ID / Windows Hello as a second step (passkeys): used by the owner dashboard.
+[auth.mfa.web_authn]
+enroll_enabled = true
+verify_enabled = true
+
+[functions.admin]
+verify_jwt = true
+
 [functions.report]
 verify_jwt = true

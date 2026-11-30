@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 
 const dir = new URL('../supabase/migrations/', import.meta.url);
 const migrations = readdirSync(dir).sort().map((f) => readFileSync(new URL(f, dir), 'utf8'));
@@ -10,7 +11,7 @@ const ALICE = '00000000-0000-0000-0000-00000000000a';
 const BOB = '00000000-0000-0000-0000-00000000000b';
 
 async function db() {
-  const pg = new PGlite();
+  const pg = new PGlite({ extensions: { pgcrypto } });
   // Just enough of Supabase's own schema for the migration to run.
   await pg.exec(`
     create role anon; create role authenticated; create role service_role;
@@ -19,7 +20,8 @@ async function db() {
     create schema vault;
     create table vault.decrypted_secrets (name text, decrypted_secret text);
     insert into vault.decrypted_secrets values ('GEMINI_API_KEY', 'test-key'), ('OTHER', 'nope');
-    create schema auth; create table auth.users (id uuid primary key);
+    create schema extensions; create extension pgcrypto schema extensions;
+    create schema auth; create table auth.users (id uuid primary key, email text, created_at timestamptz not null default now(), email_confirmed_at timestamptz, last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql as 'select null::uuid';
     insert into auth.users values ('${ALICE}'), ('${BOB}');
   `);
@@ -115,4 +117,53 @@ test('users can only read their own plan: no other table access, no writes anywh
     cross join (values ('select'), ('insert'), ('update'), ('delete')) p(priv)
     where n.nspname = 'public' and c.relkind = 'r' and has_table_privilege(r.role, c.oid, p.priv)`);
   assert.deepEqual(r.rows.map((x) => `${x.role} ${x.priv} ${x.t}`), ['authenticated select profiles']);
+});
+
+test('dashboard PIN: only admins, hashed, locked for 15 minutes after 5 wrong tries', async () => {
+  const pg = await db();
+  const pin = async (user: string, p: string) => (await pg.query<{ r: string }>('select public.admin_check_pin($1, $2) as r', [user, p])).rows[0].r;
+  assert.equal(await pin(BOB, '123456'), 'not_admin');
+  await pg.query('insert into public.admins (user_id) values ($1)', [ALICE]);
+  assert.equal(await pin(ALICE, '123456'), 'no_pin');
+  assert.equal((await pg.query<{ ok: boolean }>("select public.admin_set_pin($1, '12ab') as ok", [ALICE])).rows[0].ok, false);
+  assert.equal((await pg.query<{ ok: boolean }>("select public.admin_set_pin($1, '482916') as ok", [ALICE])).rows[0].ok, true);
+  assert.doesNotMatch((await pg.query<{ h: string }>('select pin_hash as h from public.admins')).rows[0].h, /482916/);
+  assert.equal(await pin(ALICE, '482916'), 'ok');
+  for (let i = 0; i < 4; i++) assert.equal(await pin(ALICE, '000000'), 'wrong');
+  assert.equal(await pin(ALICE, '482916'), 'ok'); // a correct PIN resets the count
+  for (let i = 0; i < 5; i++) assert.equal(await pin(ALICE, '000000'), 'wrong');
+  assert.equal(await pin(ALICE, '482916'), 'locked'); // even the right PIN, for 15 minutes
+  await pg.query("update public.admins set locked_until = now() - interval '1 second'");
+  assert.equal(await pin(ALICE, '482916'), 'ok');
+  for (const f of ['admin_check_pin(uuid, text)', 'admin_set_pin(uuid, text)', 'admin_stats(integer)', 'note_own_key(uuid)']) {
+    const r = await pg.query<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.${f}', 'execute') as ok`);
+    assert.equal(r.rows[0].ok, false, f);
+  }
+});
+
+test('dashboard stats: totals, daily usage, limit hits, own-key users, recent users and errors', async () => {
+  const pg = await db();
+  await pg.exec(`
+    update auth.users set email = 'alice@example.com', email_confirmed_at = now();
+    insert into public.profiles (id, plan) values ('${BOB}', 'pro');
+    insert into public.chat_usage (user_id, day, count) values ('${ALICE}', (now() at time zone 'utc')::date, 31), ('${BOB}', (now() at time zone 'utc')::date, 4);
+    insert into public.tasks (user_id) select '${ALICE}' from generate_series(1, 5);
+    insert into public.own_key_usage (user_id) values ('${BOB}');
+    insert into public.app_errors (user_id, version, os, kind, message) values ('${ALICE}', '0.2.0', 'win32', 'crash', 'boom');
+  `);
+  const s = (await pg.query<{ s: any }>('select public.admin_stats(7) as s')).rows[0].s;
+  assert.deepEqual(s.totals, { users: 2, confirmed: 2, pro: 1, free: 1 });
+  assert.equal(s.daily.length, 7);
+  const today = s.daily[6];
+  assert.equal(today.messages, 34); // Alice's 31st was refused: 30 + 4
+  assert.equal(today.chat_limit_hit, 1);
+  assert.equal(today.guides, 5);
+  assert.equal(today.guide_limit_hit, 1);
+  assert.equal(today.own_key, 1);
+  assert.equal(today.active, 2);
+  assert.equal(today.errors, 1);
+  assert.equal(today.signups, 2);
+  assert.equal(s.recent_users.length, 2);
+  assert.equal(s.recent_errors[0].message, 'boom');
+  assert.equal('user_id' in s.recent_errors[0], false);
 });

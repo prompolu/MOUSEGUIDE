@@ -11,6 +11,10 @@ MouseGuide is a desktop assistant that answers questions and shows you, step by 
 - **Your own Gemini key,** if you add one. It's encrypted in the same file and sent only with your own AI requests.
 - **What you type.** During a live guide, MouseGuide notices *that* a key was pressed (and whether it was Enter, Tab or a modifier) so it can tell when a step is done. It never records which keys you press.
 
+## What the people running MouseGuide can see
+
+A private dashboard, open only to MouseGuide's owner after a password plus Face ID or a PIN, shows totals and daily counts (sign-ups, active users, messages, guides, error reports) and the latest accounts with their email address, plan, sign-up date and last day of activity. It never shows questions, answers or screenshots: MouseGuide doesn't keep them.
+
 ## The website version
 
 MouseGuide also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ (chat and written steps; no live guide). There:

@@ -30,6 +30,17 @@ Security: everything is served from the site (no third-party scripts) with a str
 
 `.github/workflows/pages.yml` builds it (`node web/build.mjs` → `site/`), tests it in a real browser on computer and phone sizes (`test/web/web.cjs`, 24 checks), and publishes it to GitHub Pages. For Google or Apple sign-in on the website, also add `https://prompolu.github.io/MOUSEGUIDE/` under Supabase → Authentication → URL Configuration → Redirect URLs.
 
+## Owner dashboard
+
+**https://prompolu.github.io/MOUSEGUIDE/dashboard/**: live totals and graphs for the last 7, 30 or 90 days.
+- **Health:** server, AI key, website, last build, last website publish, latest release.
+- **Users and plans:** totals, Free/Pro, new sign-ups and active users per day, the 50 latest accounts.
+- **Usage:** chat messages, live guides, people who hit a daily limit, people using their own Gemini key.
+- **Errors:** reports from the apps per day, the latest 30 with version and system.
+- **Downloads:** per installer and release (from GitHub).
+
+Access: only accounts listed in the `admins` table, checked by the `admin` server function, which also requires a second step: **Face ID / Touch ID / Windows Hello** (a Supabase passkey, set up from the dashboard's Security card) or a **6-digit PIN** (bcrypt-hashed, locked for 15 minutes after 5 wrong tries). The session lives only in that browser tab. For Face ID, switch on **Authentication → Multi-factor → WebAuthn (passkeys)** in Supabase. Add another admin with `insert into public.admins (user_id) values ('…')`.
+
 ## Accounts
 
 - **Email and password.** New accounts confirm with a **6-digit code** typed in the app. *Forgot password?* sends a code to set a new password.
@@ -310,5 +321,7 @@ Last full run (30 November 2026): all passed, except the per-IP sign-in limit de
 | `supabase/migrations/` | tables, limits, billing columns, Vault secrets, error reports, locked table grants |
 | `test/security/` | attack tests: desktop app, live server, AI prompt injection |
 | `web/` | website version: the bridge that replaces the desktop app, and the build script |
-| `test/web/` | the website in a real browser, computer and phone |
+| `test/web/` | the website and the owner dashboard in a real browser, computer and phone |
+| `web/dashboard/` | the owner dashboard page |
+| `supabase/functions/admin/` | the dashboard's data, for admins only, after Face ID or the PIN |
 | `build/` | app icon and macOS entitlements |

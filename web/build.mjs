@@ -43,4 +43,9 @@ for (const f of ['main.js', 'theme.css']) copyFileSync(`${root}renderer/${f}`, o
 copyFileSync(`${root}web/bridge.js`, `${out}bridge.js`);
 writeFileSync(`${out}icon.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#2f5da8"/><path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" fill="#fff"/></svg>\n');
 writeFileSync(`${out}.nojekyll`, '');
+
+// The owner dashboard: its own page, sharing the site's config, Supabase client and theme.
+mkdirSync(`${out}dashboard`);
+writeFileSync(`${out}dashboard/index.html`, read('web/dashboard/index.html').replace('__SUPABASE__', cfg.supabaseUrl));
+for (const f of ['dashboard.js', 'dashboard.css']) copyFileSync(`${root}web/dashboard/${f}`, `${out}dashboard/${f}`);
 console.log(`site built in ${out}`);
