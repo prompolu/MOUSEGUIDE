@@ -1,5 +1,5 @@
 // Deletes the signed-in user's account: cancels any Stripe subscription first, then removes the user.
-// Their plan, task counts and chat counts go with them (foreign keys cascade).
+// Their plan, profile, usage and counts go with them (foreign keys cascade); the profile photo is removed first.
 import Stripe from 'npm:stripe@23.2.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { withCors } from '../_shared/cors.ts';
@@ -33,6 +33,8 @@ Deno.serve(withCors(async (req) => {
     }
   }
 
+  // The profile photo is a file, not a row, so nothing cascades to it. Removing a missing file is fine.
+  await admin.storage.from('avatars').remove([`${user.id}/avatar.jpg`]).catch(() => {});
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) { console.error('delete user', error.message); return json({ error: 'server' }, 500); }
   return json({ ok: true });

@@ -155,7 +155,8 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       { title: 'Active users', sub: 'People who chatted or ran a live guide', series: [['active', 'Active users']], line: true },
       { title: 'Chat messages', series: [['messages', 'Messages']] },
       { title: 'Live guides', series: [['guides', 'Live guides']] },
-      { title: 'People who hit a daily limit', series: [['chat_limit_hit', 'Chat limit'], ['guide_limit_hit', 'Live-guide limit']], line: true },
+      { title: 'AI tokens used', sub: 'Chat and live guides, free and Pro (own keys not counted)', series: [['tokens', 'Tokens']] },
+      { title: 'People who used up their daily allowance', series: [['limit_hit', 'People']], line: true },
       { title: 'People using their own Gemini key', series: [['own_key', 'Own key']] },
       { title: 'Errors reported by the apps', series: [['errors', 'Errors']] },
     ].map((def) => chart(def, d)));

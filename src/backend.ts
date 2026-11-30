@@ -118,6 +118,41 @@ export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task
 export const chat = async (messages: { role: string; text: string; image?: string; files?: unknown[] }[], skills: { name: string; instructions: string }[] = []) =>
   (await call<{ reply: ChatReply }>('guide', await withOwnKey({ mode: 'chat', messages, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }))).reply;
 
+// ---------- profile and usage ----------
+export interface Profile { display_name: string | null; avatar_color: string | null; avatar_emoji: string | null; about: string | null; photo: string | null }
+let photoCache: { uid: string; url: string | null } | null = null; // the photo is downloaded once, not on every refresh
+export async function profile(): Promise<Profile | null> {
+  const uid = (await supabase.auth.getSession()).data.session?.user.id;
+  if (!uid) return null;
+  const { data } = await supabase.from('profiles').select('display_name, avatar_color, avatar_emoji, about, has_photo').maybeSingle();
+  let photo: string | null = null;
+  if (data?.has_photo) {
+    if (photoCache?.uid !== uid) {
+      const { data: blob } = await supabase.storage.from('avatars').download(`${uid}/avatar.jpg`);
+      photoCache = { uid, url: blob ? `data:image/jpeg;base64,${Buffer.from(await blob.arrayBuffer()).toString('base64')}` : null };
+    }
+    photo = photoCache.url;
+  }
+  return { display_name: data?.display_name ?? null, avatar_color: data?.avatar_color ?? null, avatar_emoji: data?.avatar_emoji ?? null, about: data?.about ?? null, photo };
+}
+export const saveProfile = async (p: Record<string, string>) => (await supabase.rpc('update_my_profile', { p })).data === true;
+// A small JPEG (already resized by the page), or null to remove the photo.
+export async function setPhoto(jpeg: string | null): Promise<boolean> {
+  const uid = (await supabase.auth.getSession()).data.session?.user.id;
+  if (!uid) return false;
+  const path = `${uid}/avatar.jpg`;
+  const { error } = jpeg
+    ? await supabase.storage.from('avatars').upload(path, Buffer.from(jpeg, 'base64'), { contentType: 'image/jpeg', upsert: true })
+    : await supabase.storage.from('avatars').remove([path]);
+  if (error) return false;
+  photoCache = null;
+  return (await supabase.rpc('update_my_profile', { p: { has_photo: !!jpeg } })).data === true;
+}
+export async function usage() {
+  const { data } = await supabase.rpc('my_usage');
+  return data as { budget: number; today: { chat?: number; guide?: number }; days: { day: string; chat: number; guide: number }[]; resets_at: string } | null;
+}
+
 // ---------- connectors (Google Calendar + Drive; tokens stay on the server) ----------
 export async function connectors(): Promise<{ google: { available: boolean; connected: boolean; email: string | null } }> {
   try { return await call('connectors', { action: 'status' }); } catch { return { google: { available: false, connected: false, email: null } }; }

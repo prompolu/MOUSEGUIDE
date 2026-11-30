@@ -5,7 +5,7 @@ import {
 import path from 'node:path';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, Point, Rect } from './core';
+import { cleanAttachments, cleanProfile, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, Point, Rect } from './core';
 import os from 'node:os';
 import * as chat from './chat';
 import { runTask, sendControl, TaskStatus } from './guide';
@@ -273,6 +273,8 @@ async function appState() {
     update,
     passwordUser: email ? await backend.passwordUser() : false,
     skills: (await store.get('skills')) ?? [],
+    profile: email ? await backend.profile().catch(() => null) : null,
+    usage: email ? await backend.usage().catch(() => null) : null,
     connectors: email ? await backend.connectors() : null,
     version: app.getVersion(),
   };
@@ -480,6 +482,14 @@ ipcMain.handle('chat:choose', (e, d) => {
 ipcMain.handle('chat:event', (e, d) => {
   if (!from(e, mainWin) || !Number.isInteger(d?.index) || typeof d.add !== 'boolean') return;
   return chat.answerEvent(str(d.id, 64), d.index, d.add, chatUi);
+});
+ipcMain.handle('profile:set', async (e, d) => {
+  const p = from(e, mainWin) ? cleanProfile(d) : null;
+  return { ok: !!p && await backend.saveProfile(p).catch(() => false) };
+});
+ipcMain.handle('profile:photo', async (e, d) => {
+  if (!from(e, mainWin) || (d !== null && !isProfilePhoto(d))) return { ok: false };
+  return { ok: await backend.setPhoto(d).catch(() => false) };
 });
 ipcMain.handle('connector:start', async (e) => {
   if (!from(e, mainWin)) return { message: t('serverError') };

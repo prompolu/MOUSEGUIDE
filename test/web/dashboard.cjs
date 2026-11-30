@@ -29,7 +29,7 @@ const XSS = '<img src=x onerror="window.__xss=1">';
 const state = { pin: null, wrong: 0, admin: true, factors: [], calls: [] };
 const daily = Array.from({ length: 30 }, (_, i) => {
   const dt = new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(0, 10);
-  return { day: dt, signups: i % 4, active: 3 + (i % 7), messages: 20 + i * 3, guides: i % 5, chat_limit_hit: i % 3 === 0 ? 1 : 0, guide_limit_hit: i % 6 === 0 ? 1 : 0, own_key: i % 2, errors: i === 29 ? 2 : 0 };
+  return { day: dt, signups: i % 4, active: 3 + (i % 7), messages: 20 + i * 3, guides: i % 5, tokens: 1000 * i, limit_hit: i % 3 === 0 ? 1 : 0, own_key: i % 2, errors: i === 29 ? 2 : 0 };
 });
 const stats = (days) => ({
   totals: { users: 42, confirmed: 40, pro: 3, free: 39 },
@@ -117,8 +117,8 @@ async function mockGithub(route) {
   const tiles = await page.$$eval('.tile', (t) => t.map((x) => `${x.querySelector('.label').textContent}=${x.querySelector('.value').textContent}`));
   check('tiles: users, Pro, active, messages, guides, errors', tiles.join(',') === 'Users=42,Pro users=3,Active today=4,Messages today=107,Live guides today=4,Errors today=2', tiles.join(', '));
   const charts = await page.$$eval('#charts .card', (c) => c.map((x) => ({ title: x.querySelector('h2').textContent, bars: x.querySelectorAll('.bar').length, lines: x.querySelectorAll('.line').length, legend: x.querySelectorAll('.legend span.key').length })));
-  check('7 charts with graphs', charts.length === 7 && charts.every((c) => c.bars + c.lines > 0), charts.map((c) => `${c.title}:${c.bars || c.lines}`).join(', '));
-  check('the two-series chart has a legend; single-series charts don\'t', charts.filter((c) => c.legend === 2).length === 1 && charts.filter((c) => c.legend === 0).length === 6);
+  check('8 charts with graphs', charts.length === 8 && charts.every((c) => c.bars + c.lines > 0), charts.map((c) => `${c.title}:${c.bars || c.lines}`).join(', '));
+  check('one series per chart, so no legends', charts.every((c) => c.legend === 0) && charts.some((c) => c.title === 'AI tokens used'));
   const bar = page.locator('#charts .card').nth(2).locator('rect[fill="transparent"]').last();
   await bar.hover();
   const tipText = await page.textContent('#tip');
@@ -132,7 +132,7 @@ async function mockGithub(route) {
   const dl = await page.$$eval('#downloads tbody tr', (r) => r.map((x) => x.textContent));
   check('downloads per file with a total', dl.length === 3 && /Total42/.test(dl[2]), dl.join(' | '));
   await page.click('#charts .card:nth-child(1) summary');
-  check('every chart has its numbers as a table', (await page.$$eval('#charts details', (d) => d.length)) === 7 && (await page.locator('#charts .card').first().locator('tbody tr').count()) === 30);
+  check('every chart has its numbers as a table', (await page.$$eval('#charts details', (d) => d.length)) === 8 && (await page.locator('#charts .card').first().locator('tbody tr').count()) === 30);
   await page.selectOption('#range', '7');
   await page.waitForFunction(() => document.querySelector('#charts .card .axis') && document.querySelectorAll('#charts .card:nth-child(3) .bar').length === 7);
   check('the period filter reloads 7 days', state.calls.some((c) => c.action === 'stats' && c.days === 7));

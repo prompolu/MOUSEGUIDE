@@ -287,6 +287,20 @@ export function cleanAttachments(v: unknown): Attachment[] | null {
   return out;
 }
 
+// ---------- profile ----------
+export const AVATAR_COLORS = ['#2f5da8', '#0f766e', '#b45309', '#9d174d', '#4338ca', '#15803d', '#b91c1c', '#475569'];
+// Profile fields a page may send: only these, within the server's limits.
+export function cleanProfile(v: unknown): Record<string, string> | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>, out: Record<string, string> = {};
+  const str = (k: string, max: number) => { if (o[k] === undefined) return true; if (typeof o[k] !== 'string' || (o[k] as string).length > max) return false; out[k] = (o[k] as string).trim(); return true; };
+  if (!str('display_name', 50) || !str('avatar_emoji', 8) || !str('about', 1000)) return null;
+  if (o.avatar_color !== undefined) { if (o.avatar_color !== '' && !AVATAR_COLORS.includes(o.avatar_color as string)) return null; out.avatar_color = o.avatar_color as string; }
+  return out;
+}
+// A profile photo from a page: a JPEG, at most 200 KB.
+export const isProfilePhoto = (v: unknown): v is string => typeof v === 'string' && v.startsWith('/9j/') && v.length <= 270_000 && /^[A-Za-z0-9+/=]+$/.test(v);
+
 // ---------- skills: the user's saved instructions ----------
 export interface Skill { id: string; name: string; instructions: string; always: boolean; plugin?: string }
 export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,29}$/;

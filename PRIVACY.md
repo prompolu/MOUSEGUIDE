@@ -17,9 +17,15 @@ MouseGuide is a desktop assistant that answers questions and shows you, step by 
 - **Skills** you write stay on your device and are sent with the messages they apply to.
 - **Google Calendar and Drive** (only if you connect them in Settings): MouseGuide's server keeps an encrypted Google access key for your account, readable only by the server, so it can read your calendar and Drive when you ask about them, and add an event only after you press "Add". What it reads goes to Google Gemini with your question and isn't kept. Disconnecting in Settings, or deleting your account, deletes that key and revokes MouseGuide's access at Google.
 
+## Your profile and usage
+
+- **Your profile** (all optional, *Settings → Profile*): a name, a color and emoji, a photo and an "About me" text. They're stored on MouseGuide's server with your account. Your name and "About me" are sent to the AI with each of your questions, so it can fit its answers to you: don't put passwords or private details there. Your photo is re-saved as a small JPEG (removing hidden data such as its location) and kept in private storage that only your account can read.
+- **Your usage**: the number of AI tokens (a measure of how much text the AI read and wrote) your chat and live guides used each day, kept to apply the daily allowance and to show you *Settings → Usage*. No content is kept, only the numbers.
+- You must agree to this policy and the terms of use before you create an account or sign in.
+
 ## What the people running MouseGuide can see
 
-A private dashboard, open only to MouseGuide's owner after a password plus Face ID or a PIN, shows totals and daily counts (sign-ups, active users, messages, guides, error reports) and the latest accounts with their email address, plan, sign-up date and last day of activity. It never shows questions, answers or screenshots: MouseGuide doesn't keep them.
+A private dashboard, open only to MouseGuide's owner after a password plus Face ID or a PIN, shows totals and daily counts (sign-ups, active users, messages, guides, AI tokens used, error reports) and the latest accounts with their email address, plan, sign-up date and last day of activity. It never shows questions, answers or screenshots: MouseGuide doesn't keep them.
 
 ## The website version
 
@@ -33,7 +39,9 @@ MouseGuide also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ 
 | What | When | Sent to | Kept by MouseGuide? |
 |---|---|---|---|
 | Your email address and a password hash, or your Google / Apple identity | When you create an account | Supabase (our server host, EU region: Paris) | Yes, until you delete your account |
-| Your plan and daily usage counts | Every guide and chat message | Supabase | Yes: counts only, no content |
+| Your plan and daily usage counts (messages, guides, AI tokens) | Every guide and chat message | Supabase | Yes: counts only, no content |
+| Your profile: name, color, emoji, "About me", and a photo if you add one | When you save your profile | Supabase (photo in private storage) | Yes, until you change it or delete your account |
+| Your profile name and "About me" | With each question | Google Gemini | See below |
 | Your question and the conversation so far | Each chat message | Our server, then Google Gemini | No |
 | A screenshot of your screen | During a live guide, and when you press "Share my screen" | Our server, then Google Gemini | No |
 | Error reports (error message, app version, operating system; no content) | When the app hits an error | Supabase | Yes, for fixing bugs |
@@ -53,12 +61,13 @@ These checks happen on your computer. If MouseGuide can't run them (for example 
 ## Why we process your data (GDPR)
 
 - **Your account, plan and usage counts:** to provide the service you asked for (contract).
+- **Your profile:** because you chose to fill it in (consent); you can clear it or remove the photo at any time.
 - **Questions and screenshots:** to answer you and guide you, at your request (contract). They're forwarded to Google and not kept by MouseGuide.
 - **Error reports:** our legitimate interest in fixing bugs. They contain no screenshots, questions or answers.
 
 ## Your rights
 
-You can **delete your account** at any time in *Settings → Account → Delete my account*. This removes your account, plan and usage on our server, cancels any subscription, and erases MouseGuide's data on that computer. You can also ask us for a copy of your data, or to correct it, by opening an issue at https://github.com/prompolu/MOUSEGUIDE/issues. If you think we've misused your data, you can complain to your data protection authority (in France: the CNIL).
+You can **delete your account** at any time in *Settings → Account → Delete my account*. This removes your account, plan, profile, photo and usage on our server, cancels any subscription, and erases MouseGuide's data on that computer. You can also ask us for a copy of your data, or to correct it, by opening an issue at https://github.com/prompolu/MOUSEGUIDE/issues. If you think we've misused your data, you can complain to your data protection authority (in France: the CNIL).
 
 ## Children
 

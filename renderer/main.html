@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>MouseGuide</title>
 <link rel="stylesheet" href="theme.css">
 <style>
@@ -27,7 +27,49 @@
   .history .empty:hover { background: none; }
   #account { margin-top: 8px; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; border-radius: 10px; padding: 8px; }
   #account:hover { background: var(--line); }
-  .avatar { width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 600; text-transform: uppercase; }
+  .avatar { width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 600; text-transform: uppercase; overflow: hidden; }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .avatar.emoji { font-size: 17px; }
+
+  /* Profile */
+  .profile-top { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+  .profile-top .avatar { width: 64px; height: 64px; font-size: 26px; }
+  .profile-top .avatar.emoji { font-size: 34px; }
+  .field { display: grid; gap: 6px; margin-bottom: 14px; }
+  .field > span { font-size: 13.5px; font-weight: 500; }
+  .field small { color: var(--muted); font-size: 12.5px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+  .swatches button { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--card); outline: 2px solid transparent; padding: 0; }
+  .swatches button[aria-checked="true"] { outline-color: var(--ink); }
+  .swatches button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #emojiIn { width: 5.5em; text-align: center; font-size: 18px; }
+  #profileMsg { font-size: 13px; color: var(--muted); }
+  #profileMsg.bad { color: var(--warn); }
+
+  /* Usage: today's share of the allowance, then 30 days of chat and live guides */
+  :root { --series-1: #257de0; --series-2: #f47230; }
+  @media (prefers-color-scheme: dark) { :root { --series-1: #338ced; --series-2: #e76624; } }
+  .meter { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 10px 0 6px; }
+  .meter > div { height: 100%; background: var(--accent); border-radius: inherit; transition: width .3s ease-out; }
+  .meter.full > div { background: var(--warn); }
+  #usagePct { font-size: 22px; font-family: var(--serif); }
+  .usage-chart { margin-top: 18px; }
+  .usage-chart .chart-title { font: 500 13.5px var(--sans); color: var(--muted); }
+  .usage-chart svg { width: 100%; height: auto; display: block; }
+  .usage-chart .gridline { stroke: var(--line); }
+  .usage-chart .axis { fill: var(--muted); font-size: 11px; }
+  .usage-chart .s1 { fill: var(--series-1); }
+  .usage-chart .s2 { fill: var(--series-2); }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); margin: 6px 0 2px; }
+  .legend .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .legend .key.s1 { background: var(--series-1); }
+  .legend .key.s2 { background: var(--series-2); }
+  .usage-chart details { margin-top: 8px; font-size: 13px; }
+  .usage-chart summary { cursor: pointer; color: var(--accent); }
+  .usage-chart table { border-collapse: collapse; width: 100%; margin-top: 6px; }
+  .usage-chart th, .usage-chart td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .usage-chart td.num, .usage-chart th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  @media (prefers-reduced-motion: reduce) { .meter > div { transition: none; } }
   #account .who { min-width: 0; }
   #account .who div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
 
@@ -104,6 +146,9 @@
   .granted { color: var(--ok); font-weight: 600; }
   .ob form { display: flex; flex-direction: column; gap: 10px; }
   .ob .buttons { display: flex; gap: 8px; margin-top: 6px; }
+  .agree { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; margin: 4px 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+  .agree .switch { margin-top: 2px; flex: none; }
+  .agree.missing { border-color: var(--warn); }
   #authMsg { min-height: 1.2em; font-size: 13.5px; color: var(--muted); }
 
   /* A shared screenshot under a how-to answer, with the first click circled (website version). */
@@ -183,6 +228,31 @@
 
       <section id="settings" class="view hidden">
         <h1 id="settingsTitle"></h1>
+        <div class="section" id="profileSection">
+          <h2 id="profileTitle"></h2>
+          <div class="profile-top">
+            <span class="avatar" id="bigAvatar" aria-hidden="true"></span>
+            <div class="actions"><button class="btn secondary" id="photoBtn" type="button"></button><button class="btn danger hidden" id="photoRemove" type="button"></button></div>
+            <input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp" hidden>
+          </div>
+          <form id="profileForm">
+            <label class="field"><span id="nameLabel"></span><input id="nameIn" maxlength="50" autocomplete="nickname"></label>
+            <div class="field"><span id="colorLabel"></span><div class="swatches" id="swatches" role="radiogroup"></div></div>
+            <label class="field"><span id="emojiLabel"></span><input id="emojiIn" maxlength="8" autocomplete="off" spellcheck="false"><small id="emojiHelp"></small></label>
+            <label class="field"><span id="aboutLabel"></span><textarea id="aboutIn" rows="3" maxlength="1000"></textarea><small id="aboutHelp"></small></label>
+            <div class="actions"><button class="btn" id="saveProfile" type="submit"></button><span id="profileMsg" role="status"></span></div>
+          </form>
+        </div>
+        <div class="section" id="usageSection">
+          <h2 id="usageTitle"></h2>
+          <div id="usageToday">
+            <div id="usagePct"></div>
+            <div class="meter" id="meter" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div id="meterFill"></div></div>
+            <p class="muted" id="usageDetail"></p>
+          </div>
+          <p class="muted" id="usageHelp"></p>
+          <div class="usage-chart" id="usageChart"></div>
+        </div>
         <div class="section">
           <h2 id="accountTitle"></h2>
           <div class="row"><div><div id="sEmail"></div><div class="muted" id="sPlan"></div></div>
@@ -279,6 +349,7 @@
     <div class="ob hidden" id="ob3">
       <div class="step" id="ob3Step"></div>
       <h1 id="signInTitle"></h1>
+      <label class="agree" id="agreeRow"><input type="checkbox" id="agree" class="switch"><span id="agreeText"></span></label>
       <div id="oauth" class="hidden">
         <button class="btn secondary wide hidden" id="google" type="button"></button>
         <button class="btn secondary wide hidden" id="apple" type="button"></button>

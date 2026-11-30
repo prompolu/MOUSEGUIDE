@@ -71,7 +71,7 @@ const server = http.createServer((req, res) => {
   // Sign in through the real onboarding.
   await main.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));
   await main.click('#ob1Next'); await main.click('#ob2Next');
-  await main.fill('#emailIn', 'victim@example.com'); await main.fill('#passwordIn', 'correct-horse-battery9');
+  await main.fill('#emailIn', 'victim@example.com'); await main.fill('#passwordIn', 'correct-horse-battery9'); await main.check('#agree');
   await main.click('#signIn'); await main.waitForSelector('#finish', { state: 'visible' }); await main.click('#finish');
   await main.waitForFunction(() => document.getElementById('onboarding').classList.contains('hidden'));
 
@@ -126,6 +126,8 @@ const server = http.createServer((req, res) => {
       await tryIt('account:delete', { password: 'x' });
       await tryIt('auth:signout');
       await tryIt('history:clear');
+      await tryIt('profile:set', { display_name: 'stolen' });
+      await tryIt('profile:photo', null);
       window.mg.send('zones:save', [{ x: 0, y: 0, width: 1, height: 1 }]);
       window.mg.send('ask:submit', { text: 'stolen question' });
     });
@@ -135,6 +137,10 @@ const server = http.createServer((req, res) => {
   check('other windows can\'t sign out, change settings, clear history or delete the account', after.email === before.email && after.settings.language === before.settings.language && after.conversations.length === before.conversations.length && !seen.some((s) => s.url.includes('/functions/v1/account')), `email ${after.email}, language ${after.settings.language}`);
   check('other windows can\'t send chat messages or questions', seen.filter((s) => s.url.startsWith('/functions/v1/guide')).length === nChat);
   check('other windows can\'t open links', (await opened()).length === 0);
+  check('other windows can\'t change the profile or photo', !seen.some((s) => s.url.includes('update_my_profile') || s.url.startsWith('/storage/')));
+  const badProfile = await main.evaluate(async () => [await window.mg.invoke('profile:set', { avatar_color: 'url(x)' }), await window.mg.invoke('profile:set', 'nope'),
+    await window.mg.invoke('profile:photo', 'PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+'), await window.mg.invoke('profile:photo', `/9j/${'A'.repeat(300000)}`)]);
+  check('the app refuses bad profile fields and non-JPEG or oversized photos before sending anything', badProfile.every((r) => r.ok === false) && !seen.some((s) => s.url.includes('update_my_profile') || s.url.startsWith('/storage/')), JSON.stringify(badProfile));
 
   // ---------- 3. only trusted links open ----------
   const evilLinks = ['file:///etc/passwd', 'javascript:alert(1)', 'https://evil.example/', 'https://github.com.evil.example/prompolu/MOUSEGUIDE',

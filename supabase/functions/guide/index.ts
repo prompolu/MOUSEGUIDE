@@ -5,7 +5,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { checkBody, MAX_BODY_BYTES, readCapped } from './validate.ts';
 import { askGemini, callGemini, GeminiBusy, GeminiKeyError } from './gemini.ts';
 import { withCors } from '../_shared/cors.ts';
-import { CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, Skill } from './chat.ts';
+import { aboutUser, CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, Skill } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -90,21 +90,25 @@ const anthropic = ANTHROPIC_KEY ? new Anthropic({ apiKey: ANTHROPIC_KEY }) : nul
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-async function chatReply(messages: ChatMessage[], ownKey: string | null, skills: Skill[], userId: string, tz: string) {
+// Returns the reply and the tokens the AI used for it (every round), which count against the daily allowance.
+async function chatReply(messages: ChatMessage[], ownKey: string | null, skills: Skill[], userId: string, tz: string, about: string) {
+  let tokens = 0;
   if (ownKey || PROVIDER === 'gemini') {
     const token = await googleToken(userId);
-    const req = geminiChatRequest(messages, CHAT_SYSTEM(RULES, skills, !!token, tz), !!token);
+    const req = geminiChatRequest(messages, CHAT_SYSTEM(RULES, skills, !!token, tz) + about, !!token);
     // The AI may look things up (calendar, Drive) a few times before answering; the server runs those reads itself.
     for (let round = 0; round < 5; round++) {
-      const step = chatStep(await callGemini(req, ownKey ?? GEMINI_KEY!, GEMINI_MODEL));
-      if ('reply' in step) return step.reply;
+      const data = await callGemini(req, ownKey ?? GEMINI_KEY!, GEMINI_MODEL);
+      tokens += Number(data?.usageMetadata?.totalTokenCount) || 0;
+      const step = chatStep(data);
+      if ('reply' in step) return { reply: step.reply, tokens };
       if (!token) break;
       const results = await Promise.all(step.calls.map(async (c) => ({ functionResponse: { name: c.name, response: await runTool(c.name, c.args, token) } })));
       req.contents.push(step.content, { role: 'user', parts: results });
     }
-    return { kind: 'answer' as const, text: '' };
+    return { reply: { kind: 'answer' as const, text: '' }, tokens };
   }
-  const system = CHAT_SYSTEM(RULES, skills);
+  const system = CHAT_SYSTEM(RULES, skills) + about;
   const msg = await anthropic!.messages.create({
     model: CLAUDE_MODEL,
     max_tokens: 8000,
@@ -125,14 +129,15 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
       ],
     })),
   });
-  if (msg.stop_reason === 'refusal') return { kind: 'answer' as const, text: '' };
+  tokens = msg.usage.input_tokens + msg.usage.output_tokens;
+  if (msg.stop_reason === 'refusal') return { reply: { kind: 'answer' as const, text: '' }, tokens };
   const use = msg.content.find((b) => b.type === 'tool_use' && b.name === 'offer_guide');
   const text = msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
-  return use && use.type === 'tool_use' ? howto(use.input, text) : { kind: 'answer' as const, text };
+  return { reply: use && use.type === 'tool_use' ? howto(use.input, text) : { kind: 'answer' as const, text }, tokens };
 }
 
 // deno-lint-ignore no-explicit-any
-async function askClaude(messages: any[]) {
+async function askClaude(messages: any[], about: string) {
   const msg = await anthropic!.beta.messages.create({
     model: CLAUDE_MODEL,
     max_tokens: 16000,
@@ -141,11 +146,11 @@ async function askClaude(messages: any[]) {
     thinking: { type: 'adaptive' },
     output_config: { effort: 'low' }, // the user waits on every step; raise if guidance quality needs it
     cache_control: { type: 'ephemeral' },
-    system: CLAUDE_SYSTEM,
+    system: CLAUDE_SYSTEM + about,
     tools: TOOLS,
     messages,
   });
-  return { content: msg.content, stop_reason: msg.stop_reason };
+  return { content: msg.content, stop_reason: msg.stop_reason, tokens: msg.usage.input_tokens + msg.usage.output_tokens };
 }
 
 Deno.serve(withCors(async (req) => {
@@ -171,6 +176,10 @@ Deno.serve(withCors(async (req) => {
   if (ownKey) await admin.rpc('note_own_key', { p_user: user.id }); // for the owner dashboard: their use isn't counted otherwise
   if (!ownKey && (PROVIDER === 'gemini' ? !GEMINI_KEY : !anthropic)) return json({ error: 'ai_not_configured' }, 503);
   const useGemini = !!ownKey || PROVIDER === 'gemini';
+  const profile = (await admin.from('profiles').select('display_name, about').eq('id', user.id).maybeSingle()).data;
+  const about = aboutUser(profile);
+  // A user's own key spends their own Google quota, so it isn't counted against MouseGuide's allowance.
+  const spend = (kind: 'chat' | 'guide', tokens: number) => (ownKey || !tokens ? null : admin.rpc('add_tokens', { p_user: user.id, p_kind: kind, p_tokens: tokens }));
   // Chat: one answer per message, counted against the daily chat allowance.
   if (body?.mode === 'chat') {
     const badChat = checkChat(body);
@@ -181,7 +190,9 @@ Deno.serve(withCors(async (req) => {
       if (!ok) return json({ error: 'chat_limit' }, 429);
     }
     try {
-      return json({ reply: await chatReply(body.messages, ownKey, body.skills ?? [], user.id, body.tz ?? 'UTC') });
+      const { reply, tokens } = await chatReply(body.messages, ownKey, body.skills ?? [], user.id, body.tz ?? 'UTC', about);
+      await spend('chat', tokens);
+      return json({ reply });
     } catch (e) {
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
       if (e instanceof GeminiBusy || e instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 503);
@@ -209,9 +220,10 @@ Deno.serve(withCors(async (req) => {
   }
 
   try {
-    const message = useGemini
-      ? await askGemini(body.messages, GEMINI_SYSTEM, ownKey ?? GEMINI_KEY!, GEMINI_MODEL)
-      : await askClaude(body.messages);
+    const { tokens, ...message } = useGemini
+      ? await askGemini(body.messages, GEMINI_SYSTEM + about, ownKey ?? GEMINI_KEY!, GEMINI_MODEL)
+      : await askClaude(body.messages, about);
+    await spend('guide', tokens);
     // Gemini only looks at the latest screenshot, so the app can stop re-sending the older ones.
     return json({ task_id: taskId, message, history: useGemini ? 'last-image' : 'full' });
   } catch (e) {

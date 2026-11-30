@@ -12,9 +12,10 @@ MouseGuide is also a chat assistant. Any question gets an answer in the chat. Wh
 
 Chat is text only. A **Share my screen** button attaches one screenshot to the next message, after the same privacy checks as the guide: no password fields or private apps, and private zones grayed. Conversations are listed in the sidebar and kept only on the computer, encrypted. Shared screenshots are never stored.
 
-Daily limits:
-- **Free:** 30 messages and 5 live guides.
-- **Pro:** 500 messages and 200 live guides (cost safety caps).
+Daily allowance, in AI tokens (what Gemini reports for each answer; chat and live guides share it, reset at midnight UTC):
+- **Free:** 300,000 tokens a day (a chat answer is usually 500 to 3,000; a live-guide step with its screenshot about 2,000).
+- **Pro:** 5,000,000 tokens a day (a cost safety cap).
+- Each user sees today's share as a percentage, the exact count and a 30-day chat/live-guide graph in *Settings → Usage* (`my_usage()`).
 - **Own key (free, no limits from MouseGuide):** anyone can paste their own free Gemini key in *Settings → Your own Gemini key* (link to aistudio.google.com/app/apikey, no card needed). Their requests then use their own Google quota and skip MouseGuide's daily counts. The key is stored encrypted on the computer, sent only with that user's requests, and never stored or logged by the server.
 
 If a message fails (no network, AI busy), it goes back in the box with a **Try again** button.
@@ -45,12 +46,16 @@ Security: everything is served from the site (no third-party scripts) with a str
 
 Until then, Settings shows Google as not available. A public launch needs Google's verification (Drive read access requires a paid security assessment).
 
+## Profile
+
+*Settings → Profile*: a name (used in the greeting and sidebar), a photo or a color + emoji avatar, and "About me", which the AI receives as context below its safety rules. Saved only through `update_my_profile()` (those five fields, validated; never the plan). Photos are cropped to a 256-pixel JPEG on the device and stored in the private `avatars` bucket (JPEG only, 200 KB, each user can only read and write `<their id>/avatar.jpg`). Deleting the account deletes the photo.
+
 ## Owner dashboard
 
 **https://prompolu.github.io/MOUSEGUIDE/dashboard/**: live totals and graphs for the last 7, 30 or 90 days.
 - **Health:** server, AI key, website, last build, last website publish, latest release.
 - **Users and plans:** totals, Free/Pro, new sign-ups and active users per day, the 50 latest accounts.
-- **Usage:** chat messages, live guides, people who hit a daily limit, people using their own Gemini key.
+- **Usage:** chat messages, live guides, AI tokens used, people who used up their daily allowance, people using their own Gemini key.
 - **Errors:** reports from the apps per day, the latest 30 with version and system.
 - **Downloads:** per installer and release (from GitHub).
 
@@ -153,7 +158,8 @@ Server hardening:
 - Every function checks the Supabase JWT. The API keys (Gemini, Anthropic, Stripe, service role) exist only as function secrets or in the database Vault, readable only by the server.
 - A user's own Gemini key must look like a key (20–200 letters, digits, `.`, `_`, `-`) and is used only for that request.
 - Requests are read with a hard 25 MB cap that doesn't rely on `Content-Length`. Each conversation is limited to 60 images and 200,000 characters. Roles must alternate user/assistant (no injected `system` messages), and images must be inline base64 (no URLs for the server to fetch).
-- Free users get 5 tasks a day and Pro users 200, a cost safety cap. Each task is capped at 40 steps and one hour, enforced in Postgres with a per-user lock. The limit functions can't be called by users.
+- Chat and live guides share a daily token allowance (300,000 free, 5,000,000 Pro), checked before each answer and counted after it from what the AI reports (`add_tokens`, clamped per call). Each task is capped at 40 steps and one hour, enforced in Postgres with a per-user lock. The limit functions can't be called by users.
+- Sign-in and account creation (email, Google and Apple) need the privacy policy and terms to be accepted first.
 - Row-level security: users can read only their own plan, and nothing is writable by users.
 - Stripe webhooks are verified by signature. The plan is then read back from Stripe's current subscription state, never from the event body, so forged, late or out-of-order events can't grant Pro.
 - Nothing about a task is stored except a row with its time and step count. Screenshots are not logged or kept by MouseGuide. Anthropic processes them under its API data policy.

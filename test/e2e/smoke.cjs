@@ -144,6 +144,7 @@ const lastImage = (msg) => {
   await main.click('#ob2Next');
   await main.fill('#emailIn', 'test@example.com');
   await main.fill('#passwordIn', 'correct-horse-battery');
+  await main.check('#agree');
   await main.click('#signIn');
   await main.waitForSelector('#finish', { state: 'visible' });
   await main.click('#finish');

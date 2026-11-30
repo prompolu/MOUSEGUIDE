@@ -182,14 +182,51 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
 
+  // The profile photo, downloaded once per account rather than on every refresh.
+  let photoCache = null;
+  async function photo(uid) {
+    if (photoCache?.uid !== uid) {
+      const { data: blob } = await sb.storage.from('avatars').download(`${uid}/avatar.jpg`);
+      photoCache = { uid, url: blob ? `data:image/jpeg;base64,${await blobBase64(blob)}` : null };
+    }
+    return photoCache.url;
+  }
+  const blobBase64 = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).slice(String(r.result).indexOf(',') + 1));
+    r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+
   const handlers = {
+    'profile:set': async (d) => {
+      const p = core.cleanProfile(d);
+      return { ok: !!p && (await sb.rpc('update_my_profile', { p })).data === true };
+    },
+    'profile:photo': async (d) => {
+      if (d !== null && !core.isProfilePhoto(d)) return { ok: false };
+      const uid = (await sb.auth.getSession()).data.session?.user.id;
+      if (!uid) return { ok: false };
+      const path = `${uid}/avatar.jpg`;
+      const { error } = d
+        ? await sb.storage.from('avatars').upload(path, Uint8Array.from(atob(d), (c) => c.charCodeAt(0)), { contentType: 'image/jpeg', upsert: true })
+        : await sb.storage.from('avatars').remove([path]);
+      if (error) return { ok: false };
+      photoCache = null;
+      return { ok: (await sb.rpc('update_my_profile', { p: { has_photo: !!d } })).data === true };
+    },
     'app:state': async () => {
       const session = (await sb.auth.getSession()).data.session;
       const e = session?.user.email ?? null;
-      let plan = null;
-      if (e) { const { data } = await sb.from('profiles').select('plan').maybeSingle(); plan = data?.plan === 'pro' ? 'pro' : 'free'; }
+      let plan = null, profile = null, usage = null;
+      if (e) {
+        const { data } = await sb.from('profiles').select('plan, display_name, avatar_color, avatar_emoji, about, has_photo').maybeSingle();
+        plan = data?.plan === 'pro' ? 'pro' : 'free';
+        profile = { display_name: data?.display_name ?? null, avatar_color: data?.avatar_color ?? null, avatar_emoji: data?.avatar_emoji ?? null, about: data?.about ?? null, photo: data?.has_photo ? await photo(session.user.id) : null };
+        usage = (await sb.rpc('my_usage')).data ?? null;
+      }
       return {
-        email: e, plan,
+        email: e, plan, profile, usage,
         onboarded: ls.get('onboarded', false) === true || !!e,
         conversations: conversations().filter((c) => c.messages.length || c.error).map(({ id, title, updated }) => ({ id, title, updated })),
         settings: { openAtLogin: false, shortcut: 'CommandOrControl+Shift+Space', language: ls.get('language', 'auto') },

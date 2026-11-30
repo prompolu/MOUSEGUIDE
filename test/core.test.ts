@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList } from '../src/core.ts';
+import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList, cleanProfile, isProfilePhoto } from '../src/core.ts';
 
 test('fitSize keeps aspect and limits', () => {
   assert.deepEqual(fitSize(1920, 1080), { width: 1280, height: 720 });
@@ -217,4 +217,14 @@ test('attachments, skills and calendar links', async () => {
   assert.deepEqual(skillsFor('send /email later', skills).map((s) => s.name), ['beginner']); // only at the start
   assert.ok(isTrustedLink('https://www.google.com/calendar/event?eid=abc'));
   assert.ok(!isTrustedLink('https://www.google.com/url?q=https://evil.example'));
+});
+
+test('profile fields: only known fields, within limits, and colors from the list', () => {
+  assert.deepEqual(cleanProfile({ display_name: ' Ana ', avatar_emoji: '🦊', about: 'Mac user', avatar_color: '#0f766e', plan: 'pro' }),
+    { display_name: 'Ana', avatar_emoji: '🦊', about: 'Mac user', avatar_color: '#0f766e' });
+  assert.deepEqual(cleanProfile({ avatar_color: '' }), { avatar_color: '' });
+  for (const bad of [null, 'x', { display_name: 'x'.repeat(51) }, { about: 'x'.repeat(1001) }, { avatar_emoji: 'x'.repeat(9) }, { avatar_color: 'red' }, { display_name: 5 }])
+    assert.equal(cleanProfile(bad), null, JSON.stringify(bad));
+  assert.ok(isProfilePhoto('/9j/4AAQSkZJRg=='));
+  for (const bad of [null, 'iVBORw0KGgo=', '/9j/<script>', `/9j/${'A'.repeat(270_000)}`]) assert.equal(isProfilePhoto(bad), false);
 });

@@ -86,6 +86,8 @@ text('removeKey', S.removeKey);
 text('getKey', S.getKey);
 $('attach').setAttribute('aria-label', S.attach);
 $('attach').title = S.attach;
+for (const [id, key] of [['profileTitle', 'profileTitle'], ['nameLabel', 'displayName'], ['colorLabel', 'avatarColor'], ['emojiLabel', 'avatarEmoji'],
+  ['emojiHelp', 'avatarEmojiHelp'], ['aboutLabel', 'aboutMe'], ['aboutHelp', 'aboutMeHelp'], ['saveProfile', 'saveProfile'], ['photoRemove', 'photoRemove'], ['usageTitle', 'usageTitle']]) text(id, S[key]);
 text('connectorsTitle', S.connectorsTitle);
 text('connectorsHelp', S.connectorsHelp);
 text('googleName', S.googleName);
@@ -183,8 +185,10 @@ function render() {
     };
     list.append(li);
   }
-  text('avatar', (email ?? '?').slice(0, 1));
-  text('email', email ?? '');
+  const name = state.profile?.display_name;
+  if (name) text('greet', `${greeting()}, ${name}`);
+  paintAvatar($('avatar'), email);
+  text('email', name || email || '');
   const planText = state.ownKey ? S.planOwnKey : plan === 'pro' ? S.planPro : S.planFree;
   text('planLine', planText);
   show('updateBox', !!state.update);
@@ -196,6 +200,8 @@ function render() {
   text('billing', plan === 'pro' ? S.manage : S.upgrade);
   show('billing', state.billingEnabled); // hidden until Stripe is set up on the server
   show('removeKey', state.ownKey);
+  renderProfile();
+  renderUsage();
   renderConnectors();
   renderSkills();
   renderPlugins();
@@ -455,8 +461,27 @@ function finishSignIn() {
   $('finish').focus();
 }
 
+// Nobody signs in or creates an account without agreeing to the privacy policy and terms first.
+{
+  const [before, mid, after] = S.agree.split(/\{privacy\}|\{terms\}/);
+  const doc = (file, label) => {
+    const b = el('button', { type: 'button', className: 'link', textContent: label });
+    b.onclick = (e) => { e.preventDefault(); mg.invoke('link:open', `https://github.com/prompolu/MOUSEGUIDE/blob/HEAD/${file}`); };
+    return b;
+  };
+  $('agreeText').replaceChildren(before, doc('PRIVACY.md', S.privacyPolicy), mid, doc('TERMS.md', S.terms), after);
+  $('agree').onchange = () => { $('agreeRow').classList.remove('missing'); if ($('agree').checked && $('authMsg').textContent === S.agreeFirst) text('authMsg', ''); };
+}
+function agreed() {
+  if ($('agree').checked) return true;
+  $('agreeRow').classList.add('missing');
+  text('authMsg', S.agreeFirst);
+  $('agree').focus();
+  return false;
+}
+
 async function auth(create) {
-  if (!$('auth').reportValidity()) return;
+  if (!agreed() || !$('auth').reportValidity()) return;
   text('authMsg', '…');
   const res = await mg.invoke('auth:submit', { email: $('emailIn').value.trim(), password: $('passwordIn').value, create });
   $('passwordIn').value = '';
@@ -491,6 +516,7 @@ $('resend').onclick = async () => {
 $('codeBack').onclick = backToSignIn;
 for (const provider of ['google', 'apple']) {
   $(provider).onclick = async () => {
+    if (!agreed()) return;
     text('authMsg', S.oauthWaiting);
     $('onboarding').dataset.awaitingOauth = '1'; // the browser comes back to MouseGuide, which refreshes this page
     const res = await mg.invoke('auth:oauth', provider);
@@ -554,6 +580,141 @@ $('attachFile').onchange = async () => {
   renderAttachments(msg);
   $('question').focus();
 };
+
+// ---------- profile: name, avatar (photo, or color + emoji) and an "about me" the AI reads ----------
+const AVATAR_COLORS = ['#0f766e', '#b45309', '#9d174d', '#4338ca', '#15803d', '#b91c1c', '#475569']; // all pass 4.5:1 with white
+let pickedColor = null;
+function paintAvatar(box, email) {
+  const p = state.profile ?? {};
+  box.classList.toggle('emoji', !p.photo && !!p.avatar_emoji);
+  box.style.background = p.avatar_color ?? '';
+  box.style.color = p.avatar_color ? '#fff' : '';
+  if (p.photo) box.replaceChildren(el('img', { src: p.photo, alt: '' }));
+  else box.textContent = p.avatar_emoji || (p.display_name || email || '?').slice(0, 1);
+}
+function renderProfile() {
+  show('profileSection', !!state.email);
+  if (!state.email) return;
+  const p = state.profile ?? {};
+  paintAvatar($('bigAvatar'), state.email);
+  text('photoBtn', p.photo ? S.photoChange : S.photoAdd);
+  show('photoRemove', !!p.photo);
+  if ($('profileForm').dataset.dirty) return; // don't overwrite what the user is typing
+  $('nameIn').value = p.display_name ?? '';
+  $('emojiIn').value = p.avatar_emoji ?? '';
+  $('aboutIn').value = p.about ?? '';
+  pickedColor = p.avatar_color ?? null;
+  renderSwatches();
+}
+function renderSwatches() {
+  const names = S.colorNames.split(',');
+  $('swatches').replaceChildren(...[null, ...AVATAR_COLORS].map((c, i) => {
+    const b = el('button', { type: 'button', role: 'radio', ariaLabel: i ? names[i - 1] : S.colorDefault });
+    b.setAttribute('aria-checked', String(c === pickedColor));
+    b.tabIndex = c === pickedColor ? 0 : -1;
+    b.style.background = c ?? 'var(--accent)';
+    b.onclick = () => { pickedColor = c; $('profileForm').dataset.dirty = '1'; renderSwatches(); $('swatches').children[i].focus(); };
+    b.onkeydown = (e) => { // arrow keys move between colors, like any radio group
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      $('swatches').children[(i + d + AVATAR_COLORS.length + 1) % (AVATAR_COLORS.length + 1)].click();
+    };
+    return b;
+  }));
+  $('swatches').setAttribute('aria-labelledby', 'colorLabel');
+}
+const profileMsg = (msg, bad = false) => { text('profileMsg', msg); $('profileMsg').classList.toggle('bad', bad); };
+$('profileForm').oninput = () => { $('profileForm').dataset.dirty = '1'; profileMsg(''); };
+$('profileForm').onsubmit = async (e) => {
+  e.preventDefault();
+  $('saveProfile').disabled = true;
+  const r = await mg.invoke('profile:set', { display_name: $('nameIn').value, avatar_emoji: $('emojiIn').value, about: $('aboutIn').value, avatar_color: pickedColor ?? '' });
+  $('saveProfile').disabled = false;
+  if (!r?.ok) return profileMsg(S.profileError, true);
+  delete $('profileForm').dataset.dirty;
+  profileMsg(S.profileSaved);
+  refresh();
+};
+// A square 256-pixel JPEG: small, and re-encoding drops hidden photo data such as the location.
+async function squarePhoto(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 10_000_000) throw new Error(S.photoError);
+  const img = await createImageBitmap(file).catch(() => { throw new Error(S.photoError); });
+  const side = Math.min(img.width, img.height);
+  const canvas = el('canvas', { width: 256, height: 256 });
+  canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+  img.close();
+  const url = canvas.toDataURL('image/jpeg', 0.85);
+  return url.slice(url.indexOf(',') + 1);
+}
+$('photoBtn').onclick = () => { $('photoFile').value = ''; $('photoFile').click(); };
+$('photoFile').onchange = async () => {
+  const file = $('photoFile').files[0];
+  if (!file) return;
+  profileMsg(S.photoUploading);
+  try {
+    const r = await mg.invoke('profile:photo', await squarePhoto(file));
+    if (!r?.ok) throw new Error(S.photoError);
+    profileMsg('');
+    refresh();
+  } catch (err) { profileMsg(err.message, true); }
+};
+$('photoRemove').onclick = async () => {
+  const r = await mg.invoke('profile:photo', null);
+  if (!r?.ok) return profileMsg(S.photoError, true);
+  refresh();
+};
+
+// ---------- usage: one daily token allowance shared by chat and live guides ----------
+const num = (n) => Math.round(n).toLocaleString();
+function renderUsage() {
+  const u = state.usage;
+  show('usageSection', !!state.email && !!u);
+  if (!state.email || !u) return;
+  const used = (u.today.chat ?? 0) + (u.today.guide ?? 0);
+  const pct = Math.min(100, Math.round((used / u.budget) * 100));
+  show('usageToday', !state.ownKey);
+  text('usageHelp', state.ownKey ? S.usageOwnKey : S.usageHelp);
+  text('usagePct', S.usagePct.replace('{pct}', pct));
+  $('meterFill').style.width = `${pct}%`;
+  $('meter').classList.toggle('full', pct >= 100);
+  $('meter').setAttribute('aria-valuenow', String(pct));
+  $('meter').setAttribute('aria-label', S.usageTitle);
+  const resets = new Date(u.resets_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  text('usageDetail', S.usageDetail.replace('{used}', num(used)).replace('{budget}', num(u.budget)).replace('{time}', resets));
+  $('usageChart').replaceChildren(...usageChart(u.days));
+}
+// 30 days of stacked bars, chat at the bottom; one axis, and the exact numbers in a table.
+function usageChart(days) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = (tag, attrs = {}) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v)); return e; };
+  const W = 640, H = 170, L = 44, R = 4, T = 8, B = 22, n = days.length;
+  const peak = Math.max(1, ...days.map((d) => d.chat + d.guide));
+  const step = 10 ** Math.floor(Math.log10(peak)), max = Math.ceil(peak / step) * step;
+  const band = (W - L - R) / n, bw = Math.max(2, band - 4);
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const short = (v) => (v >= 1e6 ? `${+(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${+(v / 1e3).toFixed(0)}k` : String(v));
+  const day = (s) => new Date(`${s}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': S.usageChartLabel });
+  for (const v of [0, max / 2, max]) {
+    root.append(svg('line', { class: 'gridline', x1: L, x2: W - R, y1: y(v), y2: y(v) }));
+    const t = svg('text', { class: 'axis', x: L - 6, y: y(v) + 4, 'text-anchor': 'end' }); t.textContent = short(v); root.append(t);
+  }
+  days.forEach((d, i) => {
+    const x = L + band * i + (band - bw) / 2;
+    const g = svg('g');
+    if (d.chat) g.append(svg('rect', { class: 's1', x, y: y(d.chat), width: bw, height: y(0) - y(d.chat), rx: 1.5 }));
+    if (d.guide) g.append(svg('rect', { class: 's2', x, y: y(d.chat + d.guide), width: bw, height: y(d.chat) - y(d.chat + d.guide), rx: 1.5 }));
+    const tip = svg('title'); tip.textContent = `${day(d.day)}: ${S.usageChat} ${num(d.chat)}, ${S.usageGuide} ${num(d.guide)}`; g.append(tip);
+    root.append(g);
+    if (i === 0 || i === n - 1) { const t = svg('text', { class: 'axis', x: x + bw / 2, y: H - 6, 'text-anchor': i ? 'end' : 'start' }); t.textContent = day(d.day); root.append(t); }
+  });
+  const legend = el('div', { className: 'legend' }, el('span', {}, el('span', { className: 'key s1' }), S.usageChat), el('span', {}, el('span', { className: 'key s2' }), S.usageGuide));
+  const table = el('table', {},
+    el('thead', {}, el('tr', {}, el('th', { textContent: S.usageDay }), el('th', { className: 'num', textContent: S.usageChat }), el('th', { className: 'num', textContent: S.usageGuide }))),
+    el('tbody', {}, ...days.slice().reverse().filter((d) => d.chat || d.guide).map((d) => el('tr', {}, el('td', { textContent: day(d.day) }), el('td', { className: 'num', textContent: num(d.chat) }), el('td', { className: 'num', textContent: num(d.guide) })))));
+  return [el('h3', { className: 'chart-title', textContent: S.usageLast30 }), legend, root, el('details', {}, el('summary', { textContent: S.usageNumbers }), table)];
+}
 
 // ---------- connectors ----------
 function renderConnectors() {

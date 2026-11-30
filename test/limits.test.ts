@@ -34,18 +34,6 @@ const start = async (pg: PGlite, user: string) =>
 const step = async (pg: PGlite, task: string, user: string) =>
   (await pg.query<{ ok: boolean }>('select public.step_task($1, $2) as ok', [task, user])).rows[0].ok;
 
-test('free users get 5 tasks a day, pro users unlimited', async () => {
-  const pg = await db();
-  for (let i = 0; i < 5; i++) assert.ok(await start(pg, ALICE));
-  assert.equal(await start(pg, ALICE), null);
-  assert.ok(await start(pg, BOB)); // limits are per user
-  await pg.exec(`insert into public.profiles values ('${ALICE}', 'pro')`);
-  assert.ok(await start(pg, ALICE));
-  // Yesterday's tasks don't count.
-  await pg.exec(`update public.tasks set created_at = now() - interval '1 day' where user_id = '${BOB}'`);
-  for (let i = 0; i < 5; i++) assert.ok(await start(pg, BOB));
-});
-
 test('steps are capped at 40, owner-only, and expire after an hour', async () => {
   const pg = await db();
   const task = (await start(pg, ALICE))!;
@@ -63,14 +51,6 @@ test('signed-in users cannot call the limit functions directly', async () => {
   assert.equal(r.rows[0].ok, false);
 });
 
-test('pro users have a 200-a-day safety cap', async () => {
-  const pg = await db();
-  await pg.exec(`insert into public.profiles values ('${ALICE}', 'pro')`);
-  await pg.exec(`insert into public.tasks (user_id) select '${ALICE}' from generate_series(1, 199)`);
-  assert.ok(await start(pg, ALICE));
-  assert.equal(await start(pg, ALICE), null);
-});
-
 test('only the server can read API keys from the Vault, and only the app\'s own', async () => {
   const pg = await db();
   const can = async (role: string) =>
@@ -82,19 +62,6 @@ test('only the server can read API keys from the Vault, and only the app\'s own'
   assert.equal(await read('GEMINI_API_KEY'), 'test-key');
   assert.equal(await read('OTHER'), null); // not on the allowlist
 });
-
-test('chat: 30 messages a day for free, 500 for pro, counted atomically', async () => {
-  const pg = await db();
-  const use = async (u: string) => (await pg.query<{ ok: boolean }>('select public.use_chat($1) as ok', [u])).rows[0].ok;
-  for (let i = 0; i < 30; i++) assert.equal(await use(ALICE), true);
-  assert.equal(await use(ALICE), false);
-  assert.equal(await use(BOB), true); // per user
-  await pg.exec(`insert into public.profiles values ('${ALICE}', 'pro')`);
-  assert.equal(await use(ALICE), true);
-  const can = (await pg.query<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.use_chat(uuid)', 'execute') as ok`)).rows[0].ok;
-  assert.equal(can, false);
-});
-
 
 test('error reports: stored for the user, capped at 50 a day, fields trimmed', async () => {
   const pg = await db();
@@ -150,15 +117,16 @@ test('dashboard stats: totals, daily usage, limit hits, own-key users, recent us
     insert into public.tasks (user_id) select '${ALICE}' from generate_series(1, 5);
     insert into public.own_key_usage (user_id) values ('${BOB}');
     insert into public.app_errors (user_id, version, os, kind, message) values ('${ALICE}', '0.2.0', 'win32', 'crash', 'boom');
+    select public.add_tokens('${ALICE}', 'chat', 300000);
   `);
   const s = (await pg.query<{ s: any }>('select public.admin_stats(7) as s')).rows[0].s;
   assert.deepEqual(s.totals, { users: 2, confirmed: 2, pro: 1, free: 1 });
   assert.equal(s.daily.length, 7);
   const today = s.daily[6];
-  assert.equal(today.messages, 34); // Alice's 31st was refused: 30 + 4
-  assert.equal(today.chat_limit_hit, 1);
+  assert.equal(today.messages, 35);
   assert.equal(today.guides, 5);
-  assert.equal(today.guide_limit_hit, 1);
+  assert.equal(today.tokens, 300_000);
+  assert.equal(today.limit_hit, 1);
   assert.equal(today.own_key, 1);
   assert.equal(today.active, 2);
   assert.equal(today.errors, 1);
@@ -168,4 +136,52 @@ test('dashboard stats: totals, daily usage, limit hits, own-key users, recent us
   assert.equal('user_id' in s.recent_errors[0], false);
   // It reads auth.users, which only its owner may do on Supabase: it must run with its owner's rights.
   assert.equal((await pg.query<{ d: boolean }>("select prosecdef as d from pg_proc where proname = 'admin_stats'")).rows[0].d, true);
+});
+
+const tokensLeft = async (pg: PGlite, u: string) => Number((await pg.query<{ n: string }>('select public.tokens_left($1) as n', [u])).rows[0].n);
+
+test('one daily token allowance for chat and live guides: 300k free, 5M Pro, per user, resets each day', async () => {
+  const pg = await db();
+  const chat = async (u: string) => (await pg.query<{ ok: boolean }>('select public.use_chat($1) as ok', [u])).rows[0].ok;
+  assert.equal(await tokensLeft(pg, ALICE), 300_000);
+  assert.equal(await chat(ALICE), true);
+  await pg.query("select public.add_tokens($1, 'chat', 200000)", [ALICE]);
+  await pg.query("select public.add_tokens($1, 'guide', 100000)", [ALICE]);
+  assert.equal(await tokensLeft(pg, ALICE), 0);
+  assert.equal(await chat(ALICE), false);
+  assert.equal(await start(pg, ALICE), null); // the same allowance stops live guides
+  assert.equal(await chat(BOB), true);        // per user
+  assert.ok(await start(pg, BOB));
+  await pg.exec(`insert into public.profiles (id, plan) values ('${ALICE}', 'pro')`);
+  assert.equal(await tokensLeft(pg, ALICE), 4_700_000);
+  assert.ok(await start(pg, ALICE));
+  await pg.exec(`update public.token_usage set day = day - 1`); // yesterday's use doesn't count
+  assert.equal(await tokensLeft(pg, BOB), 300_000);
+  await pg.query("select public.add_tokens($1, 'chat', -50)", [BOB]); // nonsense amounts can't give tokens back
+  assert.equal(await tokensLeft(pg, BOB), 300_000);
+  for (const f of ['tokens_left(uuid)', 'add_tokens(uuid, text, integer)', 'use_chat(uuid)', 'start_task(uuid)']) {
+    assert.equal((await pg.query<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.${f}', 'execute') as ok`)).rows[0].ok, false, f);
+  }
+});
+
+test('my_usage shows only the signed-in user; profiles change only through update_my_profile', async () => {
+  const pg = await db();
+  await pg.query("select public.add_tokens($1, 'chat', 1200)", [ALICE]);
+  await pg.query("select public.add_tokens($1, 'chat', 999)", [BOB]);
+  await pg.exec(`create or replace function auth.uid() returns uuid language sql as $$ select '${ALICE}'::uuid $$`);
+  const u = (await pg.query<{ u: any }>('select public.my_usage() as u')).rows[0].u;
+  assert.equal(u.budget, 300000);
+  assert.deepEqual(u.today, { chat: 1200 });
+  assert.equal(u.days.length, 30);
+  assert.equal(u.days[29].chat, 1200);
+  const set = async (p: object) => (await pg.query<{ ok: boolean }>('select public.update_my_profile($1) as ok', [JSON.stringify(p)])).rows[0].ok;
+  assert.equal(await set({ display_name: ' Alex ', avatar_color: '#2f5da8', avatar_emoji: '🦊', about: 'Teacher, uses a Mac', plan: 'pro' }), true);
+  const row = (await pg.query<any>('select plan, display_name, avatar_color, avatar_emoji, about from public.profiles where id = $1', [ALICE])).rows[0];
+  assert.deepEqual(row, { plan: 'free', display_name: 'Alex', avatar_color: '#2f5da8', avatar_emoji: '🦊', about: 'Teacher, uses a Mac' });
+  assert.equal(await set({ display_name: 'x'.repeat(51) }), false);
+  assert.equal(await set({ avatar_color: 'red; drop table' }), false);
+  assert.equal(await set({ about: 'y'.repeat(1001) }), false);
+  assert.equal(await set({ display_name: '' }), true);
+  assert.equal((await pg.query<any>('select display_name from public.profiles where id = $1', [ALICE])).rows[0].display_name, null);
+  assert.equal((await pg.query<{ ok: boolean }>(`select has_function_privilege('anon', 'public.update_my_profile(jsonb)', 'execute') as ok`)).rows[0].ok, false);
 });

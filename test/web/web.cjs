@@ -30,6 +30,8 @@ const site = http.createServer((req, res) => {
 const XSS = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script> <a href="javascript:window.__xss=3">a</a>';
 const sent = [];
 let chatN = 0;
+let profileRow = { plan: 'free', display_name: null, avatar_color: null, avatar_emoji: null, about: null, has_photo: false }, photoBytes = null;
+const usageDays = Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(0, 10), chat: i * 1000, guide: i % 2 ? 2000 : 0 }));
 async function mockServer(route) {
   const req = route.request();
   const u = new URL(req.url());
@@ -41,7 +43,18 @@ async function mockServer(route) {
   if (u.pathname === '/auth/v1/token') return json(200, { access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user: { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'web@example.com', app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: {}, created_at: new Date().toISOString() } });
   if (u.pathname === '/auth/v1/settings') return json(200, { external: {} });
   if (u.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
-  if (u.pathname.startsWith('/rest/v1/profiles')) return json(200, { plan: 'free' });
+  if (u.pathname.startsWith('/rest/v1/profiles')) return json(200, profileRow);
+  if (u.pathname === '/rest/v1/rpc/my_usage') return json(200, { budget: 300000, today: { chat: 90000, guide: 30000 }, days: usageDays, resets_at: new Date(Date.now() + 36e5).toISOString() });
+  if (u.pathname === '/rest/v1/rpc/update_my_profile') {
+    const { p } = JSON.parse(req.postData());
+    for (const k of Object.keys(p)) profileRow[k] = p[k] === '' ? null : p[k];
+    return json(200, true);
+  }
+  if (u.pathname.startsWith('/storage/v1/object')) {
+    if (req.method() === 'POST' || req.method() === 'PUT') { photoBytes = req.postDataBuffer(); return json(200, { Key: 'avatars/u1/avatar.jpg' }); }
+    if (req.method() === 'DELETE') { photoBytes = null; return json(200, []); }
+    return photoBytes ? route.fulfill({ status: 200, contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' }, body: photoBytes }) : json(404, { error: 'not found' });
+  }
   if (u.pathname === '/functions/v1/account') return json(200, { ok: true });
   if (u.pathname === '/functions/v1/connectors') {
     const b = JSON.parse(req.postData() || '{}');
@@ -94,6 +107,16 @@ async function mockServer(route) {
   check('no Mac permission buttons on the web', await page.isHidden('#perms'));
   await page.click('#ob2Next');
   await page.fill('#emailIn', 'web@example.com');
+  await page.fill('#passwordIn', 'correct-horse-battery9');
+  const before = sent.length;
+  await page.click('#signIn');
+  await page.click('#create');
+  await page.click('#google').catch(() => {}); // hidden when Google sign-in is off; the check is the same
+  check('signing in or creating an account needs the policy agreement first', sent.slice(before).every((x) => !x.path.startsWith('/auth/v1/token') && !x.path.startsWith('/auth/v1/signup'))
+    && /tick the box/.test(await page.textContent('#authMsg')) && await page.evaluate(() => document.activeElement.id === 'agree' && document.getElementById('agreeRow').classList.contains('missing')));
+  check('the agreement links to the privacy policy and terms', (await page.$$eval('#agreeText button', (b) => b.map((x) => x.textContent))).join('|') === 'Privacy policy|Terms of use');
+  await page.screenshot({ path: path.join(OUT, 'web-signin.png') });
+  await page.check('#agree');
   await page.fill('#passwordIn', 'correct-horse-battery9');
   await page.click('#signIn');
   // On the web, signing in lands straight in the chat (no extra "Start" step).
@@ -192,8 +215,38 @@ async function mockServer(route) {
   await page.waitForFunction(() => document.querySelectorAll('#thread .msg.assistant').length >= 1);
   const sk = JSON.parse(sent.filter((x) => x.path === '/functions/v1/guide').pop().body).skills.map((k) => k.name).sort().join(',');
   check('/pirate and the always-on plugin skill go with the message', sk === 'beginner,pirate', sk);
+  // ---------- usage and profile ----------
   await page.click('#account');
+  check('usage: today\'s share of the allowance', (await page.textContent('#usagePct')).startsWith('40%') && (await page.getAttribute('#meter', 'aria-valuenow')) === '40'
+    && /120,000 of 300,000 tokens/.test(await page.textContent('#usageDetail')), await page.textContent('#usageDetail'));
+  const bars = await page.$$eval('#usageChart svg rect', (r) => ({ chat: r.filter((x) => x.classList.contains('s1')).length, guide: r.filter((x) => x.classList.contains('s2')).length }));
+  check('usage: 30 days of chat and live-guide bars, numbers in a table', bars.chat === 29 && bars.guide === 15 && (await page.locator('#usageChart tbody tr').count()) === 29, JSON.stringify(bars));
+  await page.fill('#nameIn', 'Ana');
+  await page.fill('#emojiIn', '🦊');
+  await page.fill('#aboutIn', `I use a Mac. ${XSS}`);
+  await page.click('#swatches [role=radio]:nth-child(2)');
+  await page.keyboard.press('ArrowRight');
+  await page.click('#saveProfile');
+  await page.waitForFunction(() => document.getElementById('profileMsg').textContent === 'Saved.');
+  const saved = JSON.parse(sent.filter((x) => x.path === '/rest/v1/rpc/update_my_profile').pop().body).p;
+  check('profile: name, emoji, color and about are saved', saved.display_name === 'Ana' && saved.avatar_emoji === '🦊' && saved.avatar_color === '#b45309' && saved.about.startsWith('I use a Mac'), JSON.stringify(saved));
+  await page.waitForFunction(() => document.getElementById('email').textContent === 'Ana');
+  check('profile: the sidebar shows the name and the emoji on the chosen color', (await page.textContent('#avatar')) === '🦊' && (await page.$eval('#avatar', (a) => getComputedStyle(a).backgroundColor)) === 'rgb(180, 83, 9)');
+  check('profile: the greeting uses the name', (await page.textContent('#greet')).endsWith(', Ana'));
+  check('profile: the about text is shown as text, never run', (await page.inputValue('#aboutIn')).includes('<script>') && await page.evaluate(() => window.__xss) === undefined);
+  const refused = await page.evaluate(async () => [await mg.invoke('profile:set', { avatar_color: 'red;background:url(x)' }), await mg.invoke('profile:set', { display_name: 'x'.repeat(51) }), await mg.invoke('profile:photo', 'PHN2Zz4=')]);
+  check('profile: bad colors, long names and non-JPEG photos are refused here', refused.every((r) => r.ok === false), JSON.stringify(refused));
+  await page.evaluate(() => mg.invoke('profile:set', { plan: 'pro', display_name: 'Ana' }));
+  check('profile: the plan can\'t be changed through the profile', !('plan' in JSON.parse(sent.filter((x) => x.path === '/rest/v1/rpc/update_my_profile').pop().body).p));
+  const png = fs.readFileSync(path.join(__dirname, '../../web/apple-touch-icon.png'));
+  await page.setInputFiles('#photoFile', { name: 'me.png', mimeType: 'image/png', buffer: png });
+  await page.waitForFunction(() => document.querySelector('#avatar img')?.src.startsWith('data:image/jpeg;base64,'));
+  check('profile: a photo is re-saved as a JPEG, uploaded and shown', photoBytes?.[0] === 0xff && photoBytes[1] === 0xd8 && profileRow.has_photo === true && await page.isVisible('#photoRemove'));
+  await page.click('#photoRemove');
+  await page.waitForFunction(() => !document.querySelector('#avatar img'));
+  check('profile: removing the photo deletes it and goes back to the emoji', photoBytes === null && profileRow.has_photo === false && (await page.textContent('#avatar')) === '🦊');
   await page.screenshot({ path: path.join(OUT, 'web-settings.png') });
+  await page.locator('#usageSection').screenshot({ path: path.join(OUT, 'web-usage.png') });
 
   // ---------- what this browser keeps ----------
   const stored = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
@@ -219,7 +272,7 @@ async function mockServer(route) {
   await p2.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));
   await p2.screenshot({ path: path.join(OUT, 'web-phone-welcome.png') });
   await p2.click('#ob1Next'); await p2.click('#ob2Next');
-  await p2.fill('#emailIn', 'web@example.com'); await p2.fill('#passwordIn', 'correct-horse-battery9');
+  await p2.fill('#emailIn', 'web@example.com'); await p2.fill('#passwordIn', 'correct-horse-battery9'); await p2.check('#agree');
   await p2.click('#signIn');
   await p2.waitForFunction(() => document.getElementById('onboarding').classList.contains('hidden'));
   const sideBefore = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().right);
