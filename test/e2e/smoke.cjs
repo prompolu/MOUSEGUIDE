@@ -99,10 +99,14 @@ const lastImage = (msg) => {
     await page.close();
   };
 
+  const env = { ...process.env, MOUSEGUIDE_SUPABASE_URL: url, MOUSEGUIDE_SUPABASE_ANON_KEY: 'anon' };
+  // macOS finds the Keychain through HOME (without it, a blocking "keychain not found" dialog), so there only the
+  // data folder moves.
+  if (process.platform !== 'darwin') Object.assign(env, { HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), APPDATA: path.join(home, 'AppData') });
   const launch = () => electron.launch({
     executablePath: require(path.join(ROOT, 'node_modules', 'electron')),
-    args: [ROOT, '--no-sandbox'],
-    env: { ...process.env, MOUSEGUIDE_SUPABASE_URL: url, MOUSEGUIDE_SUPABASE_ANON_KEY: 'anon', HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), APPDATA: path.join(home, 'AppData') },
+    args: [ROOT, '--no-sandbox', `--user-data-dir=${path.join(home, 'userData')}`],
+    env,
   });
 
   // First launch only finds the display id and settings folder, so a private zone can be saved before the real run:
