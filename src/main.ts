@@ -113,10 +113,10 @@ function openMain() {
   const area = screen.getPrimaryDisplay().workAreaSize; // room for all three columns, but never bigger than the screen
   mainWin = new BrowserWindow({
     width: Math.min(1280, area.width), height: Math.min(800, area.height), minWidth: 760, minHeight: 520, show: false, title: 'MouseGuide',
-    backgroundColor: dark ? '#1e1e1e' : '#ffffff',
+    backgroundColor: dark ? '#15171a' : '#f1f0ec',
     ...(mac
       ? { titleBarStyle: 'hiddenInset' as const }
-      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: dark ? '#1e1e1e' : '#ffffff', symbolColor: dark ? '#e8e8e8' : '#1f1f1f', height: 36 } }),
+      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: dark ? '#15171a' : '#f1f0ec', symbolColor: dark ? '#f1f0ec' : '#15171a', height: 36 } }),
     webPreferences,
   });
   mainWin.loadFile(page('main'));
@@ -127,7 +127,7 @@ function openMain() {
 nativeTheme.on('updated', () => {
   if (!mainWin || mainWin.isDestroyed() || mac) return;
   const dark = nativeTheme.shouldUseDarkColors;
-  mainWin.setTitleBarOverlay({ color: dark ? '#1e1e1e' : '#ffffff', symbolColor: dark ? '#e8e8e8' : '#1f1f1f' });
+  mainWin.setTitleBarOverlay({ color: dark ? '#15171a' : '#f1f0ec', symbolColor: dark ? '#f1f0ec' : '#15171a' });
 });
 
 // Mini-question: next to the bubble when opened from it, else near the top of the screen the mouse is on.
@@ -335,7 +335,7 @@ function buildTray() {
   // A small filled circle drawn in code, so the app ships without image files.
   const size = 32, bmp = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    if (Math.hypot(x - 15.5, y - 15.5) <= 13) bmp.writeUInt32LE(0xff2f5da8, (y * size + x) * 4); // bytes B,G,R,A = #2f5da8
+    if (Math.hypot(x - 15.5, y - 15.5) <= 13) bmp.writeUInt32LE(0xff765333, (y * size + x) * 4); // bytes B,G,R,A = #765333 (bronze)
   }
   const icon = nativeImage.createFromBitmap(bmp, { width: size, height: size }).resize({ width: 16, height: 16 });
   if (mac) icon.setTemplateImage(true);

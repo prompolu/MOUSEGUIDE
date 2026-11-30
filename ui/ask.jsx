@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Box, IconButton, InputBase, Paper, Typography } from '@mui/material';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
-import { COLORS, Themed, enter, motion } from './theme.jsx';
+import { Themed, enter } from './theme.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -28,7 +28,7 @@ function Ask() {
           <InputBase id="question" inputRef={ref} fullWidth multiline maxRows={5} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={S.homePlaceholder} sx={{ fontSize: 16 }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
           <IconButton id="go" type="submit" aria-label={S.go}
-            sx={{ width: 40, height: 40, color: '#fff', backgroundImage: (t) => `linear-gradient(110deg, ${t.palette.primary.main}, ${COLORS.light.secondary}, ${t.palette.primary.main})`, backgroundSize: '200% 100%', '&:hover': { animation: `${motion.sheen} 1.2s linear infinite` } }}>
+            sx={{ width: 40, height: 40, color: 'secondary.contrastText', bgcolor: 'secondary.main', transition: 'transform .15s', '&:hover': { bgcolor: 'secondary.dark', transform: 'scale(1.06)' } }}>
             <ArrowUpwardIcon />
           </IconButton>
         </Paper>

@@ -10,13 +10,13 @@ import { Themed, motion } from './theme.jsx';
 const mg = window.mg;
 const S = mg.strings;
 document.documentElement.lang = S.lang;
-const GUIDE = '#026fb0', WARN = '#c62828';
+const GUIDE = '#765333', WARN = '#c62828'; // bronze, with a white edge so it shows on any app
 const ringPulse = keyframes`0% { transform: scale(.7); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; }`;
 const dash = keyframes`to { stroke-dashoffset: -18; }`;
 const bob = keyframes`50% { transform: translate(var(--dx, 0), var(--dy, 12px)); }`;
 const ringSx = (warn) => ({
   position: 'absolute', width: 46, height: 46, m: '-23px 0 0 -23px', border: `3px solid ${warn ? WARN : GUIDE}`, borderRadius: '50%', zIndex: 3,
-  boxShadow: `0 0 0 4px ${warn ? 'rgba(198,40,40,.25)' : 'rgba(2,111,176,.25)'}`,
+  boxShadow: `0 0 0 4px ${warn ? 'rgba(198,40,40,.25)' : 'rgba(118,83,51,.28)'}`,
   animation: `${ringPulse} 1.3s ease-out infinite`,
 });
 const t = (p) => `translate(${p.x - 3}px, ${p.y - 2}px)`; // arrow tip sits on the point
@@ -104,11 +104,11 @@ function Overlay() {
       </Paper>
       <Paper id="status" key={`s${text}`} role="status" aria-live="polite" className={`${mode === 'status' || mode === 'finish' ? '' : 'hidden'} ${mode === 'finish' ? 'final' : ''}`}
         elevation={8} sx={{ position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)', maxWidth: 520, px: 2.2, py: 1.2, borderRadius: 6, zIndex: 7, whiteSpace: 'pre-wrap',
-          ...(mode === 'finish' ? { bgcolor: '#fff', color: '#1f1f1f', border: `2px solid ${GUIDE}` } : { bgcolor: '#263238', color: '#fff' }), animation: `${motion.pop} 320ms both` }}>{text}</Paper>
+          ...(mode === 'finish' ? { bgcolor: '#fff', color: '#1f1f1f', border: `2px solid ${GUIDE}` } : { bgcolor: '#15171a', color: '#fff' }), animation: `${motion.pop} 320ms both` }}>{text}</Paper>
       <Box id="controls" ref={controlsEl} className={mode === 'none' ? 'hidden' : ''} onMouseEnter={() => mg.send('overlay:interactive', true)} onMouseLeave={() => mg.send('overlay:interactive', false)}
         sx={{ position: 'absolute', right: 16, bottom: 16, display: 'flex', gap: 1, zIndex: 8 }}>
         <Button id="retry" className={mode === 'step' ? '' : 'hidden'} variant="contained" color="secondary" sx={{ borderRadius: 5, boxShadow: 4 }} onClick={() => mg.send('overlay:control', 'retry')}>{S.notWorking}</Button>
-        <Button id="stop" variant="contained" sx={{ borderRadius: 5, bgcolor: '#263238', color: '#fff', boxShadow: 4, '&:hover': { bgcolor: '#37474f' } }} aria-label={mode === 'finish' ? S.stop : undefined}
+        <Button id="stop" variant="contained" sx={{ borderRadius: 5, bgcolor: '#15171a', color: '#fff', boxShadow: 4, '&:hover': { bgcolor: '#2b2e33' } }} aria-label={mode === 'finish' ? S.stop : undefined}
           onClick={() => mg.send('overlay:control', 'stop')}>{mode === 'finish' ? '✕' : S.stop}</Button>
       </Box>
     </Box>

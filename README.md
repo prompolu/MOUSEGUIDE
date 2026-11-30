@@ -74,10 +74,10 @@ Access: only accounts listed in the `admins` table, checked by the `admin` serve
 ## Interface
 
 - **Floating bubble:** a round blue button that stays on screen. Click it to ask, drag it to move it (it sticks to the nearest side), right-click it for *Open MouseGuide*, *Hide the bubble* and *Quit*. A turning ring shows while a guide is running.
-- **Main window:** React + MUI (Material UI) in slate and sky blue, with lively motion that switches off under "reduce motion"; the reasons behind colors, type, icons and each animation are in [DESIGN.md](DESIGN.md). Light, dark or follow the computer (Settings → General → Appearance).
-  - Slate rail on the left: Chat, Skills, Settings, today's allowance ring and the account.
+- **Main window:** React + MUI in the PROMPOLU look (warm off-white, near-black and bronze; Anton titles, DM Sans text), with lively motion that switches off under "reduce motion"; the reasons behind colors, type, icons and each animation are in [DESIGN.md](DESIGN.md). Light, dark or follow the computer (Settings → General → Appearance).
+  - Near-black rail on the left: Chat, Skills, Settings, today's allowance ring and the account.
   - Conversation list: search, an All / Guides / Chats filter, groups by day, and how each guide went.
-  - Centre: a greeting and the question box, with suggestions and recent conversations under it (arrow keys choose, Enter asks); in a conversation, the messages with the question box at the bottom.
+  - Centre: a big greeting, with the question box at the bottom of the screen; in a conversation, the messages above it.
   - Guide panel on the right (wide windows): the task, the screenshot with the first click circled, the steps as a checklist, and the live-guide button. On the home screen it shows today's allowance, the Google connection and skills.
   - *Settings*, one category at a time from the list on the left:
     - **Account:** plan, *Upgrade to Pro* or *Manage subscription*, *Sign out*.

@@ -225,7 +225,7 @@ async function mockServer(route) {
   await page.waitForFunction(() => document.querySelectorAll('#thread .msg.assistant').length >= 1);
   const sk = JSON.parse(sent.filter((x) => x.path === '/functions/v1/guide').pop().body).skills.map((k) => k.name).sort().join(',');
   check('/pirate and the always-on plugin skill go with the message', sk === 'beginner,pirate', sk);
-  // ---------- conversation list: search, filter, and the home question box's keys ----------
+  // ---------- conversation list: search and filter; the home question box ----------
   await page.fill('#searchChats', 'pirate');
   check('search finds conversations by title', (await page.locator('#history .conv').count()) === 1 && (await page.textContent('#history .conv')).includes('/pirate'));
   await page.fill('#searchChats', '');
@@ -236,14 +236,7 @@ async function mockServer(route) {
   check('the Chats filter says when nothing matches', /No conversation matches/.test(await page.textContent('#history')));
   await page.click('#filter button[value="all"]');
   await page.click('#new');
-  await page.focus('#question');
-  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
-  const picked = await page.evaluate(() => [...document.querySelectorAll('#options .Mui-selected')].map((e) => e.id));
-  await page.keyboard.press('Escape');
-  const cleared = await page.locator('#options .Mui-selected').count();
-  check('arrow keys choose a suggestion in the question box, Esc lets go', picked.join() === 'opt-1' && cleared === 0, picked.join());
-  const rows = await page.locator('#options .recent').count();
-  check('the question box lists recent conversations under the suggestions', rows === 2, String(rows));
+  check('the home question box has no suggestions; it sits at the bottom of the screen', !(await page.$('#options')) && await page.evaluate(() => innerHeight - document.getElementById('compose').getBoundingClientRect().bottom < 140));
   // ---------- usage and profile ----------
   await page.click('#usageRing');
   check('the rail\'s usage ring opens the usage page', await page.isVisible('#usageSection'));
@@ -326,7 +319,7 @@ async function mockServer(route) {
   check('phone: every control is at least 44 px (home, menu, settings)', !smallHome.length && !smallMenu.length && !smallSettings.length, [...smallHome, ...smallMenu, ...smallSettings].join(', '));
   await p2.click('[data-cat="general"]'); await p2.waitForTimeout(300);
   await p2.selectOption('#theme', 'dark');
-  check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(18, 18, 18)' && localStorage.getItem('mg.theme') === '"dark"'));
+  check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(21, 23, 26)' && localStorage.getItem('mg.theme') === '"dark"'));
   await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-dark-settings.png') });
   await p2.selectOption('#theme', 'system');

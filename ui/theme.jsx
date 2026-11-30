@@ -1,16 +1,23 @@
-// MouseGuide's look for every window: Material (MUI) in slate + sky blue, light or dark, with lively but short
-// motion that switches off when the computer asks for reduced motion. Reasons are in DESIGN.md.
+// MouseGuide's look for every window: MUI in the PROMPOLU style (warm off-white, near-black, bronze; Anton titles,
+// DM Sans text, IBM Plex Mono details), light or dark, with lively but short motion that switches off when the
+// computer asks for reduced motion. No blue anywhere. Reasons are in DESIGN.md.
 import React, { useEffect, useMemo, useState } from 'react';
 import { createTheme, CssBaseline, GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
 import { keyframes } from '@mui/system';
-import '@fontsource/roboto/400.css';
-import '@fontsource/roboto/500.css';
-import '@fontsource/roboto/700.css';
+import '@fontsource/anton/400.css';
+import '@fontsource/dm-sans/400.css';
+import '@fontsource/dm-sans/500.css';
+import '@fontsource/dm-sans/600.css';
+import '@fontsource/dm-sans/700.css';
+import '@fontsource/ibm-plex-mono/400.css';
 
+// ink: text and the dark sections; bronze: what to press (tan on dark, where bronze is too dim to read).
 export const COLORS = {
-  light: { primary: '#37474f', secondary: '#026fb0', bg: '#f4f6f7', paper: '#ffffff', field: '#8c8c8c', chat: '#37474f', guide: '#026fb0', rail: '#37474f' },
-  dark: { primary: '#b0bec5', secondary: '#4fc3f7', bg: '#121212', paper: '#1e1e1e', field: '#7a7a7a', chat: '#b0bec5', guide: '#4fc3f7', rail: '#1c262b' },
+  light: { primary: '#15171a', secondary: '#765333', bg: '#f1f0ec', paper: '#fbfaf7', text2: '#5d5952', line: '#d6d0c6', field: '#958d81', chat: '#15171a', guide: '#765333', rail: '#15171a' },
+  dark: { primary: '#f1f0ec', secondary: '#c7b396', bg: '#15171a', paper: '#202327', text2: '#cfc8bd', line: 'rgba(241,240,236,.16)', field: '#8a847b', chat: '#e8e1d6', guide: '#c7b396', rail: '#0b0c0e' },
 };
+export const FONTS = { title: 'Anton, Impact, "Arial Narrow", sans-serif', text: '"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif', mono: '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace' };
+const title = { fontFamily: FONTS.title, fontWeight: 400, textTransform: 'uppercase', letterSpacing: '-0.01em', lineHeight: 1.02 };
 
 // Shared motion, used across windows. Each runs once (or while something is loading).
 export const motion = {
@@ -34,13 +41,24 @@ export function makeTheme(dark) {
       primary: { main: c.primary },
       secondary: { main: c.secondary },
       background: { default: c.bg, paper: c.paper },
+      text: { primary: dark ? '#f1f0ec' : '#15171a', secondary: c.text2 },
+      divider: c.line,
       error: { main: dark ? '#ff8a80' : '#c62828' },
       success: { main: dark ? '#81c784' : '#2e7d32' },
     },
-    shape: { borderRadius: 10 },
-    typography: { fontFamily: 'Roboto, system-ui, -apple-system, "Segoe UI", sans-serif', button: { textTransform: 'none', fontWeight: 500 } },
+    shape: { borderRadius: 12 },
+    typography: {
+      fontFamily: FONTS.text, h1: title, h2: title, h3: title, h4: title, h5: title, h6: title,
+      overline: { fontWeight: 600, letterSpacing: '.18em', fontSize: 11, color: c.secondary },
+      // Filled and outlined buttons speak in the title face, like the website; text buttons stay plain links.
+      button: { fontFamily: FONTS.title, fontWeight: 400, textTransform: 'uppercase', letterSpacing: '.05em', fontSize: 15 },
+    },
     components: {
-      MuiButton: { defaultProps: { disableElevation: true } },
+      MuiButton: {
+        defaultProps: { disableElevation: true },
+        styleOverrides: { root: { borderRadius: 99, paddingInline: 20 } },
+        variants: [{ props: { variant: 'text' }, style: { fontFamily: FONTS.text, fontWeight: 600, textTransform: 'none', letterSpacing: 0, fontSize: 14 } }],
+      },
       // Text fields need a 3:1 edge so people can find them (MUI's default is fainter).
       MuiOutlinedInput: { styleOverrides: { notchedOutline: { borderColor: c.field } } },
       MuiCard: { defaultProps: { variant: 'outlined' } },
@@ -88,10 +106,10 @@ export function Themed({ children, background }) {
   );
 }
 
-// The pointer-in-a-circle logo (unchanged from the app icon).
+// The pointer-in-a-circle logo, in bronze like the app icon.
 export const Logo = ({ size = 30, sx }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: 'none', ...sx }}>
-    <circle cx="12" cy="12" r="11" fill="#2f5da8" />
+    <circle cx="12" cy="12" r="11" fill="#765333" />
     <path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" fill="#fff" />
   </svg>
 );

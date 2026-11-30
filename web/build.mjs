@@ -45,7 +45,7 @@ cpSync(`${root}renderer/ui`, `${out}ui`, { recursive: true, filter: (f) => !/[/\
 copyFileSync(`${root}web/bridge.js`, `${out}bridge.js`);
 copyFileSync(`${root}web/apple-touch-icon.png`, `${out}apple-touch-icon.png`);
 for (const f of ['connected.html', 'connected.js']) copyFileSync(`${root}web/${f}`, out + f); // where Google sends people back // iPhone "Add to Home Screen" ignores SVG icons
-writeFileSync(`${out}icon.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#2f5da8"/><path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" fill="#fff"/></svg>\n');
+writeFileSync(`${out}icon.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#765333"/><path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" fill="#fff"/></svg>\n');
 writeFileSync(`${out}.nojekyll`, '');
 
 // The owner dashboard: its own page, sharing the site's config, Supabase client and theme.

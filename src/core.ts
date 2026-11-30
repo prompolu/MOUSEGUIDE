@@ -322,7 +322,7 @@ export function cleanAttachments(v: unknown): Attachment[] | null {
 }
 
 // ---------- profile ----------
-export const AVATAR_COLORS = ['#2f5da8', '#0f766e', '#b45309', '#9d174d', '#4338ca', '#15803d', '#b91c1c', '#475569'];
+export const AVATAR_COLORS = ['#0f766e', '#b45309', '#9d174d', '#765333', '#15803d', '#b91c1c', '#5d5952', '#15171a'];
 // Profile fields a page may send: only these, within the server's limits.
 export function cleanProfile(v: unknown): Record<string, string> | null {
   if (!v || typeof v !== 'object') return null;
