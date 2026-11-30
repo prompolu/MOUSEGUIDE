@@ -146,12 +146,12 @@ jobs:
       # workflow, on a push or manual run of main / the release branch / a version tag (never pull requests).
       # The very first build creates the key and stores it; an existing key is never replaced.
       - name: Get MouseGuide's macOS signing key
-        if: runner.os == 'macOS' && github.event_name != 'pull_request' && vars.MOUSEGUIDE_SUPABASE_URL != ''
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
         shell: bash
-        env:
-          FN: ${{ vars.MOUSEGUIDE_SUPABASE_URL }}/functions/v1/signing-key
         run: |
           set -euo pipefail
+          FN="$(jq -r .supabaseUrl mouseguide.config.json)/functions/v1/signing-key" # the same server the app uses
+          case "$FN" in https://*.supabase.co/functions/v1/signing-key) ;; *) echo "::error::No Supabase URL in mouseguide.config.json"; exit 1 ;; esac
           out="$RUNNER_TEMP/signing-key.json"
           oidc() { curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=mouseguide-signing" | jq -r .value; }
           # The GitHub token is never printed (curl -sS shows no headers); it is valid for minutes, for this audience only.
@@ -205,7 +205,7 @@ jobs:
           npx electron-builder ${{ matrix.target }} --publish never
       # The in-app updater installs a downloaded version only if it carries this same signature: check it does.
       - name: Check the Mac app's signature
-        if: runner.os == 'macOS' && env.MG_SIGN_IDENTITY != ''
+        if: runner.os == 'macOS' && github.event_name != 'pull_request' # an unsigned Mac build must never pass unnoticed
         shell: bash
         run: |
           set -euo pipefail
