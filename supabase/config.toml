@@ -5,7 +5,7 @@ project_id = "mouseguide"
 enable_signup = true
 minimum_password_length = 8
 password_requirements = "letters_digits"
-additional_redirect_urls = ["mouseguide://auth-callback"] # Google / Apple sign-in returns to the app
+additional_redirect_urls = ["mouseguide://auth-callback", "https://prompolu.github.io/MOUSEGUIDE/"] # Google / Apple sign-in returns to the app
 
 [auth.email]
 enable_signup = true

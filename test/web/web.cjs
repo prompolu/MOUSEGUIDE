@@ -1,0 +1,190 @@
+// Drives the website version (site/, built by web/build.mjs) in a real browser, with the server mocked:
+// sign-in, web-only texts and settings, chat, a shared screenshot with the first click circled, the live-guide
+// button sending people to the desktop app, phone layout, and the security basics (CSP, no framing, HTML injection,
+// nothing sensitive left in the browser after deleting the account).
+//   npm run build && node web/build.mjs && node test/web/web.cjs
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium, devices } = require('playwright');
+
+const ROOT = path.join(__dirname, '..', '..');
+const SITE = path.join(ROOT, 'site');
+const OUT = process.env.E2E_OUT || path.join(os.tmpdir(), 'mouseguide-web');
+fs.mkdirSync(OUT, { recursive: true });
+const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'mouseguide.config.json'), 'utf8'));
+const results = [];
+const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
+
+// The site, served under /MOUSEGUIDE/ like GitHub Pages.
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const site = http.createServer((req, res) => {
+  const p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/MOUSEGUIDE\/?/, '/');
+  const file = path.join(SITE, p === '/' ? 'index.html' : p);
+  if (!file.startsWith(SITE) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+});
+
+const XSS = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script> <a href="javascript:window.__xss=3">a</a>';
+const sent = [];
+let chatN = 0;
+async function mockServer(route) {
+  const req = route.request();
+  const u = new URL(req.url());
+  const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+  sent.push({ path: u.pathname, body: req.postData() ?? '' });
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const token = `${b64({ alg: 'HS256' })}.${b64({ sub: 'u1', exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated', email: 'web@example.com' })}.sig`;
+  if (u.pathname === '/auth/v1/token') return json(200, { access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user: { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'web@example.com', app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: {}, created_at: new Date().toISOString() } });
+  if (u.pathname === '/auth/v1/settings') return json(200, { external: {} });
+  if (u.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+  if (u.pathname.startsWith('/rest/v1/profiles')) return json(200, { plan: 'free' });
+  if (u.pathname === '/functions/v1/account') return json(200, { ok: true });
+  if (u.pathname === '/functions/v1/guide') {
+    chatN++;
+    if (chatN === 1) return json(200, { reply: { kind: 'answer', text: `Hello ${XSS}\n- item ${XSS}` } });
+    return json(200, { reply: { kind: 'howto', task: 'Insert a heading', steps: ['Click **Insert**', 'Click Heading'], text: 'Here is how.', point: { x: 250, y: 500 } } });
+  }
+  return json(404, { error: 'not mocked' });
+}
+
+(async () => {
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const URL_ = `http://127.0.0.1:${site.address().port}/MOUSEGUIDE/`;
+  const browser = await chromium.launch();
+
+  // A computer-sized browser, with no screen-capture API so the photo picker path is used (as on phones).
+  const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  await ctx.addInitScript(() => {
+    window.__opened = [];
+    window.open = (u) => { window.__opened.push(u); return null; };
+    if (navigator.mediaDevices) navigator.mediaDevices.getDisplayMedia = undefined;
+  });
+  await ctx.route(`${cfg.supabaseUrl}/**`, mockServer);
+  await ctx.route('https://api.pwnedpasswords.com/**', (r) => r.fulfill({ status: 200, body: '00000000000000000000000000000000000:0' }));
+  const page = await ctx.newPage();
+  const csp = [];
+  page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) csp.push(m.text()); });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(URL_);
+
+  // ---------- first run with the web's own texts ----------
+  await page.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));
+  const welcome = await page.textContent('#welcomeText');
+  check('welcome text describes the web version', /desktop app/i.test(welcome), welcome.slice(0, 80));
+  await page.click('#ob1Next');
+  const sentText = await page.textContent('#privacySent');
+  check('privacy step says what the web version really sends', /only when you choose to share/i.test(sentText));
+  check('no Mac permission buttons on the web', await page.isHidden('#perms'));
+  await page.click('#ob2Next');
+  await page.fill('#emailIn', 'web@example.com');
+  await page.fill('#passwordIn', 'correct-horse-battery9');
+  await page.click('#signIn');
+  // On the web, signing in lands straight in the chat (no extra "Start" step).
+  await page.waitForFunction(() => document.getElementById('onboarding').classList.contains('hidden'));
+  check('signed in', (await page.textContent('#email')) === 'web@example.com');
+  check('home note is the web privacy note', /stay in this browser/i.test(await page.textContent('#homeNote')));
+  await page.screenshot({ path: path.join(OUT, 'web-home.png') });
+
+  // ---------- chat: HTML in answers stays text ----------
+  await page.fill('#question', 'Hi <img src=x onerror="window.__xss=9">');
+  await page.press('#question', 'Enter');
+  await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Hello'));
+  const dom = await page.evaluate(() => ({ xss: window.__xss, bad: document.querySelectorAll('#thread img, #thread script, #history img').length, js: [...document.querySelectorAll('a[href]')].filter((a) => !/^(https?:|#)/.test(a.getAttribute('href'))).length }));
+  check('injected HTML/JS in answers and titles never runs', dom.xss === undefined && dom.bad === 0 && dom.js === 0, JSON.stringify(dom));
+
+  // ---------- a shared screenshot, with the first click circled ----------
+  const shot = path.join(OUT, 'shared.png');
+  await page.screenshot({ path: shot });
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#share')]);
+  await chooser.setFiles(shot);
+  await page.waitForFunction(() => document.getElementById('share').getAttribute('aria-pressed') === 'true');
+  check('share note says a screenshot is attached', /attached/i.test(await page.textContent('#shareNote')));
+  await page.fill('#question', 'How do I insert a heading?');
+  await page.press('#question', 'Enter');
+  await page.waitForSelector('#thread figure.shot img');
+  const req = JSON.parse(sent.filter((s) => s.path === '/functions/v1/guide').pop().body);
+  const img = req.messages[req.messages.length - 1].image ?? '';
+  check('the screenshot went with the message as a JPEG', img.startsWith('/9j/') && img.length > 1000, `${img.length} chars`);
+  const ring = await page.evaluate(() => { const r = document.querySelector('#thread .shot .ring'); return { left: r.style.left, top: r.style.top, src: document.querySelector('#thread .shot img').src.slice(0, 23) }; });
+  check('the first click is circled at the right spot', ring.left === '25%' && ring.top === '50%' && ring.src === 'data:image/jpeg;base64,', JSON.stringify(ring));
+  await page.screenshot({ path: path.join(OUT, 'web-shot-marker.png') });
+
+  // ---------- live guide → desktop app; written steps work ----------
+  const liveLabel = await page.textContent('#thread .choice .btn');
+  await page.click('#thread .choice .btn');
+  const opened = await page.evaluate(() => window.__opened.splice(0));
+  check('"Live guide" sends people to the desktop app download', /desktop app/i.test(liveLabel) && opened[0] === 'https://github.com/prompolu/MOUSEGUIDE/releases/latest', `${liveLabel} → ${opened[0]}`);
+  await page.click('#thread .choice .btn.secondary');
+  await page.waitForFunction(() => document.querySelectorAll('#thread .choice ol li').length === 2);
+  check('written steps show', true);
+  await page.evaluate(() => window.mg.invoke('link:open', 'https://evil.example/'));
+  await page.evaluate(() => window.mg.invoke('link:open', 'javascript:alert(1)'));
+  check('untrusted links are refused', (await page.evaluate(() => window.__opened.length)) === 0);
+
+  // ---------- desktop-only settings are hidden ----------
+  await page.click('#account');
+  const hidden = await page.evaluate(() => ['loginRow', 'zonesRow', 'shortcutRow', 'permsSection'].map((id) => document.getElementById(id).classList.contains('hidden')));
+  check('desktop-only settings (login, private zones, shortcut, permissions) are hidden', hidden.every(Boolean), JSON.stringify(hidden));
+  check('version reads "MouseGuide for the web"', (await page.textContent('#version')) === 'MouseGuide for the web');
+  await page.screenshot({ path: path.join(OUT, 'web-settings.png') });
+
+  // ---------- what this browser keeps ----------
+  const stored = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
+  check('screenshots are never stored in the browser', !stored.includes('/9j/') && !stored.includes('data:image'));
+  check('conversations are kept in this browser', stored.includes('How do I insert a heading?'));
+  check('the bridge is frozen (other scripts can\'t replace it)', await page.evaluate(() => { try { window.mg = {}; } catch { /* strict */ } return Object.isFrozen(window.mg) && window.mg.platform === 'web'; }));
+
+  // ---------- deleting the account wipes this browser ----------
+  await page.click('#deleteBtn');
+  await page.fill('#deletePassword', 'correct-horse-battery9');
+  await page.click('#deleteConfirm');
+  await page.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));
+  const after = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('mg.')));
+  check('deleting the account removes conversations, key and session from the browser', after.length === 0, after.join(',') || 'nothing left');
+  check('no CSP violations during normal use', csp.length === 0, csp[0] ?? '');
+  check('no page errors', errors.length === 0, errors[0] ?? '');
+
+  // ---------- phones ----------
+  const phone = await browser.newContext({ ...devices['iPhone 13'] });
+  await phone.route(`${cfg.supabaseUrl}/**`, mockServer);
+  const p2 = await phone.newPage();
+  await p2.goto(URL_);
+  await p2.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));
+  await p2.screenshot({ path: path.join(OUT, 'web-phone-welcome.png') });
+  await p2.click('#ob1Next'); await p2.click('#ob2Next');
+  await p2.fill('#emailIn', 'web@example.com'); await p2.fill('#passwordIn', 'correct-horse-battery9');
+  await p2.click('#signIn');
+  await p2.waitForFunction(() => document.getElementById('onboarding').classList.contains('hidden'));
+  const sideBefore = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().right);
+  const noScroll = await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  await p2.screenshot({ path: path.join(OUT, 'web-phone-home.png') });
+  await p2.click('#menu');
+  await p2.waitForTimeout(400);
+  const sideAfter = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().left);
+  check('phone: sidebar hidden until the menu button opens it', sideBefore <= 0 && sideAfter >= 0, `${sideBefore} → ${sideAfter}`);
+  await p2.screenshot({ path: path.join(OUT, 'web-phone-menu.png') });
+  await p2.mouse.click(370, 400); // tap outside the sidebar
+  await p2.waitForTimeout(400);
+  check('phone: tapping outside closes the sidebar', (await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().right)) <= 0);
+  check('phone: no sideways scrolling', noScroll);
+
+  // ---------- another site can't frame it ----------
+  const evil = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(`<iframe id="f" src="${URL_}" width="800" height="600"></iframe>`); });
+  await new Promise((r) => evil.listen(0, '127.0.0.1', r));
+  const p3 = await ctx.newPage();
+  await p3.goto(`http://localhost:${evil.address().port}/`);
+  await p3.waitForTimeout(1500);
+  const framed = await p3.frames()[1]?.evaluate(() => !!document.getElementById('app')).catch(() => false);
+  check('the site refuses to run inside another site\'s frame', framed === false);
+  evil.close();
+
+  await browser.close();
+  site.close();
+  console.log(`\n${results.filter(Boolean).length}/${results.length} passed. Screenshots in ${OUT}`);
+  process.exit(results.every(Boolean) ? 0 : 1);
+})().catch((e) => { console.error('WEB TEST CRASHED:', e); process.exit(2); });

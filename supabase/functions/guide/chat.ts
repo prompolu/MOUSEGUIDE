@@ -5,7 +5,8 @@
 type Any = any;
 
 export interface ChatMessage { role: 'user' | 'assistant'; text: string; image?: string }
-export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task: string; steps: string[]; text: string };
+export type Point = { x: number; y: number }; // 0–1000 across and down the shared screenshot
+export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task: string; steps: string[]; text: string; point?: Point };
 
 const MAX_MESSAGES = 60;
 const MAX_TEXT = 8_000;          // per message
@@ -37,7 +38,7 @@ export const CHAT_SYSTEM = (rules: string) => `You are MouseGuide, a friendly as
 
 When the user asks how to do something on their computer (in an app, a website, or the system settings), don't answer with text: call offer_guide with the task and short written steps. The app will then ask whether they want a live guide on their screen or the written steps.
 
-If a screenshot is attached, it's the user's screen, shared on purpose for this question.
+If a screenshot is attached, it's the user's screen, shared on purpose for this question. With offer_guide, also set point to the center of the first thing to click on that screenshot, if it's visible there.
 
 ${rules}`;
 
@@ -50,6 +51,12 @@ const OFFER_GUIDE = {
       task: { type: 'string', description: 'The task in a few words, as the user would ask it, e.g. "Add page numbers in Word".' },
       steps: { type: 'array', items: { type: 'string' }, description: 'Short written steps, one action each, naming buttons as they appear on screen.' },
       intro: { type: 'string', description: 'One short sentence before the choice, in the user\'s language.' },
+      point: {
+        type: 'object',
+        description: 'Only when a screenshot is attached: the center of the first thing to click, from 0 (left/top) to 1000 (right/bottom) of the screenshot. Omit if it isn\'t visible.',
+        properties: { x: { type: 'integer' }, y: { type: 'integer' } },
+        required: ['x', 'y'],
+      },
     },
     required: ['task', 'steps'],
   },
@@ -79,7 +86,10 @@ export function chatReplyFromGemini(data: Any): ChatReply {
 
 export function howto(args: Any, text = ''): ChatReply {
   const steps = (Array.isArray(args?.steps) ? args.steps : []).map((s: unknown) => clean(s, 500)).filter(Boolean).slice(0, 30);
-  return { kind: 'howto', task: clean(args?.task, 300), steps, text: clean(args?.intro, 500) || text.slice(0, 500) };
+  const p = args?.point;
+  const ok = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000;
+  const point = p && ok(p.x) && ok(p.y) ? { x: Math.round(p.x), y: Math.round(p.y) } : undefined;
+  return { kind: 'howto', task: clean(args?.task, 300), steps, text: clean(args?.intro, 500) || text.slice(0, 500), ...(point ? { point } : {}) };
 }
 
 // The same tool for Claude, which answers the chat when it is the configured provider.

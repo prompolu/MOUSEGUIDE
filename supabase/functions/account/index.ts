@@ -2,6 +2,7 @@
 // Their plan, task counts and chat counts go with them (foreign keys cascade).
 import Stripe from 'npm:stripe@23.2.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
+import { withCors } from '../_shared/cors.ts';
 
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
 const stripe = stripeKey ? new Stripe(stripeKey) : null;
@@ -10,7 +11,7 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-Deno.serve(async (req) => {
+Deno.serve(withCors(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   const { data: auth } = await admin.auth.getUser(token);
@@ -35,4 +36,4 @@ Deno.serve(async (req) => {
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) { console.error('delete user', error.message); return json({ error: 'server' }, 500); }
   return json({ ok: true });
-});
+}));

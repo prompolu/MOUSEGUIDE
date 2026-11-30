@@ -11,6 +11,13 @@ MouseGuide is a desktop assistant that answers questions and shows you, step by 
 - **Your own Gemini key,** if you add one. It's encrypted in the same file and sent only with your own AI requests.
 - **What you type.** During a live guide, MouseGuide notices *that* a key was pressed (and whether it was Enter, Tab or a modifier) so it can tell when a step is done. It never records which keys you press.
 
+## The website version
+
+MouseGuide also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ (chat and written steps; no live guide). There:
+- Your **conversations, your sign-in session and your own Gemini key** (if you add one) are kept in that browser's storage on your device. They're not encrypted by your operating system the way the desktop app does it, so don't use the website on a shared computer you don't trust. *Settings → Clear history* removes the conversations; deleting your account removes everything.
+- A **screenshot** is sent only when you pick one (a screen, window or tab in your browser's sharing dialog, or a photo on a phone). It isn't stored: it disappears when you close the page. Photos are re-encoded first, which removes their metadata (such as location).
+- The website has no password-field detection or private zones: only share what you'd want Google to see.
+
 ## What is sent, and to whom
 
 | What | When | Sent to | Kept by MouseGuide? |

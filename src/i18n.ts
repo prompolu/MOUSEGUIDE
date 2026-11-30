@@ -1,7 +1,8 @@
 import { app } from 'electron';
 
 // Interface text. The guide's own step instructions come from Claude in whatever language the user typed.
-const en = {
+// Exported for the website build (web/build.mjs), which ships the same text.
+export const en = {
   looking: 'Looking at your screen…',
   thinking: 'Working out the next step…',
   pausedPassword: "Paused: a password field is active. Type it yourself, I'm not looking. I'll continue when you leave the field.",
@@ -97,6 +98,19 @@ const en = {
   keySaved: 'Saved. No daily limit now.',
   keyInvalid: "That doesn't look like a Gemini key.",
   planOwnKey: 'Your own Gemini key · no daily limit',
+  // Website version: no live guide and no screen checks in a browser, so its texts say what it really does.
+  webWelcomeText: 'Ask anything, or how to do something on your computer. Here you get answers and written steps; the desktop app adds a live guide that points to each click on your screen.',
+  webPrivacySent: 'Sent to Google Gemini, which may use it to improve its services: your questions, and a screenshot only when you choose to share one.',
+  webPrivacyNever: 'Kept only in this browser: your conversations. MouseGuide\'s server keeps no questions, answers or screenshots.',
+  webPrivacyNote: 'Answers come from Google Gemini, which may use what you send to improve Google\'s services. Your conversations stay in this browser. A screenshot is sent only when you share one.',
+  webShareScreen: 'Share a screenshot',
+  webShareOn: 'Screenshot attached: it goes with your next message.',
+  webLiveGuide: 'Live guide (desktop app)',
+  webLiveInstead: 'Get the live guide in the desktop app',
+  shotNone: 'No screenshot was attached. Press the screen button again to pick one.',
+  firstClick: 'Your first click is circled.',
+  menu: 'Menu',
+  webVersion: 'MouseGuide for the web',
   privacyPolicy: 'Privacy policy',
   terms: 'Terms of use',
   updateAvailable: 'MouseGuide {v} is available',
@@ -154,7 +168,7 @@ const en = {
   step: 'Step {n} of 3',
 };
 
-const fr: typeof en = {
+export const fr: typeof en = {
   looking: "Je regarde votre écran…",
   thinking: "Je prépare l'étape suivante…",
   pausedPassword: "En pause : un champ de mot de passe est actif. Tapez-le vous-même, je ne regarde pas. Je reprends quand vous quittez le champ.",
@@ -250,6 +264,18 @@ const fr: typeof en = {
   keySaved: 'Enregistrée. Plus de limite quotidienne.',
   keyInvalid: "Cela ne ressemble pas à une clé Gemini.",
   planOwnKey: 'Votre propre clé Gemini · sans limite',
+  webWelcomeText: "Posez n'importe quelle question, ou demandez comment faire quelque chose sur votre ordinateur. Ici, vous obtenez des réponses et des étapes écrites ; l'application de bureau ajoute un guide en direct qui montre chaque clic sur votre écran.",
+  webPrivacySent: "Envoyé à Google Gemini, qui peut s'en servir pour améliorer ses services : vos questions, et une capture d'écran seulement si vous choisissez d'en partager une.",
+  webPrivacyNever: "Gardé uniquement dans ce navigateur : vos conversations. Le serveur de MouseGuide ne conserve ni questions, ni réponses, ni captures.",
+  webPrivacyNote: "Les réponses viennent de Google Gemini, qui peut utiliser ce que vous envoyez pour améliorer ses services. Vos conversations restent dans ce navigateur. Une capture n'est envoyée que si vous la partagez.",
+  webShareScreen: "Partager une capture d'écran",
+  webShareOn: 'Capture jointe : elle part avec votre prochain message.',
+  webLiveGuide: "Guide en direct (application de bureau)",
+  webLiveInstead: "Obtenir le guide en direct dans l'application de bureau",
+  shotNone: "Aucune capture n'a été jointe. Appuyez de nouveau sur le bouton écran pour en choisir une.",
+  firstClick: 'Votre premier clic est entouré.',
+  menu: 'Menu',
+  webVersion: 'MouseGuide pour le web',
   privacyPolicy: 'Politique de confidentialité',
   terms: "Conditions d'utilisation",
   updateAvailable: 'MouseGuide {v} est disponible',

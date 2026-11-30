@@ -4,6 +4,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { checkBody, MAX_BODY_BYTES, readCapped } from './validate.ts';
 import { askGemini, callGemini, GeminiBusy, GeminiKeyError } from './gemini.ts';
+import { withCors } from '../_shared/cors.ts';
 import { CHAT_SYSTEM, ChatMessage, chatReplyFromGemini, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto } from './chat.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -117,7 +118,7 @@ async function askClaude(messages: any[]) {
   return { content: msg.content, stop_reason: msg.stop_reason };
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withCors(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return json({ error: 'too_large' }, 413);
 
@@ -190,4 +191,4 @@ Deno.serve(async (req) => {
     console.error('ai call failed', e);
     return json({ error: 'server' }, 502);
   }
-});
+}));

@@ -41,6 +41,8 @@ jobs:
           npm run e2e
       - name: Attack the real app from inside (isolation, IPC, links, injected HTML, secrets at rest)
         run: xvfb-run -a -s "-screen 0 1280x800x24" node test/security/desktop.cjs
+      - name: The website version in a real browser (computer and phone)
+        run: node web/build.mjs && node test/web/web.cjs
 
   # Every commit, the whole history: no API key, token or password may ever be committed.
   secrets:

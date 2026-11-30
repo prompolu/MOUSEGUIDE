@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatReplyFromGemini, checkChat, geminiChatRequest } from '../supabase/functions/guide/chat.ts';
+import { chatReplyFromGemini, checkChat, geminiChatRequest, howto } from '../supabase/functions/guide/chat.ts';
 
 const u = (text: string, image?: string) => ({ role: 'user', text, ...(image ? { image } : {}) });
 const a = (text: string) => ({ role: 'assistant', text });
@@ -28,4 +28,11 @@ test('chatReplyFromGemini returns an answer or a how-to offer', () => {
   assert.deepEqual(chatReplyFromGemini({ candidates: [{ content: { parts: [{ text: 'A VPN is…' }] } }] }), { kind: 'answer', text: 'A VPN is…' });
   const r = chatReplyFromGemini({ candidates: [{ content: { parts: [{ functionCall: { name: 'offer_guide', args: { task: 'Add page numbers in Word', steps: ['Open Insert', ' ', 'Click Page Number'], intro: 'Sure!' } } }] } }] });
   assert.deepEqual(r, { kind: 'howto', task: 'Add page numbers in Word', steps: ['Open Insert', 'Click Page Number'], text: 'Sure!' });
+});
+
+test('how-to point: kept only when both coordinates are numbers within 0–1000', () => {
+  assert.deepEqual(howto({ task: 't', steps: ['a'], point: { x: 412.6, y: 90 } }).point, { x: 413, y: 90 });
+  for (const point of [{ x: -1, y: 5 }, { x: 5, y: 1001 }, { x: '5', y: 5 }, { x: 5 }, null, 'top left', { x: NaN, y: 1 }]) {
+    assert.equal('point' in howto({ task: 't', steps: ['a'], point }), false, JSON.stringify(point));
+  }
 });

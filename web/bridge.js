@@ -1,0 +1,268 @@
+// MouseGuide in the browser. The desktop app's chat window (renderer/main.html + main.js) runs unchanged; this file
+// plays the desktop app's part behind window.mg: sign-in with Supabase, conversations kept in this browser, and a
+// screenshot only when the user picks one. The live guide and the screen privacy checks stay in the desktop app.
+'use strict';
+
+// Never run inside another site's frame (clickjacking): GitHub Pages can't send frame-ancestors.
+if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('MouseGuide refuses to run in a frame'); }
+
+(() => {
+  const { url, key, strings } = window.MG_CONFIG;
+  const core = window.mgCore; // the desktop app's pure logic (src/core.ts), shared
+  const RELEASES = 'https://github.com/prompolu/MOUSEGUIDE/releases/latest';
+  const MAX_CONVERSATIONS = 50;
+
+  // ---------- this browser's storage (best effort: private windows may refuse it) ----------
+  const ls = {
+    get(k, fallback) { try { const v = localStorage.getItem(`mg.${k}`); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
+    set(k, v) { try { if (v === undefined) localStorage.removeItem(`mg.${k}`); else localStorage.setItem(`mg.${k}`, JSON.stringify(v)); } catch { /* full or blocked */ } },
+  };
+
+  // ---------- text: the app's own, with the website's honest versions where they differ ----------
+  const language = () => { const l = ls.get('language', 'auto'); return l === 'auto' ? (navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en') : l; };
+  const base = strings[language()];
+  const S = {
+    ...base,
+    welcomeText: base.webWelcomeText, privacySent: base.webPrivacySent, privacyNever: base.webPrivacyNever, privacyNote: base.webPrivacyNote,
+    shareScreen: base.webShareScreen, shareOn: base.webShareOn, liveGuide: base.webLiveGuide, liveInstead: base.webLiveInstead,
+  };
+  document.documentElement.lang = language();
+
+  const sb = window.supabase.createClient(url, key, {
+    auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'mg.auth' },
+  });
+
+  // ---------- server calls (same error codes as the desktop app) ----------
+  class GuideError extends Error { constructor(code) { super(code); this.code = code; } }
+  async function call(fn, body) {
+    const { data, error } = await sb.functions.invoke(fn, { body });
+    if (error) {
+      const res = error.context && typeof error.context.json === 'function' ? await error.context.json().catch(() => ({})) : null;
+      throw new GuideError(res ? res.error ?? 'server' : 'network');
+    }
+    return data;
+  }
+  const withOwnKey = (body) => { const k = ls.get('geminiKey', ''); return k ? { ...body, user_key: k } : body; };
+  const email = async () => (await sb.auth.getSession()).data.session?.user.email ?? null;
+
+  // Is this password in a known data breach? Only 5 characters of its SHA-1 hash leave the browser.
+  async function breached(password) {
+    try {
+      const digest = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(password));
+      const h = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+      const res = await fetch(`https://api.pwnedpasswords.com/range/${h.slice(0, 5)}`, { headers: { 'Add-Padding': 'true' } });
+      return res.ok && core.inBreachList(h.slice(5), await res.text());
+    } catch { return false; }
+  }
+
+  // ---------- conversations, kept in this browser ----------
+  const conversations = () => { const v = ls.get('conversations', []); return Array.isArray(v) ? v : []; };
+  const saveAll = (all) => ls.set('conversations', all.slice(0, MAX_CONVERSATIONS));
+  const previews = new Map(); // "id:index" -> the shared screenshot shown under that answer (memory only, never stored)
+  const listeners = [];
+  const changed = (open) => listeners.forEach((fn) => fn({ open }));
+  function update(id, fn) {
+    const all = conversations();
+    const c = all.find((x) => x.id === id);
+    if (!c) return null;
+    fn(c);
+    c.updated = new Date().toISOString();
+    saveAll([c, ...all.filter((x) => x.id !== id)]);
+    return c;
+  }
+
+  // ---------- one screenshot, chosen by the user ----------
+  let picked = null; // { data: base64 JPEG, url: data URL } waiting for the next message
+  function toJpeg(source, w, h) {
+    const scale = Math.min(1, 1600 / Math.max(w, h));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height); // re-encoding also drops photo metadata (location)
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    return { data: dataUrl.slice(dataUrl.indexOf(',') + 1), url: dataUrl };
+  }
+  const pickFile = () => new Promise((resolve) => {
+    const input = document.getElementById('shotFile');
+    input.value = '';
+    input.onchange = () => resolve(input.files && input.files[0] ? input.files[0] : null);
+    input.oncancel = () => resolve(null);
+    input.click();
+  });
+  async function grab() {
+    if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
+      // The browser asks which screen, window or tab to share; one frame is taken and sharing stops at once.
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      try {
+        const video = document.createElement('video');
+        video.muted = true;
+        video.srcObject = stream;
+        await video.play();
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return toJpeg(video, video.videoWidth, video.videoHeight);
+      } finally { stream.getTracks().forEach((t) => t.stop()); }
+    }
+    const file = await pickFile(); // phones: a screenshot from the photo library
+    if (!file || !file.type.startsWith('image/') || file.size > 30_000_000) return null;
+    const img = await createImageBitmap(file);
+    try { return toJpeg(img, img.width, img.height); } finally { img.close(); }
+  }
+
+  // ---------- chat ----------
+  async function send(d) {
+    const text = typeof d?.text === 'string' ? d.text.slice(0, 8000).trim() : '';
+    if (!text) return null;
+    let id = typeof d.id === 'string' && conversations().some((c) => c.id === d.id) ? d.id : null;
+    if (!id) {
+      id = crypto.randomUUID();
+      saveAll([{ id, title: text.slice(0, 80), updated: '', messages: [] }, ...conversations()]);
+    }
+    const shot = d.share === true ? picked : null;
+    picked = null;
+    if (d.share === true && !shot) { update(id, (c) => { c.error = S.shotNone; c.draft = text; }); return id; }
+    const c = update(id, (c) => {
+      c.messages.push({ role: 'user', text, ...(shot ? { shared: true } : {}) });
+      c.pending = true;
+      delete c.error; delete c.draft;
+    });
+    changed(id);
+    try {
+      const api = core.apiWindow(c.messages);
+      if (shot) api[api.length - 1].image = shot.data;
+      const { reply } = await call('guide', withOwnKey({ mode: 'chat', messages: api }));
+      const p = reply.point;
+      const point = p && [p.x, p.y].every((n) => typeof n === 'number' && n >= 0 && n <= 1000) ? { x: p.x, y: p.y } : null;
+      update(id, (c) => {
+        c.messages.push(reply.kind === 'howto'
+          ? { role: 'assistant', text: String(reply.text ?? ''), howto: { task: String(reply.task ?? ''), steps: (reply.steps ?? []).map(String), ...(point ? { point } : {}) } }
+          : { role: 'assistant', text: String(reply.text ?? '') || S.refused });
+        c.pending = false;
+        if (shot && point) previews.set(`${id}:${c.messages.length - 1}`, shot.url);
+      });
+    } catch (e) {
+      const code = e instanceof GuideError ? e.code : 'network';
+      update(id, (c) => {
+        c.messages.pop(); // unanswered: the user can send it again
+        c.pending = false;
+        c.draft = text;
+        c.error = S[{ chat_limit: 'chatLimit', busy: 'busy', network: 'network', bad_key: 'badKey' }[code] ?? 'serverError'];
+      });
+    }
+    changed(id);
+    return id;
+  }
+
+  function get(id) {
+    const c = conversations().find((x) => x.id === id);
+    if (!c) return null;
+    return { ...c, messages: c.messages.map((m, i) => (previews.has(`${id}:${i}`) ? { ...m, preview: previews.get(`${id}:${i}`) } : m)) };
+  }
+
+  // ---------- links: the same fixed list as the desktop app ----------
+  const open = (u) => { if (typeof u === 'string' && core.isTrustedLink(u)) window.open(u, '_blank', 'noopener,noreferrer'); };
+
+  let providers = null;
+  async function loadProviders() {
+    if (providers) return providers;
+    try {
+      const ext = (await (await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key } })).json())?.external ?? {};
+      providers = { google: ext.google === true, apple: ext.apple === true };
+    } catch { return { google: false, apple: false }; }
+    return providers;
+  }
+  const passwordUser = async () => {
+    const u = (await sb.auth.getSession()).data.session?.user;
+    return !!u && (u.app_metadata?.providers ?? [u.app_metadata?.provider]).includes('email');
+  };
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+
+  const handlers = {
+    'app:state': async () => {
+      const e = await email();
+      let plan = null;
+      if (e) { const { data } = await sb.from('profiles').select('plan').maybeSingle(); plan = data?.plan === 'pro' ? 'pro' : 'free'; }
+      return {
+        email: e, plan,
+        onboarded: ls.get('onboarded', false) === true || !!e,
+        conversations: conversations().filter((c) => c.messages.length || c.error).map(({ id, title, updated }) => ({ id, title, updated })),
+        settings: { openAtLogin: false, shortcut: 'CommandOrControl+Shift+Space', language: ls.get('language', 'auto') },
+        perms: { screen: true, input: true },
+        providers: await loadProviders(),
+        billingEnabled: false,
+        ownKey: !!ls.get('geminiKey', ''),
+        update: null,
+        passwordUser: e ? await passwordUser() : false,
+        version: 'web',
+      };
+    },
+    'chat:get': (id) => get(str(id, 64)),
+    'chat:send': send,
+    'chat:choose': (d) => {
+      if (!d || !Number.isInteger(d.index)) return;
+      if (d.choice === 'live') return open(RELEASES); // the live guide needs the desktop app
+      if (d.choice === 'written') { update(str(d.id, 64), (c) => { const m = c.messages[d.index]; if (m?.howto) m.choice = 'written'; }); changed(d.id); }
+    },
+    'history:clear': () => { ls.set('conversations', []); previews.clear(); },
+    'onboarding:done': () => ls.set('onboarded', true),
+    'link:open': open,
+    'settings:set': (d) => {
+      if (d?.key === 'language' && ['auto', 'en', 'fr'].includes(d.value)) { ls.set('language', d.value); location.reload(); return { ok: true }; }
+      if (d?.key === 'geminiKey' && d.value === '') { ls.set('geminiKey', undefined); return { ok: true }; }
+      if (d?.key === 'geminiKey' && core.isGeminiKey(d.value)) { ls.set('geminiKey', d.value); return { ok: true }; }
+      return { ok: false };
+    },
+    'auth:submit': async (d) => {
+      const mail = str(d?.email, 320), password = str(d?.password, 200), create = d?.create === true;
+      if (create && await breached(password)) return { email: null, error: true, message: S.breachedPassword };
+      const { error } = create ? await sb.auth.signUp({ email: mail, password }) : await sb.auth.signInWithPassword({ email: mail, password });
+      return { email: await email(), error: !!error, message: error?.message };
+    },
+    'auth:verify': async (d) => {
+      const mail = str(d?.email, 320), code = str(d?.code, 8), password = str(d?.password, 200);
+      if (!EMAIL.test(mail) || !/^\d{6,8}$/.test(code) || (d.type !== 'signup' && d.type !== 'recovery')) return { message: S.serverError };
+      if (d.type === 'recovery' && password.length < 8) return { message: S.newPassword };
+      if (d.type === 'recovery' && await breached(password)) return { message: S.breachedPassword };
+      const { error } = await sb.auth.verifyOtp({ email: mail, token: code, type: d.type });
+      if (error) return { message: error.message };
+      if (d.type === 'recovery') { const r = await sb.auth.updateUser({ password }); if (r.error) return { message: r.error.message }; }
+      return { email: await email() };
+    },
+    'auth:reset': async (d) => { const m = str(d?.email, 320); if (!EMAIL.test(m)) return { message: S.serverError }; return { message: (await sb.auth.resetPasswordForEmail(m)).error?.message }; },
+    'auth:resend': async (d) => { const m = str(d?.email, 320); if (!EMAIL.test(m)) return { message: S.serverError }; return { message: (await sb.auth.resend({ type: 'signup', email: m })).error?.message }; },
+    'auth:oauth': async (provider) => {
+      if (provider !== 'google' && provider !== 'apple') return { message: S.serverError };
+      const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } });
+      return error ? { message: error.message } : {};
+    },
+    'auth:signout': () => sb.auth.signOut(),
+    'account:delete': async (d) => {
+      const u = (await sb.auth.getSession()).data.session?.user;
+      if (!u) return { ok: false, message: S.serverError };
+      if (await passwordUser()) {
+        const { error } = await sb.auth.signInWithPassword({ email: u.email ?? '', password: str(d?.password, 200) });
+        if (error) return { ok: false, message: S.wrongPassword };
+      }
+      try { await call('account', { action: 'delete' }); } catch (e) { return { ok: false, message: e.code === 'network' ? S.network : S.serverError }; }
+      await sb.auth.signOut({ scope: 'local' });
+      for (const k of ['conversations', 'geminiKey', 'onboarded', 'language']) ls.set(k, undefined); // nothing of the account stays here
+      previews.clear();
+      return { ok: true };
+    },
+    'billing:open': () => {}, 'zones:open': () => {}, 'app:relaunch': () => {},
+    'perm:request': () => ({ screen: true, input: true }),
+  };
+
+  Object.defineProperty(window, 'mg', {
+    value: Object.freeze({
+      strings: S,
+      platform: 'web',
+      send() {},
+      invoke: (channel, data) => (Object.hasOwn(handlers, channel) ? Promise.resolve().then(() => handlers[channel](data)) : Promise.reject(new Error('unknown channel'))),
+      on: (channel, fn) => { if (channel === 'state:changed') listeners.push(fn); },
+      beforeShare: async () => { try { picked = await grab(); } catch { picked = null; } return !!picked; },
+    }),
+  });
+
+  sb.auth.onAuthStateChange(() => setTimeout(() => changed(), 0)); // sign-in from another tab, OAuth return, expiry
+})();

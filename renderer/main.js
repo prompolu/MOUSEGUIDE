@@ -8,6 +8,7 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 let state = null;
 let current = null;      // open conversation id
 let shareNext = false;   // attach a screenshot to the next message
+const web = mg.platform === 'web'; // the website version (web/bridge.js plays the app's part)
 
 // ---------- static text ----------
 text('newLabel', S.newChat);
@@ -89,6 +90,12 @@ each('.doc', (b) => {
   b.onclick = () => mg.invoke('link:open', `https://github.com/prompolu/MOUSEGUIDE/blob/HEAD/${b.dataset.doc}`);
 });
 if (mg.platform === 'linux') show('loginRow', false);
+if (web) ['loginRow', 'zonesRow', 'shortcutRow'].forEach((id) => show(id, false)); // desktop-only settings
+$('menu').setAttribute('aria-label', S.menu);
+const menu = (open) => { $('app').classList.toggle('menu-open', open); $('menu').setAttribute('aria-expanded', String(open)); };
+$('menu').onclick = () => menu(!$('app').classList.contains('menu-open'));
+document.querySelector('main').addEventListener('click', (e) => { if (!e.target.closest('#menu')) menu(false); }); // tap outside closes it
+addEventListener('keydown', (e) => { if (e.key === 'Escape') menu(false); });
 
 for (const key of ['ex1', 'ex2', 'ex3', 'ex4']) {
   const chip = el('button', { type: 'button', className: 'chip', textContent: S[key] });
@@ -154,6 +161,7 @@ function render() {
       el('span', { className: 'q', textContent: c.title }), el('span', { className: 'meta', textContent: when }));
     li.onclick = li.onkeydown = (e) => {
       if (e.type === 'keydown' && e.key !== 'Enter') return;
+      menu(false);
       openConversation(c.id);
     };
     list.append(li);
@@ -175,7 +183,7 @@ function render() {
   $('openAtLogin').checked = settings.openAtLogin;
   renderShortcut(settings.shortcut);
   $('language').value = settings.language;
-  text('version', `MouseGuide ${version}`);
+  text('version', web ? S.webVersion : `MouseGuide ${version}`);
 
   // first run, or signed out
   show('oauth', providers.google || providers.apple);
@@ -228,8 +236,17 @@ function message(c, m, i) {
   }
   const box = el('div', { className: 'msg assistant' });
   if (m.text) box.append(formatted(m.text));
+  if (m.preview && m.howto?.point) box.append(marker(m.preview, m.howto.point));
   if (m.howto) box.append(choiceCard(c, m, i));
   return box;
+}
+
+// The screenshot the user shared, with a ring on the first thing to click (point: 0–1000 across and down).
+function marker(src, p) {
+  const ring = el('span', { className: 'ring' });
+  ring.style.left = `${p.x / 10}%`;
+  ring.style.top = `${p.y / 10}%`;
+  return el('figure', { className: 'shot' }, el('div', { className: 'frame' }, el('img', { src, alt: S.firstClick }), ring), el('figcaption', { textContent: S.firstClick }));
 }
 
 // Under a "how do I…" answer: live guide on the screen, or the written steps.
@@ -256,7 +273,11 @@ function setShare(on) {
   $('share').setAttribute('aria-pressed', String(on));
   show('shareNote', on);
 }
-$('share').onclick = () => setShare(!shareNext);
+// On the website, the screenshot is picked when the button is pressed (screen picker, or a photo on phones).
+$('share').onclick = async () => {
+  if (!shareNext && mg.beforeShare && !(await mg.beforeShare())) return;
+  setShare(!shareNext);
+};
 
 $('compose').onsubmit = async (e) => {
   e.preventDefault();
@@ -284,8 +305,8 @@ $('keyForm').onsubmit = async (e) => {
   refresh();
 };
 $('removeKey').onclick = async () => { await mg.invoke('settings:set', { key: 'geminiKey', value: '' }); text('keyMsg', ''); refresh(); };
-$('new').onclick = () => { current = null; $('question').value = ''; setShare(false); refresh(); view('home'); };
-$('account').onclick = () => view('settings');
+$('new').onclick = () => { menu(false); current = null; $('question').value = ''; setShare(false); refresh(); view('home'); };
+$('account').onclick = () => { menu(false); view('settings'); };
 
 // ---------- settings ----------
 $('billing').onclick = () => mg.invoke('billing:open');

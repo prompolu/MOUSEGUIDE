@@ -1,0 +1,46 @@
+// Builds the website version into site/: the desktop app's chat window (renderer/), with web/bridge.js playing the
+// app's part. Run after `npm run build`:  node web/build.mjs
+// Everything is served from the site itself (no third-party scripts), under a strict Content-Security-Policy.
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const root = new URL('..', import.meta.url).pathname;
+const out = `${root}site/`;
+const read = (p) => readFileSync(root + p, 'utf8');
+
+const { en, fr } = require(`${root}dist/i18n.js`);
+const cfg = JSON.parse(read('mouseguide.config.json'));
+if (!cfg.supabaseUrl?.startsWith('https://')) throw new Error('mouseguide.config.json needs an https supabaseUrl');
+
+const csp = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  `connect-src ${cfg.supabaseUrl} https://api.pwnedpasswords.com`,
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
+let html = read('renderer/main.html');
+const swap = (from, to) => {
+  if (!(from instanceof RegExp ? from.test(html) : html.includes(from))) throw new Error(`build: ${from} not found in main.html`);
+  html = html.replace(from, to);
+};
+swap(/<meta http-equiv="Content-Security-Policy" content="[^"]*">/, `<meta http-equiv="Content-Security-Policy" content="${csp}">`);
+swap('<title>MouseGuide</title>', '<title>MouseGuide</title>\n<meta name="description" content="Ask anything, or how to do something on your computer.">\n<link rel="icon" href="icon.svg">');
+swap('<script src="main.js"></script>', ['config.js', 'supabase.js', 'core.js', 'bridge.js', 'main.js'].map((s) => `<script src="${s}"></script>`).join('\n  '));
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out);
+writeFileSync(`${out}index.html`, html);
+writeFileSync(`${out}config.js`, `window.MG_CONFIG = ${JSON.stringify({ url: cfg.supabaseUrl, key: cfg.supabaseAnonKey, strings: { en, fr } })};\n`);
+// The app's pure logic, compiled as CommonJS: give it its own `exports` and publish it as window.mgCore.
+writeFileSync(`${out}core.js`, `window.mgCore = (function () { var exports = {};\n${read('dist/core.js')}\nreturn Object.freeze(exports); })();\n`);
+copyFileSync(`${root}node_modules/@supabase/supabase-js/dist/umd/supabase.js`, `${out}supabase.js`);
+for (const f of ['main.js', 'theme.css']) copyFileSync(`${root}renderer/${f}`, out + f);
+copyFileSync(`${root}web/bridge.js`, `${out}bridge.js`);
+writeFileSync(`${out}icon.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#2f5da8"/><path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" fill="#fff"/></svg>\n');
+writeFileSync(`${out}.nojekyll`, '');
+console.log(`site built in ${out}`);
