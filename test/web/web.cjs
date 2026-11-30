@@ -18,7 +18,7 @@ const results = [];
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
 
 // The site, served under /MOUSEGUIDE/ like GitHub Pages.
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const site = http.createServer((req, res) => {
   const p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/MOUSEGUIDE\/?/, '/');
   const file = path.join(SITE, p === '/' ? 'index.html' : p);
@@ -71,6 +71,11 @@ async function mockServer(route) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(URL_);
+  // Fetched like the phone does (outside the page: the page's CSP rightly blocks its own requests).
+  const href = await page.evaluate(() => document.querySelector('link[rel="apple-touch-icon"]')?.href);
+  const res = href && await page.request.get(href);
+  const touch = { linked: !!href, type: res?.headers()['content-type'], size: res ? (await res.body()).length : 0 };
+  check('iPhone home-screen icon is linked and served as a PNG', touch.linked && touch.type === 'image/png' && touch.size > 1000, JSON.stringify(touch));
 
   // ---------- first run with the web's own texts ----------
   await page.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));

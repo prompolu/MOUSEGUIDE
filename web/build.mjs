@@ -29,7 +29,7 @@ const swap = (from, to) => {
   html = html.replace(from, to);
 };
 swap(/<meta http-equiv="Content-Security-Policy" content="[^"]*">/, `<meta http-equiv="Content-Security-Policy" content="${csp}">`);
-swap('<title>MouseGuide</title>', '<title>MouseGuide</title>\n<meta name="description" content="Ask anything, or how to do something on your computer.">\n<link rel="icon" href="icon.svg">');
+swap('<title>MouseGuide</title>', '<title>MouseGuide</title>\n<meta name="description" content="Ask anything, or how to do something on your computer.">\n<link rel="icon" href="icon.svg">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<meta name="apple-mobile-web-app-title" content="MouseGuide">');
 swap('<script src="main.js"></script>', ['config.js', 'supabase.js', 'core.js', 'bridge.js', 'main.js'].map((s) => `<script src="${s}"></script>`).join('\n  '));
 
 rmSync(out, { recursive: true, force: true });
@@ -41,6 +41,7 @@ writeFileSync(`${out}core.js`, `window.mgCore = (function () { var exports = {};
 copyFileSync(`${root}node_modules/@supabase/supabase-js/dist/umd/supabase.js`, `${out}supabase.js`);
 for (const f of ['main.js', 'theme.css']) copyFileSync(`${root}renderer/${f}`, out + f);
 copyFileSync(`${root}web/bridge.js`, `${out}bridge.js`);
+copyFileSync(`${root}web/apple-touch-icon.png`, `${out}apple-touch-icon.png`); // iPhone "Add to Home Screen" ignores SVG icons
 writeFileSync(`${out}icon.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#2f5da8"/><path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" fill="#fff"/></svg>\n');
 writeFileSync(`${out}.nojekyll`, '');
 

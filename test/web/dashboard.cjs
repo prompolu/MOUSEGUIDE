@@ -14,7 +14,7 @@ const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'mouseguide.config.json')
 const results = [];
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const site = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/MOUSEGUIDE/, '');
   if (p.endsWith('/')) p += 'index.html';
@@ -96,6 +96,8 @@ async function mockGithub(route) {
   page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) csp.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(URL_);
+  const touch = await page.evaluate(async () => { const l = document.querySelector('link[rel="apple-touch-icon"]'); const r = l && await fetch(l.href); return { linked: !!l, type: r?.headers.get('content-type') }; });
+  check('iPhone home-screen icon is linked from the dashboard too', touch.linked && touch.type === 'image/png', JSON.stringify(touch));
 
   const signIn = async (p) => { await p.fill('#email', 'owner@example.com'); await p.fill('#password', 'correct-horse-battery9'); await p.click('#signin button'); };
   check('nothing is shown before signing in', await page.isHidden('#dash') && await page.isVisible('#signin'));
