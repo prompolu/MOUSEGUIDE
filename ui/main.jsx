@@ -223,7 +223,27 @@ const Dots = () => (
     {[0, 1, 2].map((k) => <Box key={k} component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'secondary.main', animation: `${motion.dots} 1.1s ${k * 0.15}s infinite ease-in-out` }} />)}
   </Box>
 );
-function Message({ c, m, i, inPanel }) {
+// A new answer is written out word by word, at a reading pace, instead of appearing all at once. Answers already
+// there when a conversation opens are shown whole; so is everything when the computer asks for reduced motion.
+function useTyping(text, on) {
+  const words = useMemo(() => text.match(/\S+\s*/g) ?? [], [text]);
+  const [n, setN] = useState(on && !reduced() ? 0 : words.length);
+  useEffect(() => {
+    if (n >= words.length) return undefined;
+    const ms = Math.max(22, Math.min(55, 7000 / words.length)); // short answers in about a second, long ones in 7 s at most
+    const t = setTimeout(() => {
+      setN((k) => k + 1);
+      const el = document.getElementById('thread'); // keep the newest words in view, unless you scrolled up to read
+      if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 160) el.scrollTop = el.scrollHeight;
+    }, ms);
+    return () => clearTimeout(t);
+  }, [n, words.length]);
+  if (n >= words.length) return [text, true];
+  let shown = words.slice(0, n).join('');
+  for (const mark of ['**', '`']) if ((shown.split(mark).length - 1) % 2) shown += mark; // close a half-typed **bold** or `code`
+  return [shown, false];
+}
+function Message({ c, m, i, inPanel, typeIt }) {
   if (m.role === 'user') {
     return (
       <Box className="msg user" sx={{ alignSelf: 'flex-end', maxWidth: { xs: '92%', sm: '80%' }, bgcolor: 'primary.main', color: 'primary.contrastText', borderRadius: '18px 18px 4px 18px', px: 2, py: 1.2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...enter(0) }}>
@@ -233,12 +253,19 @@ function Message({ c, m, i, inPanel }) {
       </Box>
     );
   }
+  return <Answer c={c} m={m} i={i} inPanel={inPanel} typeIt={typeIt} />;
+}
+function Answer({ c, m, i, inPanel, typeIt }) {
+  const [shown, done] = useTyping(m.text ?? '', typeIt);
   return (
-    <Box className="msg assistant" sx={{ lineHeight: 1.65, overflowWrap: 'anywhere', ...enter(0), '& p': { m: '0 0 8px' }, '& h3': { fontSize: 16, m: '10px 0 6px' }, '& ul, & ol': { m: '0 0 8px', pl: 3 }, '& code': { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13, bgcolor: 'action.hover', borderRadius: 1, px: 0.6 } }}>
-      {m.text && <Formatted text={m.text} />}
-      {m.preview && m.howto?.point && !inPanel && <Marker src={m.preview} p={m.howto.point} />}
-      {m.howto && <ChoiceCard c={c} m={m} i={i} />}
-      {m.event && <EventCard c={c} m={m} i={i} />}
+    // aria-busy: screen readers read the answer once, when it is complete.
+    <Box className="msg assistant" aria-busy={!done} sx={{ lineHeight: 1.65, overflowWrap: 'anywhere', ...enter(0), '& p': { m: '0 0 8px' }, '& h3': { fontSize: 16, m: '10px 0 6px' }, '& ul, & ol': { m: '0 0 8px', pl: 3 }, '& code': { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13, bgcolor: 'action.hover', borderRadius: 1, px: 0.6 } }}>
+      {m.text && <Formatted text={shown} />}
+      {done && <>
+        {m.preview && m.howto?.point && !inPanel && <Marker src={m.preview} p={m.howto.point} />}
+        {m.howto && <ChoiceCard c={c} m={m} i={i} />}
+        {m.event && <EventCard c={c} m={m} i={i} />}
+      </>}
     </Box>
   );
 }
@@ -1034,6 +1061,7 @@ function App() {
   const wide = useMediaQuery((t) => t.breakpoints.up('lg'), { noSsr: true });
   const darkTheme = useMemo(() => makeTheme(true), []); // the right panel is a dark section in both themes
   const currentRef = useRef(null);
+  const seen = useRef({ id: null, n: 0 }); // messages already on screen in the open conversation
   const refreshes = useRef(0);
   const started = useRef(false);
 
@@ -1058,6 +1086,7 @@ function App() {
   // A draft kept with the conversation comes back into the box.
   useEffect(() => { if (thread?.draft) setQuestion((q) => q || thread.draft); }, [thread?.draft]);
   useEffect(() => { const t = document.getElementById('thread'); if (t) t.scrollTop = t.scrollHeight; }, [thread]);
+  useEffect(() => { if (thread) seen.current = { id: thread.id, n: thread.messages.length }; }, [thread]);
 
   const saveSkills = useCallback(async (skills) => { const r = await mg.invoke('settings:set', { key: 'skills', value: skills }); await refresh(); return r; }, [refresh]);
   if (!state) {
@@ -1089,6 +1118,7 @@ function App() {
     setAttachments([]); setAttachMsg('');
     const sh = share;
     setShare(false);
+    if (!currentRef.current) seen.current = { id: null, n: 0, fresh: true };
     open(await mg.invoke('chat:send', { id: currentRef.current, text: q, share: sh, files }));
     refresh();
   };
@@ -1102,12 +1132,16 @@ function App() {
     setAttachments(next); setAttachMsg(msg);
     document.getElementById('question')?.focus();
   };
-  const openConv = async (id) => { setMenuOpen(false); open(id); setQuestion(''); await refresh(); go('home'); };
+  const openConv = async (id) => { setMenuOpen(false); seen.current = { id: null, n: 0 }; open(id); setQuestion(''); await refresh(); go('home'); };
   const newChat = () => { open(null); setThread(null); setQuestion(''); setShare(false); refresh(); go('home'); };
 
   const chatting = !!thread && (thread.messages.length > 0 || thread.pending);
   const name = state.profile?.display_name;
   const greet = name ? `${greeting()}, ${name}` : greeting();
+  let typeFrom = Infinity; // messages from this index on arrived while you were looking: they are written out
+  // A conversation you just started counts from its first answer, even if it arrives already answered.
+  if (thread && seen.current.id !== thread.id) seen.current = { id: thread.id, n: seen.current.fresh ? 1 : thread.messages.length };
+  if (thread && thread.messages.length > seen.current.n) typeFrom = seen.current.n;
   let guideAt = -1;
   thread?.messages.forEach((m, i) => { if (m.howto) guideAt = i; });
   const panel = !wide || view !== 'home' ? null : chatting ? (guideAt >= 0 ? 'guide' : null) : 'today';
@@ -1148,7 +1182,7 @@ function App() {
             </Box>
           )}
           <Box id="thread" className={hide(chatting)} aria-live="polite" sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2.5, py: 2, px: 0.3 }}>
-            {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} inPanel={panel === 'guide' && i === guideAt} />)}
+            {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} inPanel={panel === 'guide' && i === guideAt} typeIt={i >= typeFrom} />)}
             {thread?.pending && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary', ...enter(0) }}><Dots /><span>{S.thinkingChat}</span></Box>}
           </Box>
           <Typography id="chatError" className={hide(!!thread?.error)} role="alert" color="error" variant="body2" sx={{ mb: 1 }}>

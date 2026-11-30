@@ -55,7 +55,7 @@ Settings open one category at a time (progressive disclosure) instead of one lon
 | Animation | Purpose |
 |---|---|
 | Greeting words and the question box rise in | Draws the eye to the one place to start. |
-| New messages slide up; the answer card pops in | Shows what just arrived in the conversation. |
+| New messages slide up; a new answer is written out word by word (about 1 s for a short one, 7 s at most), then its card pops in | Reading pace: the answer arrives the way someone types it, instead of appearing all at once. Older answers open whole. |
 | Three bouncing dots while the AI thinks; a turning ring on the bubble during a guide | Says "working" without a number to watch. |
 | Steps, conversations and settings categories enter one after another | Shows the order of the list and where each part is. |
 | The usage bar fills, the chart bars grow from zero, the guide's progress bar slides | Makes the amount used or done feel like an amount. |

@@ -130,6 +130,10 @@ async function mockServer(route) {
   // ---------- chat: HTML in answers stays text ----------
   await page.fill('#question', 'Hi <img src=x onerror="window.__xss=9">');
   await page.press('#question', 'Enter');
+  const firstSeen = await (await page.waitForFunction(() => document.querySelector('#thread .msg.assistant[aria-busy="true"]')?.textContent.length || false)).jsonValue();
+  await page.waitForSelector('#thread .msg.assistant[aria-busy="false"]');
+  const full = await page.$eval('#thread .msg.assistant', (a) => a.textContent.length);
+  check('a new answer is written out word by word, not all at once', firstSeen < full / 2, `${firstSeen} of ${full} characters at first`);
   await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Hello'));
   const dom = await page.evaluate(() => ({ xss: window.__xss, bad: document.querySelectorAll('#thread img, #thread script, #history img').length, js: [...document.querySelectorAll('a[href]')].filter((a) => !/^(https?:|#)/.test(a.getAttribute('href'))).length }));
   check('injected HTML/JS in answers and titles never runs', dom.xss === undefined && dom.bad === 0 && dom.js === 0, JSON.stringify(dom));
@@ -235,6 +239,9 @@ async function mockServer(route) {
   await page.click('#filter button[value="chat"]');
   check('the Chats filter says when nothing matches', /No conversation matches/.test(await page.textContent('#history')));
   await page.click('#filter button[value="all"]');
+  await page.locator('#history .conv', { hasText: 'Hi <img' }).click();
+  await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Hello'));
+  check('an older conversation opens with its answers whole, not typed again', (await page.locator('#thread .msg.assistant[aria-busy="true"]').count()) === 0);
   await page.click('#new');
   check('the home question box has no suggestions; it sits at the bottom of the screen', !(await page.$('#options')) && await page.evaluate(() => innerHeight - document.getElementById('compose').getBoundingClientRect().bottom < 140));
   // ---------- usage and profile ----------
