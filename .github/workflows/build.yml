@@ -219,6 +219,14 @@ jobs:
           ditto -x -k "$zip" "$RUNNER_TEMP/unzipped"
           codesign --verify --deep --strict -R="$dr" "$RUNNER_TEMP/unzipped/MouseGuide.app"
           echo "The update zip passes the in-app updater's check."
+          # Start the signed app for real: macOS refuses some valid signatures only at launch (v0.7.0 crashed this way).
+          "$app/Contents/MacOS/MouseGuide" > "$RUNNER_TEMP/launch.log" 2>&1 &
+          pid=$!
+          sleep 25
+          if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/launch.log"; echo "::error::The signed Mac app quit at launch"; exit 1; fi
+          pgrep -f "MouseGuide Helper" >/dev/null || { cat "$RUNNER_TEMP/launch.log"; echo "::error::The signed app's helper processes didn't start"; exit 1; }
+          kill "$pid" || true
+          echo "The signed app starts, and so do its helpers."
       - name: Remove the signing keychain
         if: always() && runner.os == 'macOS'
         shell: bash

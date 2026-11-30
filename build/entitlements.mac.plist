@@ -5,6 +5,11 @@
   <!-- Needed by Electron's JavaScript engine under the hardened runtime. -->
   <key>com.apple.security.cs.allow-jit</key>
   <true/>
+  <!-- MouseGuide is signed with its own certificate, which has no Apple Team ID. Under the hardened runtime, macOS
+       then refuses to load the app's own Electron framework ("different Team IDs") unless library validation is
+       off. The rest of the hardened runtime stays on. -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
   <!-- Lets MouseGuide ask System Events which app is in front (privacy checks). -->
   <key>com.apple.security.automation.apple-events</key>
   <true/>
