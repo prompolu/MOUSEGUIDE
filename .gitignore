@@ -3,4 +3,3 @@ dist/
 release/
 .env
 site/
-renderer/ui/

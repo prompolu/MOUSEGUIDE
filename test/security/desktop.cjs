@@ -69,11 +69,11 @@ const server = http.createServer((req, res) => {
   const opened = () => app.evaluate(() => globalThis.__opened.splice(0));
 
   // Sign in through the real onboarding.
-  await main.waitForFunction(() => document.getElementById('onboarding') && !document.getElementById('onboarding').classList.contains('hidden'));
+  await main.waitForFunction(() => !document.getElementById('onboarding').classList.contains('hidden'));
   await main.click('#ob1Next'); await main.click('#ob2Next');
   await main.fill('#emailIn', 'victim@example.com'); await main.fill('#passwordIn', 'correct-horse-battery9'); await main.check('#agree');
   await main.click('#signIn'); await main.waitForSelector('#finish', { state: 'visible' }); await main.click('#finish');
-  await main.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
+  await main.waitForFunction(() => document.getElementById('onboarding').classList.contains('hidden'));
 
   // ---------- 1. every page is cut off from the computer and the network ----------
   for (const [name, page] of [['main', main], ['overlay', overlay], ['bubble', bubble]]) {

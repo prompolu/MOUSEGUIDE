@@ -2,14 +2,30 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-<title>MouseGuide bubble</title>
-<link rel="stylesheet" href="ui/bubble.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="theme.css">
+<style>
+  html, body { background: transparent; overflow: hidden; user-select: none; }
+  #b {
+    position: absolute; inset: 8px; border-radius: 50%; border: 0; padding: 0;
+    background: var(--accent); color: var(--accent-ink); display: grid; place-items: center;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .25), 0 6px 18px rgba(47, 93, 168, .35);
+    transition: transform .15s; cursor: grab;
+  }
+  #b:hover { transform: scale(1.06); }
+  #b:active { cursor: grabbing; }
+  #b svg { width: 24px; height: 24px; }
+  /* While a task runs: a turning ring around the bubble. */
+  #ring { position: absolute; inset: 4px; border-radius: 50%; border: 3px solid transparent; border-top-color: var(--accent); display: none; animation: spin 1s linear infinite; }
+  body.busy #ring { display: block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
 </head>
-<body style="overflow:hidden;user-select:none">
-  <div id="root"></div>
-  <script src="ui/bubble.js"></script>
+<body>
+  <div id="ring"></div>
+  <button id="b" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l6 15 2.2-6.3L19.5 9z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+  </button>
+  <script src="bubble.js"></script>
 </body>
 </html>

@@ -139,7 +139,6 @@ async function mockGithub(route) {
   check('security card says Face ID is not set up yet', /isn't set up yet/.test(await page.textContent('#faceidState')));
   const stored = await page.evaluate(() => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage) }));
   check('the session lives only in this tab (sessionStorage), nothing in localStorage', stored.local.length === 0 && stored.session.includes('mg.dashboard'), JSON.stringify(stored));
-  await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'dashboard.png'), fullPage: true });
 
   // ---------- coming back: PIN, wrong PIN, lockout ----------
@@ -189,9 +188,7 @@ async function mockGithub(route) {
   await p4.fill('#pin', '482916'); await p4.click('#pinform button');
   await p4.waitForSelector('#dash', { state: 'visible' });
   await p4.waitForTimeout(500);
-  check('phone: no sideways scrolling', await p4.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-    await p4.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('.scroll')).slice(0, 4).map((e) => `${e.tagName} "${e.textContent.slice(0, 30)}" in ${e.parentElement.id || e.parentElement.tagName} ${Math.round(e.getBoundingClientRect().left)}-${Math.round(e.getBoundingClientRect().right)}`).join(' | ')));
-  await p4.waitForTimeout(900); // let entrance animations finish
+  check('phone: no sideways scrolling', await p4.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await p4.screenshot({ path: path.join(OUT, 'dashboard-phone.png') });
 
   // ---------- framing ----------

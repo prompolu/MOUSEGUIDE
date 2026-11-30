@@ -2,14 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-<title>MouseGuide private zones</title>
-<link rel="stylesheet" href="ui/zones.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: rgba(22, 21, 29, .45); cursor: crosshair; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .zone { position: absolute; background: rgba(128, 128, 128, .85); border: 2px dashed #fff; box-sizing: border-box; cursor: pointer; }
+  .zone.drawing { cursor: crosshair; }
+  #bar { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center;
+    max-width: 760px; padding: 10px 14px; background: #fff; color: #16151d; border: 2px solid #2f5da8; border-radius: 12px; cursor: default; }
+  button { font: inherit; padding: 8px 14px; border-radius: 10px; border: 0; background: #2f5da8; color: #fff; cursor: pointer; white-space: nowrap; }
+  button.secondary { background: transparent; color: #2f5da8; border: 1px solid #2f5da8; }
+</style>
 </head>
-<body style="overflow:hidden">
-  <div id="root"></div>
-  <script src="ui/zones.js"></script>
+<body>
+  <div id="bar"><span id="help"></span><button id="save"></button><button id="cancel" class="secondary"></button></div>
+  <script src="zones.js"></script>
 </body>
 </html>

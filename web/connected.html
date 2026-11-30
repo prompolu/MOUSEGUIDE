@@ -7,15 +7,8 @@
 <meta name="referrer" content="no-referrer">
 <title>MouseGuide · Google</title>
 <link rel="icon" href="icon.svg">
-<style>
-  :root { color-scheme: light dark; --bg: #f4f6f7; --ink: #1f1f1f; --muted: #595959; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #121212; --ink: #e8e8e8; --muted: #a6a6a6; } }
-  body { margin: 0; display: grid; place-items: center; min-height: 100vh; padding: 24px; box-sizing: border-box; text-align: center;
-    font: 16px/1.5 Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
-  h1 { font-size: 26px; font-weight: 700; margin: 12px 0 8px; } p { color: var(--muted); max-width: 420px; margin: 0 auto; }
-  @media (prefers-reduced-motion: no-preference) { main { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; } }
-  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-</style>
+<link rel="stylesheet" href="theme.css">
+<style>body { display: grid; place-items: center; min-height: 100vh; padding: 24px; text-align: center; } h1 { font-size: 26px; } p { color: var(--muted); max-width: 420px; }</style>
 </head>
 <body>
   <main><img src="icon.svg" width="56" height="56" alt=""><h1 id="title"></h1><p id="text"></p></main>

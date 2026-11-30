@@ -2,14 +2,58 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-<title>MouseGuide guide</title>
-<link rel="stylesheet" href="ui/overlay.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<style>
+  :root { --guide: #2f5da8; --warn: #c4291c; --ink: #16151d; --paper: #ffffff; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .hidden { display: none !important; }
+  #cursor { position: absolute; left: 0; top: 0; width: 34px; height: 34px; transition: transform .7s cubic-bezier(.4,0,.2,1);
+    filter: drop-shadow(0 0 6px var(--guide)) drop-shadow(0 2px 3px rgba(0,0,0,.4)); z-index: 5; }
+  .ring { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 3px solid var(--guide);
+    border-radius: 50%; box-sizing: border-box; animation: pulse 1.3s ease-out infinite; z-index: 3; }
+  .warn .ring, .ring.warn { border-color: var(--warn); }
+  @keyframes pulse { 0% { transform: scale(.6); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
+  #bubble { position: absolute; max-width: 340px; padding: 10px 14px; background: var(--paper); color: var(--ink);
+    border: 2px solid var(--guide); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.25); z-index: 6; }
+  #bubble.warn { border-color: var(--warn); }
+  #warnIcon { display: none; width: 18px; height: 18px; margin: 0 6px -3px 0; fill: none; stroke: var(--warn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #bubble.warn #warnIcon { display: inline-block; }
+  #text { display: inline; }
+  #caution { margin-top: 6px; color: var(--warn); font-weight: 600; font-size: 13px; }
+  #keys { margin-top: 6px; display: flex; gap: 4px; flex-wrap: wrap; }
+  kbd { padding: 2px 8px; border: 1px solid #c9c6d6; border-bottom-width: 3px; border-radius: 6px; background: #f6f5fb; font: 600 13px ui-monospace, Menlo, Consolas, monospace; }
+  #typed { margin-top: 6px; padding: 4px 8px; background: #f1eeff; border-radius: 6px; font: 14px ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+  #arrow { position: absolute; font-size: 40px; color: var(--guide); margin: -24px 0 0 -14px; animation: bob 1s ease-in-out infinite; z-index: 4; text-shadow: 0 0 8px #fff; }
+  @keyframes bob { 50% { transform: translate(var(--dx, 0), var(--dy, 12px)); } }
+  #drag { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+  #drag path { stroke: var(--guide); stroke-width: 3; fill: none; stroke-dasharray: 10 8; animation: dash 1s linear infinite; }
+  @keyframes dash { to { stroke-dashoffset: -18; } }
+  #status { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); max-width: 520px; padding: 10px 18px;
+    background: var(--ink); color: #fff; border-radius: 22px; box-shadow: 0 6px 24px rgba(0,0,0,.3); z-index: 7; }
+  #status.final { background: var(--paper); color: var(--ink); border: 2px solid var(--guide); white-space: pre-wrap; }
+  #controls { position: absolute; right: 16px; bottom: 16px; display: flex; gap: 8px; z-index: 8; }
+  #controls button { font: inherit; padding: 8px 14px; border-radius: 18px; border: 0; cursor: pointer; background: var(--ink); color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+  #controls button:focus-visible { outline: 3px solid var(--guide); }
+  #retry { background: var(--guide) !important; }
+  /* Reduced motion: the pointer jumps instead of gliding, and the ring and arrow stand still. */
+  @media (prefers-reduced-motion: reduce) {
+    #cursor { transition: none; }
+    .ring, #arrow, #drag path { animation: none; }
+    .ring { transform: scale(1.1); opacity: .9; }
+  }
+</style>
 </head>
-<body style="overflow:hidden">
-  <div id="root"></div>
-  <script src="ui/overlay.js"></script>
+<body>
+  <svg id="drag" class="hidden"><path id="dragPath"/></svg>
+  <div id="ring" class="ring hidden"></div>
+  <div id="ring2" class="ring hidden"></div>
+  <div id="arrow" class="hidden" aria-hidden="true"></div>
+  <svg id="cursor" class="hidden" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3 2l7.5 19 2.6-7.7L21 10.6z" fill="#2f5da8" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>
+  </svg>
+  <div id="bubble" class="hidden" role="status" aria-live="polite"><div><svg id="warnIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4M12 17h.01"/></svg><div id="text"></div></div><div id="caution" class="hidden"></div><div id="keys"></div><div id="typed" class="hidden"></div></div>
+  <div id="status" class="hidden" role="status" aria-live="polite"></div>
+  <div id="controls" class="hidden"><button id="retry"></button><button id="stop"></button></div>
+  <script src="overlay.js"></script>
 </body>
 </html>
