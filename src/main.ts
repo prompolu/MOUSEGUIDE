@@ -5,7 +5,8 @@ import {
 import path from 'node:path';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanZones, isShortcut, isStripeUrl, Point, Rect } from './core';
+import { cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, Point, Rect } from './core';
+import os from 'node:os';
 import * as chat from './chat';
 import { runTask, sendControl, TaskStatus } from './guide';
 import { Language, setLanguage, strings, t } from './i18n';
@@ -267,6 +268,9 @@ async function appState() {
     },
     perms: permissions(),
     providers: await backend.providers(),
+    billingEnabled: email ? await backend.billingEnabled() : false,
+    ownKey: !!(await store.get<string>('userGeminiKey')),
+    update,
     passwordUser: email ? await backend.passwordUser() : false,
     version: app.getVersion(),
   };
@@ -291,6 +295,10 @@ async function setSetting(key: unknown, value: unknown): Promise<{ ok: boolean; 
     if (!registerShortcut(value)) return { ok: false, error: t('shortcutTaken') };
     await store.set('shortcut', value);
     refreshTray();
+    return { ok: true };
+  }
+  if (key === 'geminiKey' && (value === '' || isGeminiKey(value))) {
+    await store.set('userGeminiKey', value || undefined); // kept encrypted with the other settings
     return { ok: true };
   }
   if (key === 'language' && (value === 'auto' || value === 'en' || value === 'fr')) {
@@ -461,6 +469,9 @@ ipcMain.handle('history:clear', async (e) => { if (from(e, mainWin)) { await cha
 ipcMain.handle('billing:open', (e) => (from(e, mainWin) ? openBilling() : undefined));
 ipcMain.handle('zones:open', (e) => { if (from(e, mainWin)) openZones(); });
 ipcMain.handle('settings:set', (e, d) => (from(e, mainWin) && d ? setSetting(d.key, d.value) : { ok: false }));
+ipcMain.handle('link:open', async (e, url) => {
+  if (from(e, mainWin) && typeof url === 'string' && isTrustedLink(url)) await shell.openExternal(url);
+});
 ipcMain.handle('onboarding:done', async (e) => { if (from(e, mainWin)) await store.set('onboarded', true); });
 // macOS applies a new screen permission only to a fresh process: closing the window isn't enough.
 ipcMain.handle('app:relaunch', (e) => { if (from(e, mainWin)) { app.relaunch(); app.exit(0); } });
@@ -480,6 +491,40 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('will-navigate', (ev) => ev.preventDefault());
   wc.on('will-attach-webview', (ev) => ev.preventDefault());
 });
+
+// ---------- updates ----------
+
+// New versions are published as GitHub releases; the app only tells the user and links to the download page.
+let update: { version: string; url: string } | null = null;
+async function checkForUpdate() {
+  try {
+    const res = await fetch('https://api.github.com/repos/prompolu/MOUSEGUIDE/releases/latest', {
+      headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return;
+    const r = await res.json();
+    if (typeof r?.tag_name === 'string' && isNewer(r.tag_name, app.getVersion()) && isTrustedLink(r.html_url)) {
+      update = { version: r.tag_name.replace(/^v/, ''), url: r.html_url };
+      notifyMain();
+    }
+  } catch { /* offline: try again later */ }
+}
+
+// ---------- crash and error reports ----------
+
+// Technical details only, with the user's home folder removed from paths. At most 20 per run.
+let reportsLeft = 20;
+function reportError(kind: string, err: unknown) {
+  if (reportsLeft-- <= 0) return;
+  const e = err instanceof Error ? err : new Error(String(err));
+  const scrub = (s = '') => s.split(os.homedir()).join('~');
+  backend.report({ kind, message: scrub(e.message), stack: scrub(e.stack), version: app.getVersion(), os: `${process.platform} ${os.release()}` })
+    .catch(() => undefined);
+}
+process.on('uncaughtException', (e) => { console.error(e); reportError('crash', e); });
+process.on('unhandledRejection', (e) => { console.error(e); reportError('rejection', e); });
+app.on('render-process-gone', (_e, wc, d) => reportError('page-gone', new Error(`${wc.getURL().split('/').pop()}: ${d.reason}`)));
+app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') reportError('process-gone', new Error(`${d.type}: ${d.reason}`)); });
 
 // ---------- start ----------
 
@@ -506,6 +551,8 @@ app.whenReady().then(async () => {
   const atLogin = process.argv.includes('--hidden') || (mac && app.getLoginItemSettings().wasOpenedAtLogin);
   const ready = (await store.get<boolean>('onboarded')) && (await backend.currentEmail().catch(() => null));
   if (!atLogin || !ready) openMain();
+  checkForUpdate();
+  setInterval(checkForUpdate, 24 * 3600_000);
 });
 
 app.on('second-instance', (_e, argv) => { const link = argv.find((a) => a.startsWith('mouseguide://')); if (link) handleLink(link); else openMain(); });

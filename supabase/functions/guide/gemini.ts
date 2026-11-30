@@ -116,6 +116,7 @@ export function toBlocks(call: Any, size: { width: number; height: number }) {
 }
 
 export class GeminiBusy extends Error {}
+export class GeminiKeyError extends Error {} // the key itself was refused (a user's own key, usually)
 
 // `models` is tried in order: the free tier's best model is often overloaded (503) or slow, so the next one
 // takes over. Comma-separated, e.g. "gemini-flash-lite-latest,gemini-flash-latest".
@@ -131,10 +132,13 @@ export async function askGemini(messages: Any[], system: string, key: string, mo
   return toBlocks(call, size);
 }
 
-// One generateContent call, trying each model in turn while they're overloaded or slow.
+// One generateContent call, trying each model in turn. On the free tier every model has its own daily quota, so
+// when one is used up (429), overloaded (503), slow, retired (404) or rejects an option (400), the next one answers.
 export async function callGemini(req: unknown, key: string, models: string): Promise<Any> {
-  let res: Response | null = null;
+  let last = 'no model';
+  let busy = false;
   for (const model of models.split(',').map((m) => m.trim()).filter(Boolean)) {
+    let res: Response;
     try {
       res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST',
@@ -142,11 +146,15 @@ export async function callGemini(req: unknown, key: string, models: string): Pro
         body: JSON.stringify(req),
         signal: AbortSignal.timeout(25_000),
       });
-    } catch { res = null; continue; } // timed out: try the next model
-    if (![404, 429, 500, 503].includes(res.status)) break;
+    } catch { busy = true; last = `${model}: timeout`; continue; }
+    if (res.ok) return res.json();
+    const text = (await res.text()).slice(0, 300);
+    if ([400, 401, 403].includes(res.status) && /api[_ ]?key/i.test(text)) throw new GeminiKeyError('gemini key rejected');
+    if (res.status === 429 || res.status === 503) busy = true;
+    last = `${model}: ${res.status} ${text}`;
+    if (![400, 404, 429, 500, 503].includes(res.status)) break;
   }
-  if (!res || res.status === 429 || res.status === 503) throw new GeminiBusy(`gemini busy (${res?.status ?? 'timeout'})`);
-  if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  return res.json();
+  if (busy) throw new GeminiBusy(`gemini busy (${last})`);
+  throw new Error(`gemini failed (${last})`);
 }
 

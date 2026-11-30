@@ -12,13 +12,15 @@ const json = (body: unknown, status = 200) =>
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
+  const { action } = await req.json().catch(() => ({}));
+  // The app hides "Upgrade to Pro" until Stripe is set up.
+  if (action === 'status') return json({ enabled: !!stripe && !!Deno.env.get('STRIPE_PRICE_ID') });
   if (!stripe) return json({ error: 'billing_not_configured' }, 503);
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   const { data: auth } = await admin.auth.getUser(token);
   const user = auth?.user;
   if (!user) return json({ error: 'auth' }, 401);
 
-  const { action } = await req.json().catch(() => ({}));
   const { data: profile } = await admin.from('profiles').select('plan, stripe_customer_id').eq('id', user.id).maybeSingle();
   const customer = profile?.stripe_customer_id as string | undefined;
 

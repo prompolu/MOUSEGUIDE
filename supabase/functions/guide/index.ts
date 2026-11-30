@@ -3,7 +3,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { checkBody, MAX_BODY_BYTES, readCapped } from './validate.ts';
-import { askGemini, callGemini, GeminiBusy } from './gemini.ts';
+import { askGemini, callGemini, GeminiBusy, GeminiKeyError } from './gemini.ts';
 import { CHAT_SYSTEM, ChatMessage, chatReplyFromGemini, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto } from './chat.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -20,8 +20,10 @@ async function secret(name: string): Promise<string | undefined> {
 // Which AI guides users: Google Gemini (free tier) when GEMINI_API_KEY is set, else Claude. AI_PROVIDER overrides.
 const GEMINI_KEY = await secret('GEMINI_API_KEY');
 const PROVIDER = Deno.env.get('AI_PROVIDER') ?? (GEMINI_KEY ? 'gemini' : 'claude');
-// Tried in order: the fast model answers in about a second; the bigger one takes over if it's down.
-const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-flash-lite-latest,gemini-flash-latest';
+// Tried in order. The fast model answers in about a second; each model has its own free daily quota, so the
+// others take over when it's used up or down.
+const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL')
+  ?? 'gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash-lite,gemini-flash-latest';
 const CLAUDE_MODEL = 'claude-opus-5-5';
 
 // Safety rules shared by both AIs.
@@ -75,9 +77,9 @@ const anthropic = ANTHROPIC_KEY ? new Anthropic({ apiKey: ANTHROPIC_KEY }) : nul
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-async function chatReply(messages: ChatMessage[]) {
+async function chatReply(messages: ChatMessage[], ownKey: string | null) {
   const system = CHAT_SYSTEM(RULES);
-  if (PROVIDER === 'gemini') return chatReplyFromGemini(await callGemini(geminiChatRequest(messages, system), GEMINI_KEY!, GEMINI_MODEL));
+  if (ownKey || PROVIDER === 'gemini') return chatReplyFromGemini(await callGemini(geminiChatRequest(messages, system), ownKey ?? GEMINI_KEY!, GEMINI_MODEL));
   const msg = await anthropic!.messages.create({
     model: CLAUDE_MODEL,
     max_tokens: 8000,
@@ -117,7 +119,6 @@ async function askClaude(messages: any[]) {
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
-  if (PROVIDER === 'gemini' ? !GEMINI_KEY : !anthropic) return json({ error: 'ai_not_configured' }, 503);
   if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return json({ error: 'too_large' }, 413);
 
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
@@ -129,16 +130,28 @@ Deno.serve(async (req) => {
   if (raw === null) return json({ error: 'too_large' }, 413);
   let body;
   try { body = JSON.parse(raw); } catch { return json({ error: 'bad_body' }, 400); }
+
+  // A user's own free Gemini key: used for this request only (never stored or logged), and their own quota, so
+  // MouseGuide's daily limits don't apply.
+  if (body?.user_key !== undefined && (typeof body.user_key !== 'string' || !/^[A-Za-z0-9._-]{20,200}$/.test(body.user_key))) {
+    return json({ error: 'bad_key' }, 400);
+  }
+  const ownKey: string | null = body?.user_key ?? null;
+  if (!ownKey && (PROVIDER === 'gemini' ? !GEMINI_KEY : !anthropic)) return json({ error: 'ai_not_configured' }, 503);
+  const useGemini = !!ownKey || PROVIDER === 'gemini';
   // Chat: one answer per message, counted against the daily chat allowance.
   if (body?.mode === 'chat') {
     const badChat = checkChat(body);
     if (badChat) return json({ error: badChat }, 400);
-    const { data: ok, error } = await admin.rpc('use_chat', { p_user: user.id });
-    if (error) { console.error('use_chat', error); return json({ error: 'server' }, 500); }
-    if (!ok) return json({ error: 'chat_limit' }, 429);
+    if (!ownKey) {
+      const { data: ok, error } = await admin.rpc('use_chat', { p_user: user.id });
+      if (error) { console.error('use_chat', error); return json({ error: 'server' }, 500); }
+      if (!ok) return json({ error: 'chat_limit' }, 429);
+    }
     try {
-      return json({ reply: await chatReply(body.messages) });
+      return json({ reply: await chatReply(body.messages, ownKey) });
     } catch (e) {
+      if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
       if (e instanceof GeminiBusy || e instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 503);
       console.error('chat failed', e);
       return json({ error: 'server' }, 502);
@@ -149,8 +162,10 @@ Deno.serve(async (req) => {
   if (bad) return json({ error: bad }, 400);
 
   const isNew = body.task_id == null;
-  let taskId: string = body.task_id;
-  if (isNew) {
+  let taskId: string = body.task_id ?? crypto.randomUUID();
+  if (ownKey) {
+    // their own quota: no task bookkeeping
+  } else if (isNew) {
     const { data, error } = await admin.rpc('start_task', { p_user: user.id });
     if (error) { console.error('start_task', error); return json({ error: 'server' }, 500); }
     if (!data) return json({ error: 'daily_limit' }, 429);
@@ -162,12 +177,14 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const message = PROVIDER === 'gemini'
-      ? await askGemini(body.messages, GEMINI_SYSTEM, GEMINI_KEY!, GEMINI_MODEL)
+    const message = useGemini
+      ? await askGemini(body.messages, GEMINI_SYSTEM, ownKey ?? GEMINI_KEY!, GEMINI_MODEL)
       : await askClaude(body.messages);
-    return json({ task_id: taskId, message });
+    // Gemini only looks at the latest screenshot, so the app can stop re-sending the older ones.
+    return json({ task_id: taskId, message, history: useGemini ? 'last-image' : 'full' });
   } catch (e) {
-    if (isNew) await admin.from('tasks').delete().eq('id', taskId); // don't charge a free task for our failure
+    if (isNew && !ownKey) await admin.from('tasks').delete().eq('id', taskId); // don't charge a free task for our failure
+    if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
     if (e instanceof GeminiBusy || e instanceof Anthropic.RateLimitError) { console.error('ai busy', (e as Error).message); return json({ error: 'busy' }, 503); }
     if (e instanceof Anthropic.APIError) { console.error('claude', e.status, e.message); return json({ error: 'server' }, 502); }
     console.error('ai call failed', e);

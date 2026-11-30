@@ -63,7 +63,7 @@ const OSA = `tell application "System Events"
   try
     set t to name of front window of p
   end try
-  return (name of p) & linefeed & t
+  return (name of p) & linefeed & t & linefeed & (unix id of p)
 end tell`;
 
 async function macCheck(): Promise<Front> {
@@ -72,8 +72,11 @@ async function macCheck(): Promise<Front> {
     run('/usr/sbin/ioreg', ['-l', '-w', '0', '-d', '1']).then((r) => r.stdout).catch(() => ''),
   ]);
   if (front === null) return null; // Automation/Accessibility permission missing
-  const [app = '', title = ''] = front.trim().split('\n');
-  return { app, title, password: io.includes('kCGSSessionSecureInputPID') };
+  const [app = '', title = '', pid = ''] = front.trim().split('\n');
+  // Secure Event Input is on while a password field has focus, but some apps (terminals, password managers) hold it
+  // too. Only the app in front holding it means the user is typing a password where the guide would look.
+  const holder = io.match(/"kCGSSessionSecureInputPID"\s*=\s*(\d+)/)?.[1];
+  return { app, title, password: !!holder && holder === pid.trim() };
 }
 
 // Checked before every screenshot. When paused, nothing is captured or sent. Fails closed.

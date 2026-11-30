@@ -106,7 +106,7 @@ export async function send(id: string | null, text: string, share: boolean, ui: 
       c.messages.pop(); // unanswered: the user can send it again
       c.pending = false;
       c.draft = text;
-      c.error = t(({ chat_limit: 'chatLimit', busy: 'busy', network: 'network' } as Record<string, string>)[code] ?? 'serverError');
+      c.error = t(({ chat_limit: 'chatLimit', busy: 'busy', network: 'network', bad_key: 'badKey' } as Record<string, string>)[code] ?? 'serverError');
     });
   }
   ui.changed(cid);

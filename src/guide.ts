@@ -1,7 +1,7 @@
 import { screen } from 'electron';
 import * as backend from './backend';
 import { capture, screenshotBlock, zoomBlock, Shot } from './capture';
-import { createDetector, describeAction, dipToShot, Done, Instruction, isDangerous, Point, Rect, shotToDip } from './core';
+import { createDetector, describeAction, dropOlderImages, dipToShot, Done, Instruction, isDangerous, Point, Rect, shotToDip } from './core';
 import { t } from './i18n';
 import * as input from './input';
 import * as privacy from './privacy';
@@ -83,6 +83,7 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
   let shot!: Shot;
   let last: Point | undefined; // where the guide pointer is, in screenshot pixels
   let taskId: string | null = null;
+  let onlyLatestImage = false; // the server said older screenshots aren't read: stop uploading them
 
 
   const local = (p: Point): Point => {
@@ -160,6 +161,7 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
       ui.status(t('thinking'));
       const reply: backend.StepReply = await stoppable(backend.step(taskId, messages));
       taskId = reply.task_id;
+      if (reply.history === 'last-image') onlyLatestImage = true;
       const { content, stop_reason } = reply.message;
       messages.push({ role: 'assistant', content });
       if (stop_reason === 'refusal') { ui.finish(t('refused')); return 'failed'; }
@@ -195,12 +197,13 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
       // End every batch with a fresh screenshot so Claude never needs a separate round trip for one.
       const tail = results[lastComputer];
       if (tail && !tail.content.some((c: any) => c.type === 'image')) tail.content.push(screenshotBlock(await takeShot()));
+      if (onlyLatestImage) dropOlderImages(messages);
       messages.push({ role: 'user', content: results });
     }
   } catch (e) {
     if (e instanceof Stopped) { ui.finish(''); return 'stopped'; }
     const code = e instanceof backend.GuideError ? e.code : (e as Error).message;
-    const key = ({ daily_limit: 'limit', task_over: 'taskOver', network: 'network', busy: 'busy', 'screen-permission': 'screenPermission', 'input-permission': 'inputPermission' } as Record<string, string>)[code];
+    const key = ({ daily_limit: 'limit', task_over: 'taskOver', network: 'network', busy: 'busy', bad_key: 'badKey', 'screen-permission': 'screenPermission', 'input-permission': 'inputPermission' } as Record<string, string>)[code];
     console.error('task failed:', e);
     ui.finish(t(key ?? 'serverError'));
     return 'failed';
@@ -208,3 +211,4 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
     input.stop();
   }
 }
+

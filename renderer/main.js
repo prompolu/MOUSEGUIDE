@@ -75,6 +75,19 @@ $('newPasswordIn').setAttribute('aria-label', S.newPassword);
 text('resend', S.resendCode);
 text('codeBack', S.back);
 text('finish', S.start);
+text('retry', S.retry);
+text('ownKeyTitle', S.ownKeyTitle);
+text('ownKeyHelp', S.ownKeyHelp);
+$('keyIn').placeholder = 'AIza…';
+$('keyIn').setAttribute('aria-label', S.ownKeyTitle);
+text('saveKey', S.saveKey);
+text('removeKey', S.removeKey);
+text('getKey', S.getKey);
+text('updateBtn', S.download);
+each('.doc', (b) => {
+  b.textContent = b.dataset.doc === 'PRIVACY.md' ? S.privacyPolicy : S.terms;
+  b.onclick = () => mg.invoke('link:open', `https://github.com/prompolu/MOUSEGUIDE/blob/HEAD/${b.dataset.doc}`);
+});
 if (mg.platform === 'linux') show('loginRow', false);
 
 for (const key of ['ex1', 'ex2', 'ex3', 'ex4']) {
@@ -147,12 +160,17 @@ function render() {
   }
   text('avatar', (email ?? '?').slice(0, 1));
   text('email', email ?? '');
-  text('planLine', plan === 'pro' ? S.planPro : S.planFree);
+  const planText = state.ownKey ? S.planOwnKey : plan === 'pro' ? S.planPro : S.planFree;
+  text('planLine', planText);
+  show('updateBox', !!state.update);
+  if (state.update) text('updateText', S.updateAvailable.replace('{v}', state.update.version));
 
   // settings
   text('sEmail', email ?? '');
-  text('sPlan', plan === 'pro' ? S.planPro : S.planFree);
+  text('sPlan', planText);
   text('billing', plan === 'pro' ? S.manage : S.upgrade);
+  show('billing', state.billingEnabled); // hidden until Stripe is set up on the server
+  show('removeKey', state.ownKey);
   show('deletePassword', state.passwordUser);
   $('openAtLogin').checked = settings.openAtLogin;
   renderShortcut(settings.shortcut);
@@ -191,7 +209,7 @@ function renderThread(c) {
   const chatting = !!c && (c.messages.length > 0 || c.pending);
   $('home').classList.toggle('chatting', chatting);
   show('thread', chatting);
-  text('chatError', c?.error ?? '');
+  text('chatErrorText', c?.error ?? '');
   show('chatError', !!c?.error);
   if (c?.draft && !$('question').value) $('question').value = c.draft;
   const t = $('thread');
@@ -253,6 +271,19 @@ $('compose').onsubmit = async (e) => {
 $('question').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('compose').requestSubmit(); }
 });
+$('retry').onclick = () => { if ($('question').value.trim()) $('compose').requestSubmit(); };
+$('updateBtn').onclick = () => state.update && mg.invoke('link:open', state.update.url);
+$('getKey').onclick = () => mg.invoke('link:open', 'https://aistudio.google.com/app/apikey');
+$('keyForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const key = $('keyIn').value.trim();
+  if (!/^[A-Za-z0-9._-]{20,200}$/.test(key)) return text('keyMsg', S.keyInvalid);
+  const res = await mg.invoke('settings:set', { key: 'geminiKey', value: key });
+  $('keyIn').value = '';
+  text('keyMsg', res?.ok ? S.keySaved : S.keyInvalid);
+  refresh();
+};
+$('removeKey').onclick = async () => { await mg.invoke('settings:set', { key: 'geminiKey', value: '' }); text('keyMsg', ''); refresh(); };
 $('new').onclick = () => { current = null; $('question').value = ''; setShare(false); refresh(); view('home'); };
 $('account').onclick = () => view('settings');
 

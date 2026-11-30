@@ -91,3 +91,16 @@ test('chat: 30 messages a day for free, 500 for pro, counted atomically', async 
   assert.equal(can, false);
 });
 
+
+test('error reports: stored for the user, capped at 50 a day, fields trimmed', async () => {
+  const pg = await db();
+  const rep = async (msg: string) => (await pg.query<{ ok: boolean }>(
+    "select public.report_error($1, '0.2.0', 'darwin 15', 'crash', $2, 'stack') as ok", [ALICE, msg])).rows[0].ok;
+  assert.equal(await rep('x'.repeat(900)), true);
+  const len = (await pg.query<{ n: number }>('select length(message) as n from public.app_errors limit 1')).rows[0].n;
+  assert.equal(len, 500);
+  for (let i = 0; i < 49; i++) await rep('again');
+  assert.equal(await rep('one too many'), false);
+  const can = (await pg.query<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.report_error(uuid, text, text, text, text, text)', 'execute') as ok`)).rows[0].ok;
+  assert.equal(can, false);
+});

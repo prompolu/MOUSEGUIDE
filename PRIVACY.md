@@ -1,0 +1,50 @@
+# MouseGuide privacy policy
+
+*Last updated: 29 November 2026*
+
+MouseGuide is a desktop assistant that answers questions and shows you, step by step, where to click on your own screen. This page explains what it collects, why, and what never leaves your computer.
+
+## What stays on your computer
+
+- **Your conversations and guide history.** They're stored only on your computer, encrypted with your operating system's key store (Keychain on macOS, DPAPI on Windows). We never receive them.
+- **Your private zones and settings,** encrypted in the same file.
+- **Your own Gemini key,** if you add one. It's encrypted in the same file and sent only with your own AI requests.
+- **What you type.** During a live guide, MouseGuide notices *that* a key was pressed (and whether it was Enter, Tab or a modifier) so it can tell when a step is done. It never records which keys you press.
+
+## What is sent, and to whom
+
+| What | When | Sent to | Kept by MouseGuide? |
+|---|---|---|---|
+| Your email address and a password hash, or your Google / Apple identity | When you create an account | Supabase (our server host, EU region: Paris) | Yes, until you delete your account |
+| Your plan and daily usage counts | Every guide and chat message | Supabase | Yes: counts only, no content |
+| Your question and the conversation so far | Each chat message | Our server, then Google Gemini | No |
+| A screenshot of your screen | During a live guide, and when you press "Share my screen" | Our server, then Google Gemini | No |
+| Error reports (error message, app version, operating system; no content) | When the app hits an error | Supabase | Yes, for fixing bugs |
+
+**Google Gemini.** MouseGuide uses Google's Gemini AI. On Google's free tier, **Google may use what is sent, including screenshots, to improve its products, and human reviewers may read it**. If you add your own Gemini key in Settings, your requests follow the terms of your own Google account. Don't ask questions or share screens you wouldn't want Google to see.
+
+## What is never sent
+
+- Screenshots while a **password field** is active, or while a **password manager, banking or payment app or site** is in front. The guide pauses instead.
+- The areas you marked as **private zones**. They're painted over before any screenshot leaves your computer.
+- What you type.
+
+These checks happen on your computer. If MouseGuide can't run them (for example because a macOS permission is missing), it pauses rather than sending.
+
+## Why we process your data (GDPR)
+
+- **Your account, plan and usage counts:** to provide the service you asked for (contract).
+- **Questions and screenshots:** to answer you and guide you, at your request (contract). They're forwarded to Google and not kept by MouseGuide.
+- **Error reports:** our legitimate interest in fixing bugs. They contain no screenshots, questions or answers.
+
+## Your rights
+
+You can **delete your account** at any time in *Settings → Account → Delete my account*. This removes your account, plan and usage on our server, cancels any subscription, and erases MouseGuide's data on that computer. You can also ask us for a copy of your data, or to correct it, by opening an issue at https://github.com/prompolu/MOUSEGUIDE/issues. If you think we've misused your data, you can complain to your data protection authority (in France: the CNIL).
+
+## Children
+
+MouseGuide isn't meant for children under 15 without a parent's agreement.
+
+## Changes
+
+If this policy changes, the new version will be published here with a new date.

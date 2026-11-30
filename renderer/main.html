@@ -81,6 +81,13 @@
   .ob .wide { width: 100%; margin-bottom: 8px; }
   .ob .or { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
 
+  #updateBox { margin: 8px 0 0; padding: 10px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+  .keyrow { display: flex; gap: 8px; margin-top: 10px; }
+  .keyrow input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .keymsg { margin-top: 8px; font-size: 13px; }
+  .links { font-size: 13px; margin-top: 8px; }
+  #retry { margin-left: 6px; }
+
   /* First run */
   #onboarding { position: fixed; inset: 0; background: var(--bg); display: grid; place-items: center; z-index: 5; padding: 48px 24px; overflow-y: auto; }
   .ob { width: 100%; max-width: 480px; }
@@ -107,6 +114,7 @@
       <button id="new" class="btn secondary" type="button"><span aria-hidden="true">＋</span><span id="newLabel"></span></button>
       <div class="label" id="recentLabel"></div>
       <ul class="history" id="history"></ul>
+      <div id="updateBox" class="hidden"><span id="updateText"></span><button class="btn" id="updateBtn" type="button"></button></div>
       <button id="account" type="button"><span class="avatar" id="avatar"></span><span class="who"><div id="email"></div><div class="muted" id="planLine"></div></span></button>
     </aside>
 
@@ -114,7 +122,7 @@
       <section id="home" class="view">
         <div id="intro"><h1 id="greet"></h1><p id="sub"></p></div>
         <div id="thread" class="hidden" aria-live="polite"></div>
-        <p id="chatError" class="hidden" role="alert"></p>
+        <p id="chatError" class="hidden" role="alert"><span id="chatErrorText"></span> <button class="link" id="retry" type="button"></button></p>
         <form id="compose" class="composer">
           <textarea id="question" rows="2" required></textarea>
           <button class="tool" type="button" id="share" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 20h8M12 16v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
@@ -142,8 +150,19 @@
         <div class="section">
           <h2 id="privacyTitle2"></h2>
           <p class="muted" id="privacyText"></p>
+          <p class="links"><button class="link doc" data-doc="PRIVACY.md" type="button"></button> · <button class="link doc" data-doc="TERMS.md" type="button"></button></p>
           <div class="row"><span id="zonesLabel"></span><button class="btn secondary" id="zones" type="button"></button></div>
           <div class="row"><span id="historyLabel"></span><button class="btn danger" id="clear" type="button"></button></div>
+        </div>
+        <div class="section">
+          <h2 id="ownKeyTitle"></h2>
+          <p class="muted" id="ownKeyHelp"></p>
+          <form id="keyForm" class="keyrow">
+            <input id="keyIn" type="password" autocomplete="off" spellcheck="false">
+            <button class="btn" id="saveKey" type="submit"></button>
+            <button class="btn secondary" id="removeKey" type="button"></button>
+          </form>
+          <p class="keymsg"><button class="link" id="getKey" type="button"></button> <span id="keyMsg"></span></p>
         </div>
         <div class="section hidden" id="permsSection">
           <h2 id="permsSettingsTitle"></h2>
@@ -176,6 +195,7 @@
       <h1 id="privacyTitle"></h1>
       <div class="card"><strong>✓</strong><span id="privacySent"></span></div>
       <div class="card"><strong>✕</strong><span id="privacyNever"></span></div>
+      <p class="links"><button class="link doc" data-doc="PRIVACY.md" type="button"></button> · <button class="link doc" data-doc="TERMS.md" type="button"></button></p>
       <div class="card hidden" id="perms">
         <strong id="permsTitle"></strong>
         <div class="perm"><span class="permScreenLabel"></span><button class="btn secondary" data-perm="screen" type="button"></button></div>

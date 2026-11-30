@@ -34,3 +34,6 @@ verify_jwt = false
 
 [functions.account]
 verify_jwt = true
+
+[functions.report]
+verify_jwt = true

@@ -64,7 +64,15 @@ export async function plan(): Promise<'free' | 'pro'> {
 export interface StepReply {
   task_id: string;
   message: { content: any[]; stop_reason: string | null };
+  history?: 'last-image' | 'full'; // last-image: the AI only reads the newest screenshot, so older ones needn't be sent
 }
+
+// A user's own free Gemini key, if they added one in Settings: sent with AI requests, used by the server for that
+// request only. With it, MouseGuide's daily limits don't apply.
+const withOwnKey = async (body: Record<string, unknown>) => {
+  const key = await store.get<string>('userGeminiKey');
+  return key ? { ...body, user_key: key } : body;
+};
 
 // Errors the user should see in plain words, keyed by the server's error code.
 export class GuideError extends Error {
@@ -84,7 +92,7 @@ async function call<T>(fn: string, body: Record<string, unknown>): Promise<T> {
 }
 
 // One guide step: the whole conversation so far goes up, Claude's next message comes back.
-export const step = (taskId: string | null, messages: unknown[]) => call<StepReply>('guide', { task_id: taskId, messages });
+export const step = async (taskId: string | null, messages: unknown[]) => call<StepReply>('guide', await withOwnKey({ task_id: taskId, messages }));
 
 // Stripe page to subscribe (free users) or manage the subscription (pro users).
 export const billingUrl = async (action: 'checkout' | 'portal') => (await call<{ url: string }>('billing', { action })).url;
@@ -93,7 +101,7 @@ export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task
 
 // One chat answer; the conversation so far goes up (the server checks it and counts it against the daily limit).
 export const chat = async (messages: { role: string; text: string; image?: string }[]) =>
-  (await call<{ reply: ChatReply }>('guide', { mode: 'chat', messages })).reply;
+  (await call<{ reply: ChatReply }>('guide', await withOwnKey({ mode: 'chat', messages }))).reply;
 
 // ---------- account: email codes, browser sign-in, deletion ----------
 
@@ -143,3 +151,14 @@ export async function deleteAccount(password: string): Promise<'ok' | 'wrong_pas
   return 'ok';
 }
 
+
+// Whether "Upgrade to Pro" can work yet (Stripe set up on the server).
+export async function billingEnabled(): Promise<boolean> {
+  try { return (await call<{ enabled: boolean }>('billing', { action: 'status' })).enabled === true; } catch { return false; }
+}
+
+// Crash and error reports: technical details only; never screenshots, questions or answers. Best effort.
+export async function report(r: { kind: string; message: string; stack?: string; version: string; os: string }) {
+  if (!(await currentEmail().catch(() => null))) return;
+  await supabase.functions.invoke('report', { body: r }).catch(() => undefined);
+}

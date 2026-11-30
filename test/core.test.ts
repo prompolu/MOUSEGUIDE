@@ -29,7 +29,11 @@ test('maskZones paints only inside the zone', () => {
 test('isBlocked catches password managers and banks', () => {
   assert.ok(isBlocked('1Password 8', ''));
   assert.ok(isBlocked('Google Chrome', 'Ma Banque - Comptes'));
+  assert.ok(isBlocked('Safari', 'Online Banking | Chase'));
+  assert.ok(isBlocked('Firefox', 'Boursorama Banque'));
   assert.ok(!isBlocked('WINWORD', 'Document1 - Word'));
+  assert.ok(!isBlocked('Chrome', 'Bankside Gallery tickets')); // a word that merely contains "bank"
+  assert.ok(!isBlocked('Chrome', 'Wisely planning — Notion'));
 });
 
 test('keyLabels uses platform names', () => {
@@ -147,3 +151,45 @@ test('apiWindow replays how-to steps, trims long chats and starts with the user'
   assert.equal(w[w.length - 1].text, 'm78');
 });
 
+
+test('isTrustedLink allows only Stripe, MouseGuide on GitHub and the Gemini key page', async () => {
+  const { isTrustedLink } = await import('../src/core.ts');
+  assert.ok(isTrustedLink('https://checkout.stripe.com/c/pay/x'));
+  assert.ok(isTrustedLink('https://github.com/prompolu/MOUSEGUIDE/releases/latest'));
+  assert.ok(isTrustedLink('https://aistudio.google.com/app/apikey'));
+  assert.ok(!isTrustedLink('https://github.com/evil/MOUSEGUIDE/releases'));
+  assert.ok(!isTrustedLink('https://github.com.evil.example/prompolu/MOUSEGUIDE/'));
+  assert.ok(!isTrustedLink('https://user:pw@github.com/prompolu/MOUSEGUIDE/'));
+  assert.ok(!isTrustedLink('http://github.com/prompolu/MOUSEGUIDE/'));
+  assert.ok(!isTrustedLink('file:///etc/passwd'));
+});
+
+test('isNewer compares versions numerically', async () => {
+  const { isNewer } = await import('../src/core.ts');
+  assert.ok(isNewer('v0.10.0', '0.9.9'));
+  assert.ok(isNewer('1.0.0', '0.9.9'));
+  assert.ok(!isNewer('0.2.0', '0.2.0'));
+  assert.ok(!isNewer('0.1.9', '0.2.0'));
+});
+
+test('isGeminiKey checks the key format only', async () => {
+  const { isGeminiKey } = await import('../src/core.ts');
+  assert.ok(isGeminiKey('AIzaSyD-abcdefghijklmnopqrstuvwxyz12345'));
+  assert.ok(!isGeminiKey('short'));
+  assert.ok(!isGeminiKey('AIza key with spaces and more text here'));
+});
+
+test('dropOlderImages keeps the text and replaces every screenshot already sent', async () => {
+  const { dropOlderImages } = await import('../src/core.ts');
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } };
+  const msgs: any[] = [
+    { role: 'user', content: [{ type: 'text', text: 'q' }, img] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'a', name: 'left_click', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'a', content: [{ type: 'text', text: 'ok' }, img] }] },
+  ];
+  dropOlderImages(msgs);
+  assert.equal(JSON.stringify(msgs).includes('AAAA'), false);
+  assert.equal(msgs[0].content[0].text, 'q');
+  assert.equal(msgs[2].content[0].content[0].text, 'ok');
+  assert.equal(msgs[2].content[0].tool_use_id, 'a');
+});

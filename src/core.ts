@@ -44,14 +44,19 @@ export function maskZones(bitmap: Uint8Array, width: number, height: number, zon
 }
 
 // Apps and sites the guide never screenshots. Matched against the foreground app name and window title.
-const BLOCKED = [
-  '1password', 'bitwarden', 'lastpass', 'keepass', 'dashlane', 'nordpass', 'proton pass', 'enpass',
-  'keychain access', 'trousseaux', 'paypal', 'revolut', 'bank', 'banque',
-];
+// Whole words only, so "Bankside Gallery" or "PayPalooza" don't pause the guide; when in doubt it pauses.
+const BLOCKED = new RegExp('\\b(' + [
+  // password managers
+  '1password', 'bitwarden', 'lastpass', 'keepass(xc)?', 'dashlane', 'nordpass', 'proton pass', 'enpass', 'keeper',
+  'keychain access', 'trousseaux', 'passwords',
+  // banking and payments
+  'bank(ing)?', 'banque', 'banco', 'bancaire', 'paypal', 'revolut', 'n26', 'wise', 'lydia', 'boursorama', 'bnp paribas',
+  'société générale', 'crédit agricole', 'credit agricole', 'crédit mutuel', 'la banque postale', 'chase', 'wells fargo',
+  'barclays', 'hsbc', 'santander', 'american express', 'amex', 'coinbase', 'binance', 'kraken',
+].join('|') + ')\\b', 'i');
 
 export function isBlocked(app: string, title: string): boolean {
-  const s = `${app} ${title}`.toLowerCase();
-  return BLOCKED.some((b) => s.includes(b));
+  return BLOCKED.test(`${app} ${title}`);
 }
 
 // "ctrl+shift+s" -> ["Ctrl", "Shift", "S"] with the platform's own names for keys.
@@ -209,6 +214,28 @@ export function isStripeUrl(url: string): boolean {
   } catch { return false; }
 }
 
+// The only web pages the app opens: Stripe billing, MouseGuide's own pages on GitHub, and Google's free-key page.
+export function isTrustedLink(url: string): boolean {
+  if (isStripeUrl(url)) return true;
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
+    return (u.hostname === 'github.com' && u.pathname.startsWith('/prompolu/MOUSEGUIDE/'))
+      || (u.hostname === 'aistudio.google.com' && u.pathname.startsWith('/app/apikey'));
+  } catch { return false; }
+}
+
+// "0.10.2" > "0.9.9": is the latest published version newer than this app?
+export function isNewer(latest: string, current: string): boolean {
+  const p = (v: string) => v.replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const [a, b] = [p(latest), p(current)];
+  for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return false;
+}
+
+// Gemini keys: letters, digits and . _ - only (the same check the server makes).
+export const isGeminiKey = (k: unknown): k is string => typeof k === 'string' && /^[A-Za-z0-9._-]{20,200}$/.test(k);
+
 // A keyboard shortcut chosen in Settings, in Electron's accelerator format: one or more modifiers plus one key.
 const MODIFIERS = new Set(['CommandOrControl', 'CmdOrCtrl', 'Command', 'Cmd', 'Control', 'Ctrl', 'Alt', 'Option', 'Shift', 'Super', 'Meta']);
 const KEY = /^([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Backspace|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|Delete)$/;
@@ -241,3 +268,17 @@ export function apiWindow(messages: ChatMsg[]): { role: 'user' | 'assistant'; te
   return api.slice(start);
 }
 
+
+// Replaces every screenshot already in the conversation with a short note, so each step uploads one image, not all.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function dropOlderImages(messages: any[]): void {
+  const note = { type: 'text', text: '[earlier screenshot]' };
+  for (const m of messages) {
+    if (m.role !== 'user' || !Array.isArray(m.content)) continue;
+    m.content = m.content.map((b: any) => {
+      if (b?.type === 'image') return note;
+      if (b?.type === 'tool_result' && Array.isArray(b.content)) return { ...b, content: b.content.map((c: any) => (c?.type === 'image' ? note : c)) };
+      return b;
+    });
+  }
+}

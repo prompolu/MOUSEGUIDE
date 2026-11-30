@@ -10,7 +10,7 @@ const SEND = new Set([
 const INVOKE = new Set([
   'app:state', 'auth:submit', 'auth:signout', 'chat:get', 'chat:send', 'chat:choose', 'history:clear', 'billing:open',
   'zones:open', 'settings:set', 'onboarding:done', 'perm:request', 'app:relaunch',
-  'auth:verify', 'auth:reset', 'auth:resend', 'auth:oauth', 'account:delete',
+  'auth:verify', 'auth:reset', 'auth:resend', 'auth:oauth', 'account:delete', 'link:open',
 ]);
 const RECEIVE = new Set([
   'ask:state', 'overlay:status', 'overlay:step', 'overlay:finish', 'overlay:hide', 'zones:init',

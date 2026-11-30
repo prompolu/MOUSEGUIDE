@@ -102,7 +102,7 @@ const lastImage = (msg) => {
   const launch = () => electron.launch({
     executablePath: require(path.join(ROOT, 'node_modules', 'electron')),
     args: [ROOT, '--no-sandbox'],
-    env: { ...process.env, MOUSEGUIDE_SUPABASE_URL: url, MOUSEGUIDE_SUPABASE_ANON_KEY: 'anon', HOME: home, XDG_CONFIG_HOME: path.join(home, '.config') },
+    env: { ...process.env, MOUSEGUIDE_SUPABASE_URL: url, MOUSEGUIDE_SUPABASE_ANON_KEY: 'anon', HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), APPDATA: path.join(home, 'AppData') },
   });
 
   // First launch only finds the display id and settings folder, so a private zone can be saved before the real run:
@@ -154,6 +154,12 @@ const lastImage = (msg) => {
   assert.equal(chats.length, 1);
   assert.deepEqual(chats[0].messages, [{ role: 'user', text: 'How do I insert a heading?' }]);
   await main.screenshot({ path: path.join(OUT, 'ui-chat-choice.png') });
+  if (process.env.E2E_UI_ONLY) {
+    // CI Macs can't grant Screen Recording, so there the run stops before the live guide.
+    console.log(`E2E OK (interface only). Screenshots in ${OUT}`);
+    await app.close(); await browser.close(); server.close();
+    return;
+  }
   await main.click('#thread .choice .btn'); // ▶ Live guide on my screen
 
   // Step 1: the first request carries the question and a screenshot with the private zone painted gray.

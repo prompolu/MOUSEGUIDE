@@ -15,6 +15,9 @@ Chat is text only. A **Share my screen** button attaches one screenshot to the n
 Daily limits:
 - **Free:** 30 messages and 5 live guides.
 - **Pro:** 500 messages and 200 live guides (cost safety caps).
+- **Own key (free, no limits from MouseGuide):** anyone can paste their own free Gemini key in *Settings → Your own Gemini key* (link to aistudio.google.com/app/apikey, no card needed). Their requests then use their own Google quota and skip MouseGuide's daily counts. The key is stored encrypted on the computer, sent only with that user's requests, and never stored or logged by the server.
+
+If a message fails (no network, AI busy), it goes back in the box with a **Try again** button.
 
 ## Accounts
 
@@ -55,7 +58,7 @@ desktop app (Electron)                          Supabase (your server)          
 ```
 
 **The AI** is chosen on the server, in the Supabase `guide` function, which holds the key, the model and the instructions. The desktop app never sees the key.
-- **Google Gemini (default, free tier):** used when the `GEMINI_API_KEY` secret is set. The model is `GEMINI_MODEL`, which defaults to `gemini-flash-latest`. It gets the question, a log of the steps so far and the latest screenshot, and answers with the next step. On the free tier Google may use what is sent, screenshots included, to improve its services, and the app tells users so.
+- **Google Gemini (default, free tier):** used when the `GEMINI_API_KEY` secret is set. `GEMINI_MODEL` is a comma-separated list tried in order; by default `gemini-flash-lite-latest`, then other Flash-Lite and Flash models. Each model has its own free daily quota, so when one is used up, overloaded or retired, the next answers. Gemini gets the question, a log of the steps so far and only the latest screenshot (so the app stops re-sending older ones), thinks briefly, and answers with the next step. On the free tier Google may use what is sent, screenshots included, to improve its services; the privacy policy says so.
 - **Claude Opus 5.5 (Anthropic):** used when `ANTHROPIC_API_KEY` is set instead, or `AI_PROVIDER=claude`. It uses Anthropic's computer-use toolset and is more precise at finding buttons. API usage is billed separately from a claude.ai plan.
 
 Either way, the AI never executes anything: each action becomes an instruction on screen, and the step result reports what the user actually did.
@@ -74,13 +77,17 @@ Either way, the AI never executes anything: each action becomes an instruction o
 
 The guide follows you to whichever screen your mouse is on. Interface text is in English and French; Claude answers in the language you type in.
 
-**Plans:** Free gives 5 guided tasks a day. Pro (Stripe subscription) gives up to 200 a day. *Upgrade to Pro* and *Manage subscription* are in the tray menu.
+**Plans:** see the daily limits above. *Upgrade to Pro* appears only once Stripe is set up on the server (the `billing` function's `status` action says so).
+
+**Updates and error reports:** once a day the app checks the latest [GitHub release](https://github.com/prompolu/MOUSEGUIDE/releases) and shows *A new version is available* with a download link. Crashes and errors of signed-in users (message, version, OS; no screenshots or chat) go to the `app_errors` table through the `report` function, at most 50 a day per user. Read them in Supabase → Table Editor.
+
+**Privacy policy and terms:** [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md), linked from Settings.
 
 ## Security and privacy
 
 What never leaves the computer:
-- **Password fields.** While one has focus, no screenshot is taken and the guide pauses: UI Automation `IsPassword` on Windows, Secure Event Input on macOS.
-- **Private apps and sites.** Password managers and banking or payment apps and sites (matched by app name or window title) pause the guide. The list is `BLOCKED` in `src/core.ts`.
+- **Password fields.** While one has focus, no screenshot is taken and the guide pauses: UI Automation `IsPassword` on Windows; on macOS, Secure Event Input held by the app in front (so a password manager in the background doesn't pause everything).
+- **Private apps and sites.** Password managers and banking or payment apps and sites (matched as whole words in the app name or window title) pause the guide. The list is `BLOCKED` in `src/core.ts`.
 - **Private zones.** Tray → *Private zones…* → draw rectangles. They're painted solid gray in every screenshot before anything is sent.
 - **Keystrokes.** The input hook runs only during a task. It only notices *that* a key was pressed (and whether it was Enter/Tab or a modifier), never which key.
 - If a privacy check can't run (for example, a missing macOS permission), the guide **pauses** rather than sending.
@@ -93,7 +100,7 @@ Protection against tricks on screen (prompt injection):
 Desktop app hardening:
 - Pages run sandboxed with context isolation and a strict Content-Security-Policy (`default-src 'none'`). They can't navigate, open windows, embed webviews or get any device permission.
 - The bridge to the main process accepts a fixed list of channels. Each message is accepted only from the window that owns it, and its payload is validated.
-- Only `https://*.stripe.com` pages can be opened from the app (billing).
+- The app opens only a fixed list of links in the browser: Stripe pages (billing), this repository (releases, privacy policy, terms) and Google's key page.
 - The session and private zones are encrypted at rest with DPAPI (Windows) or the Keychain (macOS).
 - System tools for the privacy checks are started by absolute path (PowerShell, `osascript`, `ioreg`), so a planted look-alike can't run instead.
 - Packaged builds have Electron fuses set:
@@ -106,7 +113,8 @@ Desktop app hardening:
 - macOS builds use the hardened runtime with two entitlements: JIT, needed by Electron, and Apple Events, needed for the privacy check.
 
 Server hardening:
-- Every function checks the Supabase JWT. The API keys (Anthropic, Stripe, service role) exist only as function secrets.
+- Every function checks the Supabase JWT. The API keys (Gemini, Anthropic, Stripe, service role) exist only as function secrets or in the database Vault, readable only by the server.
+- A user's own Gemini key must look like a key (20–200 letters, digits, `.`, `_`, `-`) and is used only for that request.
 - Requests are read with a hard 25 MB cap that doesn't rely on `Content-Length`. Each conversation is limited to 60 images and 200,000 characters. Roles must alternate user/assistant (no injected `system` messages), and images must be inline base64 (no URLs for the server to fetch).
 - Free users get 5 tasks a day and Pro users 200, a cost safety cap. Each task is capped at 40 steps and one hour, enforced in Postgres with a per-user lock. The limit functions can't be called by users.
 - Row-level security: users can read only their own plan, and nothing is writable by users.
@@ -114,7 +122,7 @@ Server hardening:
 - Nothing about a task is stored except a row with its time and step count. Screenshots are not logged or kept by MouseGuide. Anthropic processes them under its API data policy.
 
 Known limits:
-- Builds are unsigned until you add signing certificates (see below), so Windows SmartScreen and macOS Gatekeeper will warn.
+- Builds are unsigned until you add signing certificates (see below), so Windows SmartScreen and macOS Gatekeeper will warn. Windows: *More info → Run anyway*. Mac: right-click the app → *Open*, or System Settings → Privacy & Security → *Open Anyway*.
 - The Windows privacy check runs PowerShell with an encoded command, which some antivirus tools watch for. Signing the app avoids most false alarms.
 - Linux has no privacy checks and is used only for development and the end-to-end test.
 
@@ -141,7 +149,7 @@ supabase secrets set GEMINI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SEC
 ```
 
 ```bash
-supabase functions deploy guide billing stripe-webhook account
+supabase functions deploy guide billing stripe-webhook account report
 ```
 
 Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANTHROPIC_API_KEY` to use Claude. The Stripe secrets are only needed for Pro. `config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
@@ -149,6 +157,12 @@ Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANT
 ### Sign-in settings in the Supabase dashboard
 
 These steps can't be done from the CLI on the hosted project without `supabase config push`. `supabase/config.toml` holds the same settings for that command.
+
+0. **Emails to everyone (free).** Supabase's built-in mailer only sends to members of your Supabase team, so other people never get their code. Use Gmail for free:
+   - turn on 2-Step Verification on the Google account, then create an **app password** at myaccount.google.com/apppasswords;
+   - in Supabase → **Authentication → Emails → SMTP Settings**, enable custom SMTP: host `smtp.gmail.com`, port `465`, username = the Gmail address, password = the app password, sender = the same address.
+
+   Gmail allows about 500 emails a day, plenty to start.
 
 1. **Authentication → Emails → Templates.** Paste `supabase/templates/confirmation.html` into *Confirm signup* and `supabase/templates/recovery.html` into *Reset password*, so the emails carry a code instead of a link.
 2. **Authentication → URL Configuration → Redirect URLs.** Add `mouseguide://auth-callback`.
@@ -198,7 +212,9 @@ Every push runs `.github/workflows/build.yml`. It runs the tests and the end-to-
 - **Windows:** an `.exe` installer for x64 and Arm;
 - **macOS:** a universal `.dmg` for Intel and Apple silicon.
 
-Download them from the run's **Artifacts**.
+Download them from the run's **Artifacts**. Pushing a version tag (`v0.2.0`) also publishes both installers as a permanent [GitHub release](https://github.com/prompolu/MOUSEGUIDE/releases), which is what the app's update notice points to.
+
+The same workflow runs the end-to-end test on real Windows (the whole live guide) and macOS (windows, onboarding and chat; CI Macs can't grant Screen Recording). `.github/workflows/keepalive.yml` queries the database every two days, because free Supabase projects pause after a week without activity.
 
 - To bake in your Supabase project, set the repository **variables** `MOUSEGUIDE_SUPABASE_URL` and `MOUSEGUIDE_SUPABASE_ANON_KEY` (Settings → Secrets and variables → Actions → Variables).
 - To sign, add the repository **secrets** `CSC_LINK` (base64 certificate) and `CSC_KEY_PASSWORD`. On macOS, also add `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` for notarization.
@@ -246,6 +262,6 @@ This runs the real Electron app on a virtual screen (Linux with Xvfb and Playwri
 | `src/store.ts` | encrypted settings file |
 | `src/i18n.ts` | English and French interface text |
 | `renderer/` | overlay, ask box and private-zone editor pages |
-| `supabase/functions/` | `guide` (AI), `billing` (Stripe pages), `stripe-webhook` (plan updates) |
-| `supabase/migrations/` | tables, limits and billing columns |
+| `supabase/functions/` | `guide` (AI chat and steps), `billing` (Stripe pages), `stripe-webhook` (plan updates), `account` (delete account), `report` (error reports) |
+| `supabase/migrations/` | tables, limits, billing columns, Vault secrets, error reports |
 | `build/` | app icon and macOS entitlements |

@@ -1,0 +1,25 @@
+# Free Supabase projects pause after a week without activity. This touches the database every two days so the
+# app keeps working. It uses only the public URL and publishable key that ship inside the app.
+name: keep server awake
+
+on:
+  schedule:
+    - cron: '17 6 */2 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Query the database once
+        run: |
+          URL=$(jq -r .supabaseUrl mouseguide.config.json)
+          KEY=$(jq -r .supabaseAnonKey mouseguide.config.json)
+          curl -fsS "$URL/rest/v1/profiles?select=id&limit=1" -H "apikey: $KEY" -o /dev/null
+          echo "Supabase answered."
