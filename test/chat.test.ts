@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatReplyFromGemini, checkChat, geminiChatRequest, howto } from '../supabase/functions/guide/chat.ts';
+import { chatReplyFromGemini, chatStep, checkChat, checkEvent, geminiChatRequest, howto } from '../supabase/functions/guide/chat.ts';
 
 const u = (text: string, image?: string) => ({ role: 'user', text, ...(image ? { image } : {}) });
 const a = (text: string) => ({ role: 'assistant', text });
@@ -35,4 +35,39 @@ test('how-to point: kept only when both coordinates are numbers within 0–1000'
   for (const point of [{ x: -1, y: 5 }, { x: 5, y: 1001 }, { x: '5', y: 5 }, { x: 5 }, null, 'top left', { x: NaN, y: 1 }]) {
     assert.equal('point' in howto({ task: 't', steps: ['a'], point }), false, JSON.stringify(point));
   }
+});
+
+test('attachments and skills: types, sizes, counts and only on user messages', () => {
+  const f = (mime: string, data = 'QUJD') => ({ name: 'a.pdf', mime, data });
+  const u = (text: string, files?: unknown) => ({ role: 'user', text, files });
+  assert.equal(checkChat({ messages: [u('read this', [f('application/pdf'), f('image/jpeg'), f('text/plain')])] }), null);
+  assert.equal(checkChat({ messages: [u('x', [f('application/pdf'), f('application/pdf'), f('application/pdf'), f('application/pdf')])] }), 'bad_content');
+  assert.equal(checkChat({ messages: [u('x', [f('application/x-msdownload')])] }), 'bad_content');
+  assert.equal(checkChat({ messages: [u('x', [f('application/pdf', 'not base64!')])] }), 'bad_content');
+  assert.equal(checkChat({ messages: [u('x', [f('application/pdf', 'A'.repeat(14_000_001))])] }), 'bad_content');
+  assert.equal(checkChat({ messages: [u('a'), { role: 'assistant', text: 'b', files: [f('application/pdf')] }, u('c')] }), 'bad_content');
+  assert.equal(checkChat({ messages: [u('x')], skills: [{ name: 'email', instructions: 'be polite' }] }), null);
+  assert.equal(checkChat({ messages: [u('x')], skills: [{ name: 'e', instructions: 'x'.repeat(2001) }] }), 'bad_skills');
+  assert.equal(checkChat({ messages: [u('x')], tz: 'Europe/Paris' }), null);
+  assert.equal(checkChat({ messages: [u('x')], tz: "'; drop table" }), 'bad_content');
+  const req = geminiChatRequest([{ role: 'user', text: 'see', files: [f('application/pdf')] }], 'sys', true);
+  assert.deepEqual(req.contents[0].parts.slice(1), [{ text: '[Attached file: a.pdf]' }, { inlineData: { mimeType: 'application/pdf', data: 'QUJD' } }]);
+  assert.ok(req.tools[0].functionDeclarations.some((d: any) => d.name === 'drive_read'));
+  assert.ok(!geminiChatRequest([{ role: 'user', text: 'x' }], 'sys').tools[0].functionDeclarations.some((d: any) => d.name === 'drive_read'));
+});
+
+test('events: sane times only; tool calls vs final replies', () => {
+  assert.deepEqual(checkEvent({ summary: ' Dentist ', start: '2026-12-01T10:00:00+01:00', end: '2026-12-01T11:00:00+01:00' }),
+    { summary: 'Dentist', start: '2026-12-01T10:00:00+01:00', end: '2026-12-01T11:00:00+01:00' });
+  for (const e of [{ summary: 'x', start: 'tomorrow', end: '2026-12-01T11:00:00Z' }, { summary: 'x', start: '2026-12-01T11:00:00Z', end: '2026-12-01T10:00:00Z' },
+    { summary: '', start: '2026-12-01T10:00:00Z', end: '2026-12-01T11:00:00Z' }, { summary: 'x', start: '2026-12-01T10:00:00Z', end: '2027-02-01T10:00:00Z' }]) {
+    assert.equal(checkEvent(e), null, JSON.stringify(e));
+  }
+  const parts = (p: any[]) => ({ candidates: [{ content: { role: 'model', parts: p } }] });
+  const step1 = chatStep(parts([{ functionCall: { name: 'calendar_list_events', args: { time_min: 'a', time_max: 'b' } } }]));
+  assert.ok('calls' in step1 && step1.calls[0].name === 'calendar_list_events');
+  const step2 = chatStep(parts([{ functionCall: { name: 'propose_event', args: { summary: 'Gym', start: '2026-12-01T18:00:00Z', end: '2026-12-01T19:00:00Z', intro: 'Here it is' } } }]));
+  assert.deepEqual('reply' in step2 && step2.reply, { kind: 'event', text: 'Here it is', event: { summary: 'Gym', start: '2026-12-01T18:00:00Z', end: '2026-12-01T19:00:00Z' } });
+  const step3 = chatStep(parts([{ functionCall: { name: 'delete_everything', args: {} } }, { text: 'ok' }]));
+  assert.deepEqual('reply' in step3 && step3.reply, { kind: 'answer', text: 'ok' }); // unknown tools are ignored, never run
 });

@@ -43,5 +43,12 @@ verify_enabled = true
 [functions.admin]
 verify_jwt = true
 
+[functions.connectors]
+verify_jwt = true
+
+# Google sends the browser back here: it has no MouseGuide sign-in, so it trusts only its one-time state.
+[functions.connectors-callback]
+verify_jwt = false
+
 [functions.report]
 verify_jwt = true

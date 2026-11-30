@@ -84,6 +84,23 @@ $('keyIn').setAttribute('aria-label', S.ownKeyTitle);
 text('saveKey', S.saveKey);
 text('removeKey', S.removeKey);
 text('getKey', S.getKey);
+$('attach').setAttribute('aria-label', S.attach);
+$('attach').title = S.attach;
+text('connectorsTitle', S.connectorsTitle);
+text('connectorsHelp', S.connectorsHelp);
+text('googleName', S.googleName);
+text('googleConnect', S.connect);
+text('googleDisconnect', S.disconnect);
+text('skillsTitle', S.skillsTitle);
+text('skillsHelp', S.skillsHelp);
+$('skillName').placeholder = S.skillName;
+$('skillName').setAttribute('aria-label', S.skillName);
+$('skillText').placeholder = S.skillInstructions;
+$('skillText').setAttribute('aria-label', S.skillInstructions);
+text('skillAlwaysLabel', S.skillAlways);
+text('addSkill', S.addSkill);
+text('pluginsTitle', S.pluginsTitle);
+text('pluginsHelp', S.pluginsHelp);
 text('updateBtn', S.download);
 each('.doc', (b) => {
   b.textContent = b.dataset.doc === 'PRIVACY.md' ? S.privacyPolicy : S.terms;
@@ -179,6 +196,9 @@ function render() {
   text('billing', plan === 'pro' ? S.manage : S.upgrade);
   show('billing', state.billingEnabled); // hidden until Stripe is set up on the server
   show('removeKey', state.ownKey);
+  renderConnectors();
+  renderSkills();
+  renderPlugins();
   show('deletePassword', state.passwordUser);
   $('openAtLogin').checked = settings.openAtLogin;
   renderShortcut(settings.shortcut);
@@ -199,10 +219,17 @@ function render() {
   renderPerms(perms);
 }
 
+// Refreshes can overlap (a sign-in event, a focus, a reply); only the newest may paint, or an older, slower one
+// would put back what just changed (e.g. a deleted account).
+let refreshes = 0;
 const refresh = async () => {
-  state = await mg.invoke('app:state');
+  const mine = ++refreshes;
+  const next = await mg.invoke('app:state');
+  if (mine !== refreshes) return;
+  state = next;
   render();
-  renderThread(current ? await mg.invoke('chat:get', current) : null);
+  const thread = current ? await mg.invoke('chat:get', current) : null;
+  if (mine === refreshes) renderThread(thread);
 };
 
 // ---------- chat ----------
@@ -232,13 +259,33 @@ function message(c, m, i) {
   if (m.role === 'user') {
     const box = el('div', { className: 'msg user' }, m.text);
     if (m.shared) box.append(el('span', { className: 'tag', textContent: `🖥 ${S.screenShared}` }));
+    for (const f of m.files ?? []) box.append(el('span', { className: 'tag', textContent: `📎 ${f}` }));
     return box;
   }
   const box = el('div', { className: 'msg assistant' });
   if (m.text) box.append(formatted(m.text));
   if (m.preview && m.howto?.point) box.append(marker(m.preview, m.howto.point));
   if (m.howto) box.append(choiceCard(c, m, i));
+  if (m.event) box.append(eventCard(c, m, i));
   return box;
+}
+
+// An event the AI drafted: nothing is added to the calendar unless the user presses "Add".
+function eventCard(c, m, i) {
+  const e = m.event;
+  const when = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const card = el('div', { className: 'choice event' }, el('strong', { textContent: S.eventTitle }),
+    el('dl', {}, el('dt', { textContent: '•' }), el('dd', { textContent: e.summary }),
+      el('dt', { textContent: '🕒' }), el('dd', { textContent: `${when(e.start)} – ${when(e.end)}` }),
+      ...(e.location ? [el('dt', { textContent: '📍' }), el('dd', { textContent: e.location })] : [])));
+  if (!e.status) {
+    const btn = (label, cls, add) => { const b = el('button', { type: 'button', className: `btn ${cls}`, textContent: label }); b.onclick = () => { b.disabled = true; mg.invoke('chat:event', { id: c.id, index: i, add }); }; return b; };
+    card.append(el('div', { className: 'actions' }, btn(S.eventAdd, '', true), btn(S.cancel, 'secondary', false)));
+  } else {
+    card.append(el('p', { textContent: { added: S.eventAdded, cancelled: S.eventCancelled, failed: S.eventFailed }[e.status] }));
+    if (e.link) { const b = el('button', { type: 'button', className: 'link', textContent: S.openInCalendar }); b.onclick = () => mg.invoke('link:open', e.link); card.append(b); }
+  }
+  return card;
 }
 
 // The screenshot the user shared, with a ring on the first thing to click (point: 0–1000 across and down).
@@ -286,7 +333,10 @@ $('compose').onsubmit = async (e) => {
   $('question').value = '';
   const share = shareNext;
   setShare(false);
-  current = await mg.invoke('chat:send', { id: current, text: q, share });
+  const files = attachments;
+  attachments = [];
+  renderAttachments();
+  current = await mg.invoke('chat:send', { id: current, text: q, share, files });
   refresh();
 };
 $('question').addEventListener('keydown', (e) => {
@@ -458,3 +508,111 @@ $('finish').onclick = async () => {
 mg.on('state:changed', (d) => { if (d?.open) current = d.open; refresh(); });
 addEventListener('focus', refresh);
 refresh().then(() => view('home'));
+
+// ---------- attachments: photos, PDFs and text files, read here and sent with the next message only ----------
+let attachments = [];
+const toBase64 = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).slice(String(r.result).indexOf(',') + 1));
+  r.onerror = reject;
+  r.readAsDataURL(blob);
+});
+async function readAttachment(file) {
+  if (file.size > 10_000_000) throw new Error(S.attachTooBig);
+  if (file.type.startsWith('image/')) {
+    // Re-encoded as a JPEG: smaller, and it drops hidden photo data such as the location.
+    const img = await createImageBitmap(file).catch(() => { throw new Error(S.attachType); });
+    const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+    const canvas = el('canvas', { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    img.close();
+    const url = canvas.toDataURL('image/jpeg', 0.85);
+    return { name: file.name, mime: 'image/jpeg', data: url.slice(url.indexOf(',') + 1) };
+  }
+  const mime = file.type === 'application/pdf' ? 'application/pdf'
+    : file.type.startsWith('text/') || file.type === 'application/json' || /\.(txt|md|csv|json)$/i.test(file.name) ? 'text/plain' : null;
+  if (!mime || !file.size) throw new Error(S.attachType);
+  return { name: file.name, mime, data: await toBase64(file) };
+}
+function renderAttachments(msg = '') {
+  $('attached').replaceChildren(...attachments.map((f, i) => {
+    const x = el('button', { type: 'button', textContent: '×', ariaLabel: `${S.removeFile} ${f.name}` });
+    x.onclick = () => { attachments.splice(i, 1); renderAttachments(); };
+    return el('span', { className: 'file-chip' }, el('span', { textContent: `📎 ${f.name}` }), x);
+  }));
+  show('attached', attachments.length > 0);
+  text('attachMsg', msg);
+  show('attachMsg', !!msg);
+}
+$('attach').onclick = () => { $('attachFile').value = ''; $('attachFile').click(); };
+$('attachFile').onchange = async () => {
+  let msg = '';
+  for (const file of $('attachFile').files) {
+    if (attachments.length >= 3) { msg = S.attachTooMany; break; }
+    try { attachments.push(await readAttachment(file)); } catch (e) { msg = e.message; }
+  }
+  renderAttachments(msg);
+  $('question').focus();
+};
+
+// ---------- connectors ----------
+function renderConnectors() {
+  const g = state.connectors?.google;
+  show('connectorsSection', !!state.email);
+  $('googleConnect').disabled = !g?.available;
+  show('googleConnect', !g?.connected);
+  show('googleDisconnect', !!g?.connected);
+  if (!$('googleState').dataset.waiting || g?.connected) {
+    delete $('googleState').dataset.waiting;
+    text('googleState', !g?.available ? S.connectorUnavailable : g.connected ? S.connectedAs.replace('{email}', g.email ?? 'Google') : S.notConnected);
+  }
+}
+$('googleConnect').onclick = async () => {
+  const res = await mg.invoke('connector:start');
+  $('googleState').dataset.waiting = '1';
+  text('googleState', res?.message ?? S.connectorWaiting);
+};
+$('googleDisconnect').onclick = async () => { await mg.invoke('connector:disconnect'); refresh(); };
+
+// ---------- skills and the plugin catalog (packs of skills; no code) ----------
+const PLUGINS = [
+  { id: 'email', title: 'pluginEmailTitle', desc: 'pluginEmailDesc', skills: [{ name: 'email', always: false, instructions: 'When I ask for an email, write a clear, polite email: a subject line, a greeting, short paragraphs and a friendly closing. Then offer a shorter version.' }] },
+  { id: 'sheets', title: 'pluginSheetsTitle', desc: 'pluginSheetsDesc', skills: [{ name: 'sheets', always: false, instructions: 'For spreadsheet questions, give the exact formula to type, explain each part step by step, and say when Excel and Google Sheets differ.' }] },
+  { id: 'beginner', title: 'pluginBeginnerTitle', desc: 'pluginBeginnerDesc', skills: [{ name: 'beginner', always: true, instructions: "Explain things as if I'm new to computers: no jargon, explain any technical word, and one action per step." }] },
+  { id: 'planner', title: 'pluginPlannerTitle', desc: 'pluginPlannerDesc', google: true, skills: [{ name: 'plan', always: false, instructions: 'Help me plan my week: first look at my Google Calendar for the coming days, find free time, then propose events one at a time for me to confirm.' }] },
+];
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+const saveSkills = async (skills) => { const r = await mg.invoke('settings:set', { key: 'skills', value: skills }); await refresh(); return r; };
+function renderSkills() {
+  const skills = state.skills ?? [];
+  $('skillList').replaceChildren(...(skills.length ? skills.map((k) => {
+    const always = el('input', { type: 'checkbox', className: 'switch', checked: k.always, ariaLabel: `${S.skillAlways}: /${k.name}` });
+    always.onchange = () => saveSkills(skills.map((x) => (x.id === k.id ? { ...x, always: always.checked } : x)));
+    const del = el('button', { type: 'button', className: 'btn danger', textContent: S.deleteSkill });
+    del.onclick = () => saveSkills(skills.filter((x) => x.id !== k.id));
+    return el('li', {}, el('div', {}, el('div', { className: 'name', textContent: `/${k.name}` }), el('div', { className: 'text', textContent: k.instructions })),
+      el('div', { className: 'actions' }, el('label', { className: 'inline' }, always, S.skillAlways), del));
+  }) : [el('li', { className: 'muted', textContent: S.noSkills })]));
+}
+$('skillForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $('skillName').value.trim().toLowerCase().replace(/^\//, ''), instructions = $('skillText').value.trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,29}$/.test(name) || !instructions) return text('skillMsg', S.skillInvalid);
+  if ((state.skills ?? []).some((k) => k.name === name)) return text('skillMsg', S.skillTaken);
+  const r = await saveSkills([...(state.skills ?? []), { id: newId(), name, instructions, always: $('skillAlways').checked }]);
+  if (!r?.ok) return text('skillMsg', S.skillInvalid);
+  $('skillName').value = $('skillText').value = '';
+  $('skillAlways').checked = false;
+  text('skillMsg', '');
+};
+function renderPlugins() {
+  const skills = state.skills ?? [];
+  $('pluginList').replaceChildren(...PLUGINS.map((p) => {
+    const installed = skills.some((k) => k.plugin === p.id);
+    const b = el('button', { type: 'button', className: installed ? 'btn secondary' : 'btn', textContent: installed ? S.uninstall : S.install });
+    b.onclick = () => saveSkills(installed ? skills.filter((k) => k.plugin !== p.id)
+      : [...skills, ...p.skills.filter((s) => !skills.some((k) => k.name === s.name)).map((s) => ({ ...s, id: newId(), plugin: p.id }))]);
+    return el('div', { className: 'plugin' }, el('strong', { textContent: S[p.title] }), el('p', { className: 'muted', textContent: S[p.desc] }),
+      ...(p.google ? [el('p', { className: 'muted', textContent: `🔗 ${S.needsGoogle}` })] : []), b);
+  }));
+}

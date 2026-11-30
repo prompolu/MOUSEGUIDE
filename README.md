@@ -30,6 +30,21 @@ Security: everything is served from the site (no third-party scripts) with a str
 
 `.github/workflows/pages.yml` builds it (`node web/build.mjs` → `site/`), tests it in a real browser on computer and phone sizes (`test/web/web.cjs`, 24 checks), and publishes it to GitHub Pages. For Google or Apple sign-in on the website, also add `https://prompolu.github.io/MOUSEGUIDE/` under Supabase → Authentication → URL Configuration → Redirect URLs.
 
+## Attachments, skills, plugins and connectors
+
+- **Attach files** (📎 in the message box, desktop and web): photos, PDFs and text files, up to 3 per message, 10 MB each. Photos are re-saved as JPEG (removes location data). Files go with that one message only; the conversation keeps their names.
+- **Skills** (Settings): saved instructions. Type `/name` at the start of a message, or switch one on for every message. They reach the AI as preferences below its safety rules.
+- **Plugins** (Settings): a built-in catalog of skill packs (Email writer, Excel & Sheets helper, Beginner mode, Week planner). Packs are just text; nobody can add code.
+- **Connectors → Google Calendar & Drive**: the AI can read your calendar, search and read Drive files, and *propose* events. An event is created only when you press **Add** on its card, through the `connectors` function, which checks it again. Google sign-in runs on the server (`connectors` + public `connectors-callback`, one-time state, 10 minutes); the refresh token is stored AES-GCM encrypted (`connector_tokens`, key `CONNECTOR_KEY` in the Vault) and never reaches the apps.
+
+**To switch Google on** (free, Google Cloud console):
+1. Create a project, enable the **Google Calendar API** and **Google Drive API**.
+2. **OAuth consent screen**: External, *Testing*; add yourself and up to 100 people as test users. Scopes: `calendar.events`, `drive.readonly`.
+3. **Credentials → OAuth client ID → Web application**, redirect URI `https://YOUR_PROJECT_REF.supabase.co/functions/v1/connectors-callback`.
+4. In Supabase → **Edge Functions → Secrets**, add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+Until then, Settings shows Google as not available. A public launch needs Google's verification (Drive read access requires a paid security assessment).
+
 ## Owner dashboard
 
 **https://prompolu.github.io/MOUSEGUIDE/dashboard/**: live totals and graphs for the last 7, 30 or 90 days.

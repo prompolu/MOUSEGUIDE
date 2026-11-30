@@ -6,7 +6,7 @@ import type { TaskStatus } from './guide';
 import { t } from './i18n';
 import * as privacy from './privacy';
 import * as store from './store';
-import { apiWindow, ChatMsg } from './core';
+import { apiWindow, Attachment, ChatMsg, Skill, skillsFor } from './core';
 
 // Chat conversations, kept only on this computer inside the encrypted settings file. Screenshots the user
 // shares go to the AI with their message and are never stored: only a "shared" flag is.
@@ -54,7 +54,7 @@ export interface ChatUi {
   back(): void;                            // show it again
 }
 
-export async function send(id: string | null, text: string, share: boolean, ui: ChatUi): Promise<string> {
+export async function send(id: string | null, text: string, share: boolean, ui: ChatUi, files: Attachment[] = []): Promise<string> {
   if (!id || !(await get(id))) {
     const c: Conversation = { id: randomUUID(), title: text.slice(0, 80), updated: '', messages: [] };
     await store.set(KEY, [c, ...(await list())].slice(0, MAX_CONVERSATIONS));
@@ -83,7 +83,7 @@ export async function send(id: string | null, text: string, share: boolean, ui: 
   }
 
   const c = await update(cid, (c) => {
-    c.messages.push({ role: 'user', text, ...(image ? { shared: true } : {}) });
+    c.messages.push({ role: 'user', text, ...(image ? { shared: true } : {}), ...(files.length ? { files: files.map((f) => f.name) } : {}) });
     c.pending = true;
     c.error = c.draft = undefined;
   });
@@ -93,11 +93,14 @@ export async function send(id: string | null, text: string, share: boolean, ui: 
   try {
     const api = apiWindow(c.messages);
     if (image) api[api.length - 1].image = image;
-    const reply = await backend.chat(api);
+    if (files.length) Object.assign(api[api.length - 1], { files });
+    const reply = await backend.chat(api, skillsFor(text, (await store.get<Skill[]>('skills')) ?? []));
     await update(cid, (c) => {
       c.messages.push(reply.kind === 'howto'
         ? { role: 'assistant', text: reply.text, howto: { task: reply.task, steps: reply.steps } }
-        : { role: 'assistant', text: reply.text || t('refused') });
+        : reply.kind === 'event'
+          ? { role: 'assistant', text: reply.text, event: reply.event }
+          : { role: 'assistant', text: reply.text || t('refused') });
       c.pending = false;
     });
   } catch (e) {
@@ -111,6 +114,19 @@ export async function send(id: string | null, text: string, share: boolean, ui: 
   }
   ui.changed(cid);
   return cid;
+}
+
+// The user's answer to an event the AI drafted: only "add" creates it, on the server, in their Google Calendar.
+export async function answerEvent(id: string, index: number, add: boolean, ui: ChatUi) {
+  const m = (await get(id))?.messages[index];
+  if (!m?.event || m.event.status) return;
+  let patch: { status: 'added' | 'cancelled' | 'failed'; link?: string } = { status: 'cancelled' };
+  if (add) {
+    const { status: _, link: __, ...event } = m.event;
+    try { const r = await backend.createEvent(event); patch = { status: 'added', ...(r.link ? { link: r.link } : {}) }; } catch { patch = { status: 'failed' }; }
+  }
+  await update(id, (c) => { const x = c.messages[index]; if (x?.event) Object.assign(x.event, patch); });
+  ui.changed(id);
 }
 
 // "Live guide" or "Written steps" under a how-to answer.

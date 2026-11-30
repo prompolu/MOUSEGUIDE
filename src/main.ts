@@ -5,7 +5,7 @@ import {
 import path from 'node:path';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, Point, Rect } from './core';
+import { cleanAttachments, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, Point, Rect } from './core';
 import os from 'node:os';
 import * as chat from './chat';
 import { runTask, sendControl, TaskStatus } from './guide';
@@ -272,6 +272,8 @@ async function appState() {
     ownKey: !!(await store.get<string>('userGeminiKey')),
     update,
     passwordUser: email ? await backend.passwordUser() : false,
+    skills: (await store.get('skills')) ?? [],
+    connectors: email ? await backend.connectors() : null,
     version: app.getVersion(),
   };
 }
@@ -299,6 +301,12 @@ async function setSetting(key: unknown, value: unknown): Promise<{ ok: boolean; 
   }
   if (key === 'geminiKey' && (value === '' || isGeminiKey(value))) {
     await store.set('userGeminiKey', value || undefined); // kept encrypted with the other settings
+    return { ok: true };
+  }
+  if (key === 'skills') {
+    const skills = cleanSkills(value);
+    if (!skills) return { ok: false };
+    await store.set('skills', skills);
     return { ok: true };
   }
   if (key === 'language' && (value === 'auto' || value === 'en' || value === 'fr')) {
@@ -461,11 +469,27 @@ ipcMain.handle('chat:get', (e, id) => (from(e, mainWin) ? chat.get(str(id, 64)) 
 ipcMain.handle('chat:send', (e, d) => {
   const text = str(d?.text, 8000).trim();
   if (!from(e, mainWin) || !text) return null;
-  return chat.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, d.share === true, chatUi);
+  const files = cleanAttachments(d.files);
+  if (!files) return null;
+  return chat.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, d.share === true, chatUi, files);
 });
 ipcMain.handle('chat:choose', (e, d) => {
   if (!from(e, mainWin) || !Number.isInteger(d?.index) || (d.choice !== 'live' && d.choice !== 'written')) return;
   chat.choose(str(d.id, 64), d.index, d.choice, chatUi, startTask);
+});
+ipcMain.handle('chat:event', (e, d) => {
+  if (!from(e, mainWin) || !Number.isInteger(d?.index) || typeof d.add !== 'boolean') return;
+  return chat.answerEvent(str(d.id, 64), d.index, d.add, chatUi);
+});
+ipcMain.handle('connector:start', async (e) => {
+  if (!from(e, mainWin)) return { message: t('serverError') };
+  try { await shell.openExternal(await backend.connectorUrl()); return {}; } catch (err) {
+    return { message: err instanceof backend.GuideError && err.code === 'not_configured' ? t('connectorUnavailable') : t('serverError') };
+  }
+});
+ipcMain.handle('connector:disconnect', async (e) => {
+  if (!from(e, mainWin)) return;
+  await backend.disconnectGoogle().catch(() => undefined);
 });
 ipcMain.handle('history:clear', async (e) => { if (from(e, mainWin)) { await chat.clear(); await store.set('history', undefined); } });
 ipcMain.handle('billing:open', (e) => (from(e, mainWin) ? openBilling() : undefined));

@@ -201,3 +201,20 @@ test('breach list: matches the suffix with a count, ignores padding and other ha
   assert.equal(inBreachList('FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF', body), false);
   assert.equal(inBreachList('', ''), false);
 });
+
+test('attachments, skills and calendar links', async () => {
+  const { cleanAttachments, cleanSkills, skillsFor, isTrustedLink } = await import('../src/core.ts');
+  assert.deepEqual(cleanAttachments(undefined), []);
+  assert.deepEqual(cleanAttachments([{ name: 'a\u0000.pdf', mime: 'application/pdf', data: 'QUJD' }]), [{ name: 'a.pdf', mime: 'application/pdf', data: 'QUJD' }]);
+  assert.equal(cleanAttachments([{ name: 'x.exe', mime: 'application/x-msdownload', data: 'QUJD' }]), null);
+  assert.equal(cleanAttachments(Array(4).fill({ name: 'a', mime: 'text/plain', data: 'QQ==' })), null);
+  assert.equal(cleanAttachments([{ name: 'a', mime: 'text/plain', data: 'A'.repeat(13_400_000) }]), null);
+  const k = (name: string, always = false) => ({ id: name, name, instructions: `do ${name}`, always });
+  assert.equal(cleanSkills([k('Bad Name')]), null);
+  assert.equal(cleanSkills([k('email'), k('email')]), null);
+  const skills = cleanSkills([k('email'), k('beginner', true), k('plan')])!;
+  assert.deepEqual(skillsFor('/email /plan write to Sam', skills).map((s) => s.name), ['email', 'beginner', 'plan']);
+  assert.deepEqual(skillsFor('send /email later', skills).map((s) => s.name), ['beginner']); // only at the start
+  assert.ok(isTrustedLink('https://www.google.com/calendar/event?eid=abc'));
+  assert.ok(!isTrustedLink('https://www.google.com/url?q=https://evil.example'));
+});

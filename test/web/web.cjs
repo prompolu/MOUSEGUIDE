@@ -43,9 +43,16 @@ async function mockServer(route) {
   if (u.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
   if (u.pathname.startsWith('/rest/v1/profiles')) return json(200, { plan: 'free' });
   if (u.pathname === '/functions/v1/account') return json(200, { ok: true });
+  if (u.pathname === '/functions/v1/connectors') {
+    const b = JSON.parse(req.postData() || '{}');
+    if (b.action === 'status') return json(200, { google: { available: true, connected: true, email: 'me@gmail.com' } });
+    if (b.action === 'create_event') return json(200, { ok: true, link: 'https://www.google.com/calendar/event?eid=abc' });
+  }
   if (u.pathname === '/functions/v1/guide') {
     chatN++;
     if (chatN === 1) return json(200, { reply: { kind: 'answer', text: `Hello ${XSS}\n- item ${XSS}` } });
+    if (chatN === 3) return json(200, { reply: { kind: 'answer', text: 'Your PDF says hello.' } });
+    if (chatN === 4) return json(200, { reply: { kind: 'event', text: 'Here is the event.', event: { summary: `Dentist ${XSS}`, start: '2026-12-01T10:00:00+01:00', end: '2026-12-01T11:00:00+01:00', location: 'Paris' } } });
     return json(200, { reply: { kind: 'howto', task: 'Insert a heading', steps: ['Click **Insert**', 'Click Heading'], text: 'Here is how.', point: { x: 250, y: 500 } } });
   }
   return json(404, { error: 'not mocked' });
@@ -131,11 +138,61 @@ async function mockServer(route) {
   await page.evaluate(() => window.mg.invoke('link:open', 'javascript:alert(1)'));
   check('untrusted links are refused', (await page.evaluate(() => window.__opened.length)) === 0);
 
+  // ---------- attachments: a PDF and a photo go with the next message only ----------
+  const pdf = path.join(OUT, 'notes.pdf');
+  fs.writeFileSync(pdf, '%PDF-1.4\n% test\n');
+  const [pick] = await Promise.all([page.waitForEvent('filechooser'), page.click('#attach')]);
+  await pick.setFiles([pdf, shot]);
+  await page.waitForFunction(() => document.querySelectorAll('#attached .file-chip').length === 2);
+  await page.fill('#question', 'What does my PDF say?');
+  await page.press('#question', 'Enter');
+  await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Your PDF says hello.'));
+  const withFiles = JSON.parse(sent.filter((x) => x.path === '/functions/v1/guide').pop().body);
+  const lastMsg = withFiles.messages[withFiles.messages.length - 1];
+  check('attached files go with the message (PDF as is, photo re-saved as JPEG)', lastMsg.files?.length === 2 && lastMsg.files[0].mime === 'application/pdf' && lastMsg.files[1].mime === 'image/jpeg' && lastMsg.files[1].data.startsWith('/9j/'),
+    (lastMsg.files ?? []).map((f) => `${f.name}:${f.mime}`).join(', '));
+  check('earlier messages are sent without files', withFiles.messages.slice(0, -1).every((m) => !m.files));
+  check('the message shows the file names, and the picker is empty again', (await page.textContent('#thread')).includes('📎 notes.pdf') && await page.isHidden('#attached'));
+  const bad = path.join(OUT, 'tool.exe');
+  fs.writeFileSync(bad, 'MZ');
+  const [pick2] = await Promise.all([page.waitForEvent('filechooser'), page.click('#attach')]);
+  await pick2.setFiles(bad);
+  check('unsupported files are refused with a message', /supported/.test(await page.textContent('#attachMsg')) && await page.isHidden('#attached'));
+
+  // ---------- a drafted calendar event is added only when the user presses Add ----------
+  await page.fill('#question', 'Book my dentist tomorrow at 10');
+  await page.press('#question', 'Enter');
+  await page.waitForSelector('#thread .event .btn');
+  check('the drafted event is shown as text, not run', (await page.textContent('#thread .event')).includes('Dentist <img') && await page.evaluate(() => window.__xss === undefined));
+  check('nothing is added before the user confirms', !sent.some((x) => x.path === '/functions/v1/connectors' && x.body.includes('create_event')));
+  await page.click('#thread .event .btn:not(.secondary)');
+  await page.waitForFunction(() => /Added/.test(document.querySelector('#thread .event').textContent));
+  const created = JSON.parse(sent.filter((x) => x.body.includes('create_event')).pop().body);
+  check('pressing Add creates exactly that event', created.event.summary.startsWith('Dentist') && created.event.start === '2026-12-01T10:00:00+01:00');
+  await page.click('#thread .event .link');
+  check('"Open in Google Calendar" opens the event', (await page.evaluate(() => window.__opened.splice(0)))[0] === 'https://www.google.com/calendar/event?eid=abc');
+
   // ---------- desktop-only settings are hidden ----------
   await page.click('#account');
   const hidden = await page.evaluate(() => ['loginRow', 'zonesRow', 'shortcutRow', 'permsSection'].map((id) => document.getElementById(id).classList.contains('hidden')));
   check('desktop-only settings (login, private zones, shortcut, permissions) are hidden', hidden.every(Boolean), JSON.stringify(hidden));
   check('version reads "MouseGuide for the web"', (await page.textContent('#version')) === 'MouseGuide for the web');
+  check('Settings shows the connected Google account', /me@gmail\.com/.test(await page.textContent('#googleState')) && await page.isVisible('#googleDisconnect'));
+  await page.fill('#skillName', 'Bad Name!'); await page.fill('#skillText', 'x'); await page.click('#addSkill');
+  check('invalid skill names are refused', /lowercase/.test(await page.textContent('#skillMsg')));
+  await page.fill('#skillName', 'pirate'); await page.fill('#skillText', 'Answer like a pirate.'); await page.click('#addSkill');
+  await page.waitForFunction(() => document.getElementById('skillList').textContent.includes('/pirate'));
+  const plugin = page.locator('.plugin', { hasText: 'Beginner mode' });
+  await plugin.locator('button').click();
+  await page.waitForFunction(() => document.getElementById('skillList').textContent.includes('/beginner'));
+  check('a plugin installs its skill', await plugin.locator('button').textContent() === 'Remove');
+  await page.click('#new');
+  await page.fill('#question', '/pirate what is a VPN?');
+  await page.press('#question', 'Enter');
+  await page.waitForFunction(() => document.querySelectorAll('#thread .msg.assistant').length >= 1);
+  const sk = JSON.parse(sent.filter((x) => x.path === '/functions/v1/guide').pop().body).skills.map((k) => k.name).sort().join(',');
+  check('/pirate and the always-on plugin skill go with the message', sk === 'beginner,pirate', sk);
+  await page.click('#account');
   await page.screenshot({ path: path.join(OUT, 'web-settings.png') });
 
   // ---------- what this browser keeps ----------

@@ -5,7 +5,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { checkBody, MAX_BODY_BYTES, readCapped } from './validate.ts';
 import { askGemini, callGemini, GeminiBusy, GeminiKeyError } from './gemini.ts';
 import { withCors } from '../_shared/cors.ts';
-import { CHAT_SYSTEM, ChatMessage, chatReplyFromGemini, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto } from './chat.ts';
+import { CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, Skill } from './chat.ts';
+import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
@@ -72,15 +73,38 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
   },
 ];
 
+// Google Calendar + Drive, once the owner set the Google client secrets (see README) and the user connected Google.
+const [G_ID, G_SECRET, G_KEY] = await Promise.all(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'CONNECTOR_KEY'].map(secret));
+const GOOGLE: GoogleConfig | null = G_ID && G_SECRET && G_KEY
+  ? { clientId: G_ID, clientSecret: G_SECRET, key: G_KEY, redirectUri: `${Deno.env.get('SUPABASE_URL')}/functions/v1/connectors-callback` } : null;
+async function googleToken(userId: string): Promise<string | null> {
+  if (!GOOGLE) return null;
+  const { data } = await admin.from('connector_tokens').select('refresh').eq('user_id', userId).eq('provider', 'google').maybeSingle();
+  if (!data) return null;
+  try { return await accessToken(await decrypt(data.refresh, GOOGLE.key), GOOGLE); } catch (e) { console.error('google token', (e as Error).message); return null; }
+}
+
 const ANTHROPIC_KEY = PROVIDER === 'claude' ? await secret('ANTHROPIC_API_KEY') : undefined;
 const anthropic = ANTHROPIC_KEY ? new Anthropic({ apiKey: ANTHROPIC_KEY }) : null;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-async function chatReply(messages: ChatMessage[], ownKey: string | null) {
-  const system = CHAT_SYSTEM(RULES);
-  if (ownKey || PROVIDER === 'gemini') return chatReplyFromGemini(await callGemini(geminiChatRequest(messages, system), ownKey ?? GEMINI_KEY!, GEMINI_MODEL));
+async function chatReply(messages: ChatMessage[], ownKey: string | null, skills: Skill[], userId: string, tz: string) {
+  if (ownKey || PROVIDER === 'gemini') {
+    const token = await googleToken(userId);
+    const req = geminiChatRequest(messages, CHAT_SYSTEM(RULES, skills, !!token, tz), !!token);
+    // The AI may look things up (calendar, Drive) a few times before answering; the server runs those reads itself.
+    for (let round = 0; round < 5; round++) {
+      const step = chatStep(await callGemini(req, ownKey ?? GEMINI_KEY!, GEMINI_MODEL));
+      if ('reply' in step) return step.reply;
+      if (!token) break;
+      const results = await Promise.all(step.calls.map(async (c) => ({ functionResponse: { name: c.name, response: await runTool(c.name, c.args, token) } })));
+      req.contents.push(step.content, { role: 'user', parts: results });
+    }
+    return { kind: 'answer' as const, text: '' };
+  }
+  const system = CHAT_SYSTEM(RULES, skills);
   const msg = await anthropic!.messages.create({
     model: CLAUDE_MODEL,
     max_tokens: 8000,
@@ -91,6 +115,12 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null) {
       role: m.role,
       content: [
         ...(m.image ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: m.image } }] : []),
+        // deno-lint-ignore no-explicit-any
+        ...(m.files ?? []).map((f): any => f.mime === 'application/pdf'
+          ? { type: 'document', title: f.name, source: { type: 'base64', media_type: 'application/pdf', data: f.data } }
+          : f.mime === 'text/plain'
+            ? { type: 'document', title: f.name, source: { type: 'text', media_type: 'text/plain', data: new TextDecoder().decode(Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))) } }
+            : { type: 'image', source: { type: 'base64', media_type: f.mime, data: f.data } }),
         { type: 'text' as const, text: m.text || '…' },
       ],
     })),
@@ -151,7 +181,7 @@ Deno.serve(withCors(async (req) => {
       if (!ok) return json({ error: 'chat_limit' }, 429);
     }
     try {
-      return json({ reply: await chatReply(body.messages, ownKey) });
+      return json({ reply: await chatReply(body.messages, ownKey, body.skills ?? [], user.id, body.tz ?? 'UTC') });
     } catch (e) {
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
       if (e instanceof GeminiBusy || e instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 503);

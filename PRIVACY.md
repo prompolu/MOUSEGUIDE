@@ -11,6 +11,12 @@ MouseGuide is a desktop assistant that answers questions and shows you, step by 
 - **Your own Gemini key,** if you add one. It's encrypted in the same file and sent only with your own AI requests.
 - **What you type.** During a live guide, MouseGuide notices *that* a key was pressed (and whether it was Enter, Tab or a modifier) so it can tell when a step is done. It never records which keys you press.
 
+## Attachments, skills and Google
+
+- **Attached files** (photos, PDFs, text files) go to Google Gemini with the message you attach them to, and aren't kept by MouseGuide: only their names stay in your conversation on your device. Photos are re-saved first, which removes hidden data such as their location.
+- **Skills** you write stay on your device and are sent with the messages they apply to.
+- **Google Calendar and Drive** (only if you connect them in Settings): MouseGuide's server keeps an encrypted Google access key for your account, readable only by the server, so it can read your calendar and Drive when you ask about them, and add an event only after you press "Add". What it reads goes to Google Gemini with your question and isn't kept. Disconnecting in Settings, or deleting your account, deletes that key and revokes MouseGuide's access at Google.
+
 ## What the people running MouseGuide can see
 
 A private dashboard, open only to MouseGuide's owner after a password plus Face ID or a PIN, shows totals and daily counts (sign-ups, active users, messages, guides, error reports) and the latest accounts with their email address, plan, sign-up date and last day of activity. It never shows questions, answers or screenshots: MouseGuide doesn't keep them.
@@ -31,6 +37,7 @@ MouseGuide also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ 
 | Your question and the conversation so far | Each chat message | Our server, then Google Gemini | No |
 | A screenshot of your screen | During a live guide, and when you press "Share my screen" | Our server, then Google Gemini | No |
 | Error reports (error message, app version, operating system; no content) | When the app hits an error | Supabase | Yes, for fixing bugs |
+| An encrypted Google access key, and the Google email it belongs to | When you connect Google Calendar & Drive | Supabase | Yes, until you disconnect or delete your account |
 | The first 5 characters of a fingerprint (SHA-1 hash) of a new password, never the password | When you create an account or choose a new password | Have I Been Pwned (api.pwnedpasswords.com), to warn you if the password appeared in a data breach | No |
 
 **Google Gemini.** MouseGuide uses Google's Gemini AI. On Google's free tier, **Google may use what is sent, including screenshots, to improve its products, and human reviewers may read it**. If you add your own Gemini key in Settings, your requests follow the terms of your own Google account. Don't ask questions or share screens you wouldn't want Google to see.

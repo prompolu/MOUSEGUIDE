@@ -156,6 +156,16 @@ const server = http.createServer((req, res) => {
   check('malformed settings are rejected', st.settings.language === before.settings.language && st.settings.shortcut === before.settings.shortcut && !st.ownKey && st.settings.openAtLogin === before.settings.openAtLogin,
     `shortcut ${st.settings.shortcut}, language ${st.settings.language}, own key ${st.ownKey}`);
   check('no prototype pollution in the main process', await app.evaluate(() => ({}).polluted === undefined));
+  const nGuide = seen.filter((x) => x.url.startsWith('/functions/v1/guide')).length;
+  for (const files of [[{ name: 'x.exe', mime: 'application/x-msdownload', data: 'TVo=' }], Array(4).fill({ name: 'a.txt', mime: 'text/plain', data: 'QQ==' }),
+    [{ name: 'big.pdf', mime: 'application/pdf', data: 'A'.repeat(14_000_000) }], [{ name: 'a.pdf', mime: 'application/pdf', data: 'not base64!' }], 'nope']) {
+    await main.evaluate((f) => window.mg.invoke('chat:send', { id: null, text: 'hi', share: false, files: f }).catch(() => null), files);
+  }
+  check('forbidden attachments are refused before anything is sent', seen.filter((x) => x.url.startsWith('/functions/v1/guide')).length === nGuide);
+  for (const skills of [[{ id: 'a', name: 'Bad Name', instructions: 'x', always: false }], [{ id: 'a', name: 'ok', instructions: 'x'.repeat(2001), always: false }], 'x', Array(31).fill(null)]) {
+    await main.evaluate((k) => window.mg.invoke('settings:set', { key: 'skills', value: k }), skills);
+  }
+  check('malformed skills are refused', (await main.evaluate(() => window.mg.invoke('app:state'))).skills.length === 0);
 
   // ---------- 5. HTML/JS in AI answers is shown as text ----------
   await main.fill('#question', `What is <img src=x onerror="window.__xss=9"> this?`);

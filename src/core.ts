@@ -228,7 +228,9 @@ export function isTrustedLink(url: string): boolean {
     const u = new URL(url);
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
     return (u.hostname === 'github.com' && u.pathname.startsWith('/prompolu/MOUSEGUIDE/'))
-      || (u.hostname === 'aistudio.google.com' && u.pathname.startsWith('/app/apikey'));
+      || (u.hostname === 'aistudio.google.com' && u.pathname.startsWith('/app/apikey'))
+      || (u.hostname === 'www.google.com' && u.pathname.startsWith('/calendar/event')) // an event the user just added
+      || (u.hostname === 'calendar.google.com' && u.pathname.startsWith('/calendar/'));
   } catch { return false; }
 }
 
@@ -261,6 +263,48 @@ export interface ChatMsg {
   howto?: { task: string; steps: string[] }; // "how do I…" answer: the app offers live or written steps
   choice?: 'live' | 'written';
   guide?: 'running' | 'done' | 'stopped' | 'failed';
+  files?: string[];                          // names of attached files (the files themselves are never stored)
+  event?: CalendarEvent & { status?: 'added' | 'cancelled' | 'failed'; link?: string }; // drafted by the AI, added only if the user confirms
+}
+
+export interface CalendarEvent { summary: string; start: string; end: string; location?: string; description?: string }
+
+// ---------- attachments ----------
+export interface Attachment { name: string; mime: string; data: string } // data: base64
+export const ATTACH_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/plain'];
+export const MAX_ATTACHMENTS = 3;
+export const MAX_ATTACH_BYTES = 10_000_000;
+// Files a page hands over for one message: at most 3, known types, base64, 10 MB each, sane names.
+export function cleanAttachments(v: unknown): Attachment[] | null {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || v.length > MAX_ATTACHMENTS) return null;
+  const out: Attachment[] = [];
+  for (const f of v) {
+    if (!f || typeof f.name !== 'string' || typeof f.mime !== 'string' || typeof f.data !== 'string') return null;
+    if (!ATTACH_TYPES.includes(f.mime) || !f.data || f.data.length > Math.ceil(MAX_ATTACH_BYTES / 3) * 4 || !/^[A-Za-z0-9+/=]+$/.test(f.data)) return null;
+    out.push({ name: f.name.replace(/[\u0000-\u001f]/g, '').slice(0, 120) || 'file', mime: f.mime, data: f.data });
+  }
+  return out;
+}
+
+// ---------- skills: the user's saved instructions ----------
+export interface Skill { id: string; name: string; instructions: string; always: boolean; plugin?: string }
+export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,29}$/;
+export function cleanSkills(v: unknown): Skill[] | null {
+  if (!Array.isArray(v) || v.length > 30) return null;
+  const out: Skill[] = [];
+  for (const k of v) {
+    if (!k || typeof k.id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(k.id) || typeof k.name !== 'string' || !SKILL_NAME.test(k.name)
+      || typeof k.instructions !== 'string' || !k.instructions.trim() || k.instructions.length > 2000 || typeof k.always !== 'boolean') return null;
+    if (out.some((x) => x.name === k.name)) return null;
+    out.push({ id: k.id, name: k.name, instructions: k.instructions.trim(), always: k.always, ...(typeof k.plugin === 'string' ? { plugin: k.plugin.slice(0, 40) } : {}) });
+  }
+  return out;
+}
+// The skills that apply to one message: those switched on, plus any named with /name at its start.
+export function skillsFor(text: string, skills: Skill[]): { name: string; instructions: string }[] {
+  const named = new Set((text.match(/^(\s*\/[a-z0-9-]+)+/)?.[0] ?? '').split('/').map((x) => x.trim()).filter(Boolean));
+  return skills.filter((k) => k.always || named.has(k.name)).slice(0, 10).map(({ name, instructions }) => ({ name, instructions }));
 }
 
 // What the server gets: plain text turns, a how-to replayed as its steps (so the AI keeps context), at most

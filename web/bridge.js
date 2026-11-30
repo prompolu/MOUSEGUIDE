@@ -111,7 +111,8 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   // ---------- chat ----------
   async function send(d) {
     const text = typeof d?.text === 'string' ? d.text.slice(0, 8000).trim() : '';
-    if (!text) return null;
+    const files = core.cleanAttachments(d?.files);
+    if (!text || !files) return null;
     let id = typeof d.id === 'string' && conversations().some((c) => c.id === d.id) ? d.id : null;
     if (!id) {
       id = crypto.randomUUID();
@@ -121,7 +122,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     picked = null;
     if (d.share === true && !shot) { update(id, (c) => { c.error = S.shotNone; c.draft = text; }); return id; }
     const c = update(id, (c) => {
-      c.messages.push({ role: 'user', text, ...(shot ? { shared: true } : {}) });
+      c.messages.push({ role: 'user', text, ...(shot ? { shared: true } : {}), ...(files.length ? { files: files.map((f) => f.name) } : {}) });
       c.pending = true;
       delete c.error; delete c.draft;
     });
@@ -129,13 +130,17 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     try {
       const api = core.apiWindow(c.messages);
       if (shot) api[api.length - 1].image = shot.data;
-      const { reply } = await call('guide', withOwnKey({ mode: 'chat', messages: api }));
+      if (files.length) api[api.length - 1].files = files;
+      const skills = core.skillsFor(text, core.cleanSkills(ls.get('skills', [])) ?? []);
+      const { reply } = await call('guide', withOwnKey({ mode: 'chat', messages: api, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }));
       const p = reply.point;
       const point = p && [p.x, p.y].every((n) => typeof n === 'number' && n >= 0 && n <= 1000) ? { x: p.x, y: p.y } : null;
       update(id, (c) => {
         c.messages.push(reply.kind === 'howto'
           ? { role: 'assistant', text: String(reply.text ?? ''), howto: { task: String(reply.task ?? ''), steps: (reply.steps ?? []).map(String), ...(point ? { point } : {}) } }
-          : { role: 'assistant', text: String(reply.text ?? '') || S.refused });
+          : reply.kind === 'event' && reply.event
+            ? { role: 'assistant', text: String(reply.text ?? ''), event: { summary: String(reply.event.summary), start: String(reply.event.start), end: String(reply.event.end), ...(reply.event.location ? { location: String(reply.event.location) } : {}), ...(reply.event.description ? { description: String(reply.event.description) } : {}) } }
+            : { role: 'assistant', text: String(reply.text ?? '') || S.refused });
         c.pending = false;
         if (shot && point) previews.set(`${id}:${c.messages.length - 1}`, shot.url);
       });
@@ -179,7 +184,8 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
 
   const handlers = {
     'app:state': async () => {
-      const e = await email();
+      const session = (await sb.auth.getSession()).data.session;
+      const e = session?.user.email ?? null;
       let plan = null;
       if (e) { const { data } = await sb.from('profiles').select('plan').maybeSingle(); plan = data?.plan === 'pro' ? 'pro' : 'free'; }
       return {
@@ -192,6 +198,10 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         billingEnabled: false,
         ownKey: !!ls.get('geminiKey', ''),
         update: null,
+        skills: core.cleanSkills(ls.get('skills', [])) ?? [],
+        // A plain request with the session in hand: going through the client again would wait on its sign-in lock.
+        connectors: session ? await fetch(`${url}/functions/v1/connectors`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' }, body: '{"action":"status"}' })
+          .then((r) => (r.ok ? r.json() : null), () => null) : null,
         passwordUser: e ? await passwordUser() : false,
         version: 'web',
       };
@@ -203,11 +213,34 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       if (d.choice === 'live') return open(RELEASES); // the live guide needs the desktop app
       if (d.choice === 'written') { update(str(d.id, 64), (c) => { const m = c.messages[d.index]; if (m?.howto) m.choice = 'written'; }); changed(d.id); }
     },
+    // The user's answer to an event the AI drafted: only "add" creates it, on the server.
+    'chat:event': async (d) => {
+      const id = str(d?.id, 64), m = conversations().find((c) => c.id === id)?.messages[d?.index];
+      if (!m?.event || m.event.status || typeof d.add !== 'boolean') return;
+      let patch = { status: 'cancelled' };
+      if (d.add) {
+        const { status: _s, link: _l, ...event } = m.event;
+        try { const r = await call('connectors', { action: 'create_event', event }); patch = { status: 'added', ...(r.link ? { link: r.link } : {}) }; } catch { patch = { status: 'failed' }; }
+      }
+      update(id, (c) => { const x = c.messages[d.index]; if (x?.event) Object.assign(x.event, patch); });
+      changed(id);
+    },
+    'connector:start': async () => {
+      try {
+        const { url: u } = await call('connectors', { action: 'start' });
+        const p = new URL(u);
+        if (p.origin !== 'https://accounts.google.com' || p.pathname !== '/o/oauth2/v2/auth') throw new GuideError('server');
+        window.open(u, '_blank', 'noopener,noreferrer');
+        return {};
+      } catch (e) { return { message: e.code === 'not_configured' ? S.connectorUnavailable : S.serverError }; }
+    },
+    'connector:disconnect': () => call('connectors', { action: 'disconnect' }).catch(() => {}),
     'history:clear': () => { ls.set('conversations', []); previews.clear(); },
     'onboarding:done': () => ls.set('onboarded', true),
     'link:open': open,
     'settings:set': (d) => {
       if (d?.key === 'language' && ['auto', 'en', 'fr'].includes(d.value)) { ls.set('language', d.value); location.reload(); return { ok: true }; }
+      if (d?.key === 'skills') { const k = core.cleanSkills(d.value); if (!k) return { ok: false }; ls.set('skills', k); return { ok: true }; }
       if (d?.key === 'geminiKey' && d.value === '') { ls.set('geminiKey', undefined); return { ok: true }; }
       if (d?.key === 'geminiKey' && core.isGeminiKey(d.value)) { ls.set('geminiKey', d.value); return { ok: true }; }
       return { ok: false };
@@ -245,7 +278,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       }
       try { await call('account', { action: 'delete' }); } catch (e) { return { ok: false, message: e.code === 'network' ? S.network : S.serverError }; }
       await sb.auth.signOut({ scope: 'local' });
-      for (const k of ['conversations', 'geminiKey', 'onboarded', 'language']) ls.set(k, undefined); // nothing of the account stays here
+      for (const k of ['conversations', 'geminiKey', 'onboarded', 'language', 'skills']) ls.set(k, undefined); // nothing of the account stays here
       previews.clear();
       return { ok: true };
     },

@@ -111,11 +111,25 @@ export const step = async (taskId: string | null, messages: unknown[]) => call<S
 // Stripe page to subscribe (free users) or manage the subscription (pro users).
 export const billingUrl = async (action: 'checkout' | 'portal') => (await call<{ url: string }>('billing', { action })).url;
 
-export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task: string; steps: string[]; text: string };
+export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task: string; steps: string[]; text: string }
+  | { kind: 'event'; text: string; event: { summary: string; start: string; end: string; location?: string; description?: string } };
 
 // One chat answer; the conversation so far goes up (the server checks it and counts it against the daily limit).
-export const chat = async (messages: { role: string; text: string; image?: string }[]) =>
-  (await call<{ reply: ChatReply }>('guide', await withOwnKey({ mode: 'chat', messages }))).reply;
+export const chat = async (messages: { role: string; text: string; image?: string; files?: unknown[] }[], skills: { name: string; instructions: string }[] = []) =>
+  (await call<{ reply: ChatReply }>('guide', await withOwnKey({ mode: 'chat', messages, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }))).reply;
+
+// ---------- connectors (Google Calendar + Drive; tokens stay on the server) ----------
+export async function connectors(): Promise<{ google: { available: boolean; connected: boolean; email: string | null } }> {
+  try { return await call('connectors', { action: 'status' }); } catch { return { google: { available: false, connected: false, email: null } }; }
+}
+export async function connectorUrl(): Promise<string> {
+  const { url } = await call<{ url: string }>('connectors', { action: 'start' });
+  const u = new URL(url);
+  if (u.origin !== 'https://accounts.google.com' || u.pathname !== '/o/oauth2/v2/auth') throw new Error('unexpected sign-in url');
+  return url;
+}
+export const disconnectGoogle = () => call('connectors', { action: 'disconnect' });
+export const createEvent = (event: unknown) => call<{ ok: boolean; link: string | null }>('connectors', { action: 'create_event', event });
 
 // ---------- account: email codes, browser sign-in, deletion ----------
 
