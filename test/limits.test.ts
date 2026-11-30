@@ -166,4 +166,6 @@ test('dashboard stats: totals, daily usage, limit hits, own-key users, recent us
   assert.equal(s.recent_users.length, 2);
   assert.equal(s.recent_errors[0].message, 'boom');
   assert.equal('user_id' in s.recent_errors[0], false);
+  // It reads auth.users, which only its owner may do on Supabase: it must run with its owner's rights.
+  assert.equal((await pg.query<{ d: boolean }>("select prosecdef as d from pg_proc where proname = 'admin_stats'")).rows[0].d, true);
 });
