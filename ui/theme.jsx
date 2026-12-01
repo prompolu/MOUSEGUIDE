@@ -1,7 +1,7 @@
-// MouseGuide's look for every window: MUI in the PROMPOLU style (warm off-white, near-black, bronze; Anton titles,
-// DM Sans text, IBM Plex Mono details), light or dark, with lively but short motion that switches off when the
-// computer asks for reduced motion. No blue anywhere. Reasons are in DESIGN.md.
-import React, { useEffect, useMemo, useState } from 'react';
+// MouseGuide's look for every window: MUI in Sage & Charcoal (charcoal, soft sage; Anton titles, DM Sans text),
+// dark by default or light, with short motion that switches off when the computer asks for reduced motion.
+// No blue anywhere. Reasons are in DESIGN.md.
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { createTheme, CssBaseline, GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
 import { keyframes } from '@mui/system';
 import '@fontsource/anton/400.css';
@@ -11,10 +11,12 @@ import '@fontsource/dm-sans/600.css';
 import '@fontsource/dm-sans/700.css';
 import '@fontsource/ibm-plex-mono/400.css';
 
-// ink: text and the dark sections; bronze: what to press (tan on dark, where bronze is too dim to read).
+// Charcoal for text and the dark sections; sage for what to press (deep sage on light, soft sage on dark).
+// box: the question box; panel: the guide panel; lamp: the one light under the question box; ring: the next-click
+// circle on screenshots, which sit on whatever the user's screen looks like.
 export const COLORS = {
-  light: { primary: '#15171a', secondary: '#765333', bg: '#f1f0ec', paper: '#fbfaf7', text2: '#5d5952', line: '#d6d0c6', field: '#958d81', chat: '#15171a', guide: '#765333', rail: '#15171a' },
-  dark: { primary: '#f1f0ec', secondary: '#c7b396', bg: '#15171a', paper: '#202327', text2: '#cfc8bd', line: 'rgba(241,240,236,.16)', field: '#8a847b', chat: '#e8e1d6', guide: '#c7b396', rail: '#0b0c0e' },
+  light: { primary: '#1a1f1c', secondary: '#3f6b4a', bg: '#f2f4f1', paper: '#fafbf9', box: '#ffffff', text2: '#555e58', line: '#d5dbd5', field: '#7f8982', chat: '#1a1f1c', guide: '#5f8a68', rail: '#141816', panel: '#141816', lamp: 'rgba(63,107,74,.10)', ring: '#4c7a56' },
+  dark: { primary: '#eef1ee', secondary: '#a3c9a8', bg: '#111312', paper: '#1a1e1c', box: '#1c201e', text2: '#a6aea9', line: 'rgba(238,241,238,.12)', field: '#686e6a', chat: '#7a817c', guide: '#a3c9a8', rail: '#0a0b0b', panel: '#151817', lamp: 'rgba(163,201,168,.14)', ring: '#4c7a56' },
 };
 export const FONTS = { title: 'Anton, Impact, "Arial Narrow", sans-serif', text: '"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif', mono: '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace' };
 const title = { fontFamily: FONTS.title, fontWeight: 400, textTransform: 'uppercase', letterSpacing: '-0.01em', lineHeight: 1.02 };
@@ -41,7 +43,7 @@ export function makeTheme(dark) {
       primary: { main: c.primary },
       secondary: { main: c.secondary },
       background: { default: c.bg, paper: c.paper },
-      text: { primary: dark ? '#f1f0ec' : '#15171a', secondary: c.text2 },
+      text: { primary: c.primary, secondary: c.text2 },
       divider: c.line,
       error: { main: dark ? '#ff8a80' : '#c62828' },
       success: { main: dark ? '#81c784' : '#2e7d32' },
@@ -50,14 +52,14 @@ export function makeTheme(dark) {
     typography: {
       fontFamily: FONTS.text, h1: title, h2: title, h3: title, h4: title, h5: title, h6: title,
       overline: { fontWeight: 600, letterSpacing: '.18em', fontSize: 11, color: c.secondary },
-      // Filled and outlined buttons speak in the title face, like the website; text buttons stay plain links.
-      button: { fontFamily: FONTS.title, fontWeight: 400, textTransform: 'uppercase', letterSpacing: '.05em', fontSize: 15 },
+      body1: { fontSize: 15 },
+      // Buttons in the reading face: the title face is kept for a few titles only.
+      button: { fontFamily: FONTS.text, fontWeight: 600, textTransform: 'none', letterSpacing: 0, fontSize: 14 },
     },
     components: {
       MuiButton: {
         defaultProps: { disableElevation: true },
-        styleOverrides: { root: { borderRadius: 99, paddingInline: 20 } },
-        variants: [{ props: { variant: 'text' }, style: { fontFamily: FONTS.text, fontWeight: 600, textTransform: 'none', letterSpacing: 0, fontSize: 14 } }],
+        styleOverrides: { root: { borderRadius: 99, paddingInline: 18 } },
       },
       // Text fields need a 3:1 edge so people can find them (MUI's default is fainter).
       MuiOutlinedInput: { styleOverrides: { notchedOutline: { borderColor: c.field } } },
@@ -106,13 +108,18 @@ export function Themed({ children, background }) {
   );
 }
 
-// The pointer-in-a-circle logo, in bronze like the app icon.
-export const Logo = ({ size = 30, sx }) => (
+// The pointer-in-a-circle logo in sage, lit from the top left like the app icon.
+// Each logo gets its own gradient id: a shared id would point at a copy inside a hidden screen, which draws nothing.
+export const Logo = ({ size = 30, sx }) => {
+  const id = `mg-logo-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  return (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: 'none', ...sx }}>
-    <circle cx="12" cy="12" r="11" fill="#765333" />
+    <defs><radialGradient id={id} cx="35%" cy="30%"><stop offset="0" stopColor="#a3c9a8" /><stop offset=".7" stopColor="#5f8a68" /></radialGradient></defs>
+    <circle cx="12" cy="12" r="11" fill={`url(#${id})`} />
     <path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" fill="#fff" />
   </svg>
-);
+  );
+};
 
 // AI answers, built as React elements (text only, never parsed as HTML): paragraphs, headings, lists, **bold**, `code`.
 export function Inline({ text }) {

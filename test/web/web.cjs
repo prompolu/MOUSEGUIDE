@@ -158,13 +158,11 @@ async function mockServer(route) {
   await page.screenshot({ path: path.join(OUT, 'web-shot-marker.png') });
 
   // ---------- live guide → desktop app; written steps work ----------
-  const liveLabel = await page.textContent('#thread .choice .btn');
-  await page.click('#thread .choice .btn');
+  check('on a wide window the answer points to the guide panel instead of repeating its buttons', await page.isVisible('#thread .in-panel') && !(await page.$('#thread .choice')));
+  const liveLabel = await page.textContent('#panelLive, #thread .choice .btn:not(.secondary)');
+  await page.click('#panelLive, #thread .choice .btn:not(.secondary)');
   const opened = await page.evaluate(() => window.__opened.splice(0));
   check('"Live guide" sends people to the desktop app download', /desktop app/i.test(liveLabel) && opened[0] === 'https://github.com/prompolu/MOUSEGUIDE/releases/latest', `${liveLabel} → ${opened[0]}`);
-  await page.click('#thread .choice .btn.secondary');
-  await page.waitForFunction(() => document.querySelectorAll('#thread .choice ol li').length === 2);
-  check('written steps show', true);
   check('the guide panel keeps the steps in view as a checklist', (await page.locator('#checklist li').count()) === 2);
   await page.click('#checklist li:first-child input[type=checkbox]');
   check('ticking a step moves the progress on', /1 of 2 done/.test(await page.textContent('#guidePanel')));
@@ -233,12 +231,11 @@ async function mockServer(route) {
   await page.fill('#searchChats', 'pirate');
   check('search finds conversations by title', (await page.locator('#history .conv').count()) === 1 && (await page.textContent('#history .conv')).includes('/pirate'));
   await page.fill('#searchChats', '');
-  await page.click('#filter button[value="guide"]');
-  const guides = await page.locator('#history .conv').allTextContents();
-  check('the Guides filter keeps how-to conversations and says how they went', guides.length === 2 && guides.some((g) => g.includes('Written steps')) && guides.some((g) => g.includes('Steps')), guides.join(' | '));
-  await page.click('#filter button[value="chat"]');
-  check('the Chats filter says when nothing matches', /No conversation matches/.test(await page.textContent('#history')));
-  await page.click('#filter button[value="all"]');
+  const rowsText = await page.locator('#history .conv').allTextContents();
+  check('conversations say how their guide went', rowsText.length === 2 && rowsText.every((g) => /Steps/.test(g)), rowsText.join(' | '));
+  await page.fill('#searchChats', 'zzz-nothing');
+  check('search says when nothing matches', /No conversation matches/.test(await page.textContent('#history')));
+  await page.fill('#searchChats', '');
   await page.locator('#history .conv', { hasText: 'Hi <img' }).click();
   await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Hello'));
   check('an older conversation opens with its answers whole, not typed again', (await page.locator('#thread .msg.assistant[aria-busy="true"]').count()) === 0);
@@ -326,7 +323,7 @@ async function mockServer(route) {
   check('phone: every control is at least 44 px (home, menu, settings)', !smallHome.length && !smallMenu.length && !smallSettings.length, [...smallHome, ...smallMenu, ...smallSettings].join(', '));
   await p2.click('[data-cat="general"]'); await p2.waitForTimeout(300);
   await p2.selectOption('#theme', 'dark');
-  check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(21, 23, 26)' && localStorage.getItem('mg.theme') === '"dark"'));
+  check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(17, 19, 18)' && localStorage.getItem('mg.theme') === '"dark"'));
   await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-dark-settings.png') });
   await p2.selectOption('#theme', 'system');

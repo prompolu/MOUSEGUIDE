@@ -3,6 +3,7 @@ import { app } from 'electron';
 // Interface text. The guide's own step instructions come from Claude in whatever language the user typed.
 // Exported for the website build (web/build.mjs), which ships the same text.
 export const en = {
+  inPanelNote: 'The steps and the live guide are in the panel on the right.',
   homeEyebrow: 'MouseGuide · your guide on screen',
   todayTitle: 'Your MouseGuide',
   googleOn: 'On',
@@ -203,7 +204,7 @@ export const en = {
   displayName: 'Name',
   avatarColor: 'Color',
   colorDefault: 'Blue (default)',
-  colorNames: 'Teal,Amber,Rose,Bronze,Green,Red,Stone',
+  colorNames: 'Teal,Amber,Rose,Sage,Green,Red,Stone',
   avatarEmoji: 'Emoji (optional)',
   avatarEmojiHelp: 'Shown instead of your initial when you have no photo.',
   aboutMe: 'About me',
@@ -289,6 +290,7 @@ export const en = {
 };
 
 export const fr: typeof en = {
+  inPanelNote: 'Les étapes et le guidage en direct sont dans le panneau à droite.',
   homeEyebrow: "MouseGuide · votre guide à l'écran",
   todayTitle: 'Votre MouseGuide',
   googleOn: 'Oui',
@@ -488,7 +490,7 @@ export const fr: typeof en = {
   displayName: 'Nom',
   avatarColor: 'Couleur',
   colorDefault: 'Bleu (par défaut)',
-  colorNames: 'Sarcelle,Ambre,Rose,Bronze,Vert,Rouge,Pierre',
+  colorNames: 'Sarcelle,Ambre,Rose,Sauge,Vert,Rouge,Pierre',
   avatarEmoji: 'Emoji (facultatif)',
   avatarEmojiHelp: "Affiché à la place de votre initiale quand vous n'avez pas de photo.",
   aboutMe: 'À propos de moi',

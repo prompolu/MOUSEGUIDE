@@ -3,9 +3,10 @@
 name: website
 
 on:
+  # Every push, not only app changes: the repository's Pages setting also publishes the raw branch (its README) on
+  # each push, and this build must land after it, or the site shows the README instead of the app (1 Dec 2026).
   push:
     branches: [main, claude/sweet-gauss-v63e9m]
-    paths: ['ui/**', 'web/**', 'renderer/**', 'src/core.ts', 'src/i18n.ts', 'mouseguide.config.json', 'package-lock.json', 'test/web/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions: {}

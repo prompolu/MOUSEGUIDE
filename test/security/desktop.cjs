@@ -181,7 +181,7 @@ const server = http.createServer((req, res) => {
   await main.waitForFunction(() => document.getElementById('thread').textContent.includes('Here you go'), null, { timeout: 15000 });
   await main.fill('#question', 'How do I do it?');
   await main.press('#question', 'Enter');
-  await main.waitForSelector('#thread .choice .btn', { timeout: 15000 });
+  await main.waitForSelector('#panelLive, #thread .choice .btn:not(.secondary)', { timeout: 15000 });
   await new Promise((r) => setTimeout(r, 500));
   const dom = await main.evaluate(() => ({
     xss: window.__xss,
@@ -205,7 +205,7 @@ const server = http.createServer((req, res) => {
   check('sign-in links the app didn\'t ask for are ignored (no session swap)', tokenCalls() === t0 && stillIn.email === 'victim@example.com', `code exchanges ${tokenCalls() - t0}, signed in as ${stillIn.email}`);
 
   // ---------- 7. guide text from the AI is shown as text on the overlay ----------
-  await main.click('#thread .choice .btn'); // Live guide on my screen
+  await main.click('#panelLive, #thread .choice .btn:not(.secondary)'); // Live guide on my screen
   const shown = await overlay.waitForFunction(() => /Click here/.test(document.body.textContent), null, { timeout: 20000 }).then(() => true, () => false);
   const ov = await overlay.evaluate(() => ({
     xss: window.__xss,

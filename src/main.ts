@@ -113,10 +113,10 @@ function openMain() {
   const area = screen.getPrimaryDisplay().workAreaSize; // room for all three columns, but never bigger than the screen
   mainWin = new BrowserWindow({
     width: Math.min(1280, area.width), height: Math.min(800, area.height), minWidth: 760, minHeight: 520, show: false, title: 'MouseGuide',
-    backgroundColor: dark ? '#15171a' : '#f1f0ec',
+    backgroundColor: dark ? '#111312' : '#f2f4f1',
     ...(mac
       ? { titleBarStyle: 'hiddenInset' as const }
-      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: dark ? '#15171a' : '#f1f0ec', symbolColor: dark ? '#f1f0ec' : '#15171a', height: 36 } }),
+      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: dark ? '#111312' : '#f2f4f1', symbolColor: dark ? '#eef1ee' : '#1a1f1c', height: 36 } }),
     webPreferences,
   });
   mainWin.loadFile(page('main'));
@@ -127,7 +127,7 @@ function openMain() {
 nativeTheme.on('updated', () => {
   if (!mainWin || mainWin.isDestroyed() || mac) return;
   const dark = nativeTheme.shouldUseDarkColors;
-  mainWin.setTitleBarOverlay({ color: dark ? '#15171a' : '#f1f0ec', symbolColor: dark ? '#f1f0ec' : '#15171a' });
+  mainWin.setTitleBarOverlay({ color: dark ? '#111312' : '#f2f4f1', symbolColor: dark ? '#eef1ee' : '#1a1f1c' });
 });
 
 // Mini-question: next to the bubble when opened from it, else near the top of the screen the mouse is on.
@@ -267,7 +267,7 @@ async function appState() {
       openAtLogin: linux ? false : app.getLoginItemSettings().openAtLogin,
       shortcut,
       language: (await store.get<Language>('language')) ?? 'auto',
-      theme: (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'system',
+      theme: (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'dark',
     },
     perms: permissions(),
     providers: await backend.providers(),
@@ -335,7 +335,7 @@ function buildTray() {
   // A small filled circle drawn in code, so the app ships without image files.
   const size = 32, bmp = Buffer.alloc(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    if (Math.hypot(x - 15.5, y - 15.5) <= 13) bmp.writeUInt32LE(0xff765333, (y * size + x) * 4); // bytes B,G,R,A = #765333 (bronze)
+    if (Math.hypot(x - 15.5, y - 15.5) <= 13) bmp.writeUInt32LE(0xff4c7a56, (y * size + x) * 4); // bytes B,G,R,A = #4c7a56 (sage)
   }
   const icon = nativeImage.createFromBitmap(bmp, { width: size, height: size }).resize({ width: 16, height: 16 });
   if (mac) icon.setTemplateImage(true);
@@ -599,7 +599,7 @@ app.whenReady().then(async () => {
   if (process.platform === 'win32') privacy.check().catch(() => {}); // start PowerShell early: its first answer is slow
 
   setLanguage((await store.get<Language>('language')) ?? 'auto');
-  nativeTheme.themeSource = (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'system';
+  nativeTheme.themeSource = (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'dark'; // MouseGuide's look is dark by default (owner's choice); Light and Automatic stay in Settings
   await chat.resetPending(); // a reply that was in flight when MouseGuide closed won't come
   const saved = await store.get<string>('shortcut');
   shortcut = isShortcut(saved) ? saved : DEFAULT_SHORTCUT;

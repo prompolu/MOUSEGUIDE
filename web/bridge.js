@@ -28,7 +28,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   };
   document.documentElement.lang = language();
   // Light, dark, or the device's setting (theme.css reads data-theme).
-  const theme = () => { const t = ls.get('theme', 'system'); return ['light', 'dark'].includes(t) ? t : 'system'; };
+  const theme = () => { const t = ls.get('theme', 'dark'); return ['light', 'dark'].includes(t) ? t : 'system'; };
   const paintTheme = () => { if (theme() === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme(); };
   paintTheme();
 

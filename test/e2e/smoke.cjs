@@ -105,6 +105,7 @@ const lastImage = (msg) => {
   // data folder moves.
   if (process.platform !== 'darwin') Object.assign(env, { HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), APPDATA: path.join(home, 'AppData') });
   const launch = () => electron.launch({
+    colorScheme: null, // no emulation: the app's own default (dark) decides, as for users
     executablePath: require(path.join(ROOT, 'node_modules', 'electron')),
     args: [ROOT, '--no-sandbox', `--user-data-dir=${path.join(home, 'userData')}`],
     env,
@@ -162,7 +163,7 @@ const lastImage = (msg) => {
   // Ask in the chat: a "how do I…" question gets the live / written choice, then the live guide starts.
   await main.fill('#question', 'How do I insert a heading?');
   await main.press('#question', 'Enter');
-  await main.waitForSelector('#thread .choice .btn');
+  await main.waitForSelector('#panelLive, #thread .choice .btn:not(.secondary)'); // the guide panel on wide windows, the answer card on narrow ones
   assert.equal(chats.length, 1);
   assert.deepEqual(chats[0].messages, [{ role: 'user', text: 'How do I insert a heading?' }]);
   await main.waitForTimeout(900); // let entrance animations finish
@@ -173,7 +174,7 @@ const lastImage = (msg) => {
     await app.close(); await browser.close(); server.close();
     return;
   }
-  await main.click('#thread .choice .btn'); // ▶ Live guide on my screen
+  await main.click('#panelLive, #thread .choice .btn:not(.secondary)'); // ▶ Live guide on my screen
 
   // Step 1: the first request carries the question and a screenshot with the private zone painted gray.
   log('asked');
@@ -249,9 +250,8 @@ const lastImage = (msg) => {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('main.html'))?.show());
   await main.evaluate(() => window.dispatchEvent(new Event('focus')));
   await main.waitForFunction(() => document.querySelector('#history .q')?.textContent === 'How do I insert a heading?');
-  await main.waitForFunction(() => /finished|terminé/i.test(document.querySelector('#thread .choice')?.textContent ?? ''));
-  await main.click('#thread .choice .btn.secondary'); // Written steps
-  await main.waitForSelector('#thread .choice ol li strong'); // **Insert** shown bold, as text, never as HTML
+  await main.waitForFunction(() => /finished|terminé/i.test(document.querySelector('#guidePanel, #thread .choice')?.textContent ?? '')); // panel on wide windows
+  await main.waitForSelector('#checklist li strong, #thread .choice ol li strong'); // **Insert** shown bold, as text, never as HTML
   await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-home-history.png') });
   await main.click('#account');
