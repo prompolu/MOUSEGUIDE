@@ -6,7 +6,7 @@ import { t } from './i18n';
 import * as input from './input';
 import * as privacy from './privacy';
 
-// What the overlay draws for one step. Points are relative to the overlay window (it covers the display).
+// What the overlay draws for one step. Points are desktop coordinates (DIP); the window owner makes them local.
 export interface OverlayStep {
   mode: Instruction['mode'];
   at?: Point;
@@ -86,10 +86,7 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
   let onlyLatestImage = false; // the server said older screenshots aren't read: stop uploading them
 
 
-  const local = (p: Point): Point => {
-    const d = shotToDip(p, bounds, shot.sent);
-    return { x: d.x - bounds.x, y: d.y - bounds.y };
-  };
+  const desktop = (p: Point): Point => shotToDip(p, bounds, shot.sent);
 
   async function takeShot(): Promise<Shot> {
     for (;;) {
@@ -128,8 +125,8 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
     const danger = isDangerous(name, inp);
     ui.step({
       mode: ins.mode,
-      at: ins.at && local(ins.at),
-      from: ins.from && local(ins.from),
+      at: ins.at && desktop(ins.at),
+      from: ins.from && desktop(ins.from),
       keys: ins.keys,
       typeText: ins.typeText,
       direction: ins.direction,

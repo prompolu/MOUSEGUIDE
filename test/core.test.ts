@@ -17,6 +17,22 @@ test('coordinates round-trip between screenshot and a secondary display', () => 
   assert.deepEqual(dipToShot(dip, bounds, shot), { x: 640, y: 400 });
 });
 
+test('the AI\'s 0-1000 point lands on the same spot of the screen on every kind of computer', () => {
+  // [DIP width, height, scale, x, y]: Mac laptop, Windows at 125% and 150%, 4K at 200%, ultrawide, monitors left of / above the main one
+  const computers = [[1440, 900, 2, 0, 0], [1536, 864, 1.25, 0, 0], [2560, 1440, 1.5, 0, 0], [1920, 1080, 2, 0, 0], [3440, 1440, 1, 0, 0], [1920, 1080, 1, -1920, -300], [1280, 1024, 1, 0, -1024]];
+  for (const [w, h, k, x, y] of computers) {
+    const bounds = { x, y, width: w, height: h };
+    const shot = fitSize(Math.round(w * k), Math.round(h * k));
+    for (const [fx, fy] of [[0, 0], [0.25, 0.75], [0.5, 0.5], [1, 1]]) {
+      // what toBlocks does with Gemini's answer, then what the app does with the screenshot pixel
+      const p = shotToDip({ x: Math.round(fx * shot.width), y: Math.round(fy * shot.height) }, bounds, shot);
+      // one screenshot pixel, in screen points: the rounding above may cost half of it, never more
+      const [px, py] = [w / shot.width, h / shot.height];
+      assert.ok(Math.abs(p.x - (x + fx * w)) <= px / 2 + 1e-9 && Math.abs(p.y - (y + fy * h)) <= py / 2 + 1e-9, `${w}x${h}@${k} at ${fx},${fy}: ${p.x},${p.y}`);
+    }
+  }
+});
+
 test('maskZones paints only inside the zone', () => {
   const w = 10, h = 10, bmp = new Uint8Array(w * h * 4);
   maskZones(bmp, w, h, [{ x: 0.5, y: 0.5, width: 0.5, height: 0.5 }]);

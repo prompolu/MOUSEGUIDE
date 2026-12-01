@@ -135,6 +135,20 @@ const lastImage = (msg) => {
   };
   const { main, overlay } = await pages();
 
+  // On every computer the guide's overlay must sit exactly on the screen. macOS pushes windows under the menu bar,
+  // which would shift every pointer by the bar's height. Runs on the real Mac and Windows CI machines.
+  const placed = await app.evaluate(async ({ BrowserWindow, screen }) => {
+    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('overlay.html'));
+    const want = screen.getPrimaryDisplay().bounds;
+    w.setBounds(want);
+    w.showInactive();
+    await new Promise((r) => setTimeout(r, 500));
+    const got = w.getBounds();
+    w.hide();
+    return { want, got };
+  });
+  assert.deepEqual(placed.got, placed.want, 'the guide overlay must cover the whole screen, menu bar included');
+
   log('launched');
   // First run: the main window walks through welcome, privacy, then sign-in.
   await main.waitForLoadState();

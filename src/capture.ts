@@ -19,7 +19,10 @@ export async function capture(display: Display): Promise<Shot> {
     height: Math.round(display.size.height * display.scaleFactor),
   };
   const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: full });
-  const src = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+  // Some systems leave display_id empty. Then take the screen whose shape matches, never just the first one:
+  // with two monitors that may be the other screen, and every pointer would land in the wrong place.
+  const off = (s: Electron.DesktopCapturerSource) => { const z = s.thumbnail.getSize(); return Math.abs(z.width / z.height - full.width / full.height); };
+  const src = sources.find((s) => s.display_id === String(display.id)) ?? [...sources].sort((a, b) => off(a) - off(b))[0];
   if (!src || src.thumbnail.isEmpty()) {
     throw new Error('screen-permission'); // macOS: Screen Recording not granted yet
   }

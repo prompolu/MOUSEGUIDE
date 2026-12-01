@@ -60,9 +60,20 @@ if (app.isPackaged) app.setAsDefaultProtocolClient('mouseguide');
 
 // ---------- windows ----------
 
+// macOS pushes windows below the menu bar, which would draw every pointer (and save every private zone) off by
+// the menu bar's height. A frameless window with this option goes exactly where it is put (Electron's
+// constrainFrameRect), so the overlay and the zone editor cover the whole screen, menu bar included.
+const wholeScreen = { enableLargerThanScreen: true };
+// Windows: moving a window to a screen with another scale (100% laptop, 150% monitor) can size it wrong the first time.
+function place(w: BrowserWindow, b: Rect) {
+  w.setBounds(b);
+  const a = w.getBounds();
+  if (a.x !== b.x || a.y !== b.y || a.width !== b.width || a.height !== b.height) w.setBounds(b);
+}
+
 function createOverlay() {
   overlay = new BrowserWindow({
-    ...panel, transparent: true, frame: false, resizable: false, movable: false, focusable: false,
+    ...panel, ...wholeScreen, transparent: true, frame: false, resizable: false, movable: false, focusable: false,
     skipTaskbar: true, hasShadow: false, show: false, alwaysOnTop: true, webPreferences,
   });
   overlay.setAlwaysOnTop(true, 'screen-saver');
@@ -155,10 +166,11 @@ function openZones() {
   if (busy || zones) return;
   display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   zones = new BrowserWindow({
-    ...panel, ...display.bounds, transparent: true, frame: false, resizable: false, movable: false,
+    ...panel, ...wholeScreen, ...display.bounds, transparent: true, frame: false, resizable: false, movable: false,
     skipTaskbar: true, alwaysOnTop: true, webPreferences,
   });
   zones.setAlwaysOnTop(true, 'screen-saver');
+  place(zones, display.bounds); // zones are saved as fractions of this window, so it must match the screen exactly
   zones.loadFile(page('zones'));
   zones.webContents.once('did-finish-load', async () => zones?.webContents.send('zones:init', await zonesFor(display)));
   zones.on('closed', () => { zones = null; });
@@ -207,7 +219,12 @@ async function startTask(question: string): Promise<TaskStatus | null> {
     && p.y >= controlsRect.y && p.y <= controlsRect.y + controlsRect.height;
   const status = await runTask(question.trim(), {
     status: (text) => overlay.webContents.send('overlay:status', text),
-    step: (s) => overlay.webContents.send('overlay:step', s),
+    step: (s) => {
+      // Desktop points -> the overlay page, from where the window really is (not where it was asked to be).
+      const b = overlay.getBounds();
+      const rel = (p?: Point) => p && { x: p.x - b.x, y: p.y - b.y };
+      overlay.webContents.send('overlay:step', { ...s, at: rel(s.at), from: rel(s.from) });
+    },
     finish: (text) => {
       busy = false;
       bubble.webContents.send('bubble:busy', false);
@@ -216,7 +233,7 @@ async function startTask(question: string): Promise<TaskStatus | null> {
       setTimeout(() => { if (!busy) overlay.hide(); }, 8000);
     },
     hideForCapture,
-    moveTo: (b) => overlay.setBounds(b),
+    moveTo: (b) => place(overlay, b),
     onControls,
   });
   return status;

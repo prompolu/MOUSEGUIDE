@@ -1122,7 +1122,7 @@ function App() {
   const panel = wide && view === 'home' && chatting && guideAt >= 0 ? 'guide' : null;
 
   return (
-    <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ bgcolor: mode === 'dark' ? 'transparent' : 'background.default', display: 'grid', gridTemplateColumns: { xs: '1fr', md: panel ? 'auto minmax(0, 1fr) 340px' : 'auto minmax(0, 1fr)' }, height: '100vh', bgcolor: 'background.default' }}>
+    <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ bgcolor: mode === 'dark' ? 'transparent' : 'background.default', display: 'grid', gridTemplateColumns: { xs: '1fr', md: panel ? 'auto minmax(0, 1fr) 340px' : 'auto minmax(0, 1fr)' }, height: '100vh' }}>
       <Box className="titlebar" sx={{ position: 'fixed', top: 0, left: 0, right: 0, height: 36, WebkitAppRegion: 'drag', zIndex: 10, pointerEvents: web ? 'none' : 'auto' }} />
       <Box component="aside" sx={{
         display: 'flex', position: 'relative', bgcolor: mode === 'dark' ? 'rgba(8,12,10,.62)' : 'background.default', backdropFilter: mode === 'dark' ? 'blur(14px)' : 'none', borderRight: 1, borderColor: 'divider', minHeight: 0, zIndex: 20, WebkitAppRegion: 'no-drag',

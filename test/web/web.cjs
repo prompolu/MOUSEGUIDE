@@ -330,9 +330,10 @@ async function mockServer(route) {
   await p2.goto(URL_);
   await p2.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
   await p2.click('#menu');
-  await p2.waitForTimeout(400);
+  // wait for the slide-in to end (a busy machine can be slower than any fixed delay); -1 allows sub-pixel rounding
+  await p2.waitForFunction(() => document.querySelector('aside').getBoundingClientRect().left >= -1, null, { timeout: 3000 }).catch(() => {});
   const sideAfter = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().left);
-  check('phone: sidebar hidden until the menu button opens it', sideBefore <= 0 && sideAfter >= 0, `${sideBefore} → ${sideAfter}`);
+  check('phone: sidebar hidden until the menu button opens it', sideBefore <= 0 && sideAfter >= -1, `${sideBefore} → ${sideAfter}`);
   await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-menu.png') });
   await p2.mouse.click(370, 400); // tap outside the sidebar
