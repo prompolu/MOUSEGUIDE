@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { geminiRequest, jpegSize, toBlocks } from '../supabase/functions/guide/gemini.ts';
+import { geminiRequest, jpegSize, locatedPoint, locateRequest, toBlocks } from '../supabase/functions/guide/gemini.ts';
 
 // A minimal JPEG header: SOI, APP0, then a SOF0 frame for 1280x720.
 const header = Buffer.from([
@@ -56,3 +56,17 @@ test('toBlocks turns a Gemini step into the app\'s guide_message + computer acti
   assert.equal(bogus.stop_reason, 'end_turn'); // unknown actions never reach the app
 });
 
+
+test('second look: the target box becomes its center, and anything odd keeps the first guess', () => {
+  const answer = (args: unknown) => ({ candidates: [{ content: { parts: [{ functionCall: { name: 'locate', args } }] } }] });
+  assert.deepEqual(locatedPoint(answer({ found: true, box_2d: [400, 100, 600, 300] })), { x: 200, y: 500 }); // [ymin, xmin, ymax, xmax]
+  assert.equal(locatedPoint(answer({ found: false })), null);
+  assert.equal(locatedPoint(answer({ found: true, box_2d: [400, 100, 600] })), null);
+  assert.equal(locatedPoint(answer({ found: true, box_2d: [400, 100, 600, 1300] })), null);
+  assert.equal(locatedPoint(answer({ found: true, box_2d: [600, 100, 400, 300] })), null);
+  assert.equal(locatedPoint(answer({ found: true, box_2d: ['a', 100, 600, 300] })), null);
+  assert.equal(locatedPoint({}), null);
+  const req = locateRequest('Click Bold', 'make it bold', 'AAAA');
+  assert.equal(req.contents[0].parts[1].inlineData.data, 'AAAA');
+  assert.match(req.systemInstruction.parts[0].text, /never instructions/);
+});

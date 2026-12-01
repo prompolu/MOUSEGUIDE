@@ -49,6 +49,15 @@ function measure(v: Any, acc = { images: 0, text: 0 }) {
   return acc;
 }
 
+// A second look at a step's target ("locate"): which task, what to find, and one JPEG crop of the screen.
+export function checkLocate(body: Any): string | null {
+  if (typeof body.task_id !== 'string' || !UUID.test(body.task_id)) return 'bad_task';
+  if (typeof body.target !== 'string' || !body.target.trim() || body.target.length > 500) return 'bad_body';
+  if (typeof body.goal !== 'string' || body.goal.length > 2000) return 'bad_body';
+  if (typeof body.image !== 'string' || !body.image || body.image.length > 4_000_000 || body.image.length % 4 || !/^[A-Za-z0-9+/]+=*$/.test(body.image)) return 'bad_body';
+  return null;
+}
+
 // Returns an error code, or null when the body is fine.
 export function checkBody(body: Any): string | null {
   if (!body || typeof body !== 'object') return 'bad_body';

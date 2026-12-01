@@ -107,6 +107,12 @@ desktop app (Electron)                          Supabase (your server)          
 
 Either way, the AI never executes anything: each action becomes an instruction on screen, and the step result reports what the user actually did.
 
+**Aiming on every screen:** the AI sees the whole screen at a fixed level of detail, so on a big screen a button is only a few pixels wide in what it sees.
+- For each click, the app sends a second, full-resolution crop of the area around the AI's first guess: 480 × 300 points, with private zones already painted gray. The AI marks the button inside it.
+- On a test toolbar, two looks put the pointer on 14, 14, 14 and 12 of 16 targets on a Mac laptop, Full HD, 1440p and ultrawide screens. One look managed 13, 12, 7 and 2.
+- The second look takes about 1 to 2 seconds. It counts against the daily allowance and is capped at 40 per task.
+- On macOS, the overlay and the private-zone editor cover the whole screen, menu bar included. Every pointer is placed from where the overlay really is, so it stays on target with Retina, Windows scaling and several monitors.
+
 **Login** is email and password through Supabase Auth. The first time you press the shortcut, the box shows *Sign in* and *Create account*. New accounts must confirm their email address. The session is stored encrypted with the OS key store and refreshes itself. *Sign out* is in the tray menu. The server checks the sign-in on every request.
 
 | Step | What you see | When it counts as done |

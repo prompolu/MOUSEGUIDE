@@ -34,6 +34,7 @@ let control: ((c: Control) => void) | null = null;
 export const sendControl = (c: Control) => control?.(c);
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const ZOOM = { width: 480, height: 300 }; // the second look's area around a click target, in screen points
 
 // Waits ms, or throws Stopped if the user presses Stop first.
 function pause(ms: number): Promise<void> {
@@ -107,6 +108,22 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
     }
   }
 
+  // Second, zoomed look at a click's target. The first look sees the whole screen at a fixed detail, so on big
+  // screens buttons are only a few pixels wide there; this crop is the real-size area around the guess, at full
+  // resolution. If it fails or the target isn't in it, the first guess stays.
+  async function refine(at: Point, target: string): Promise<Point> {
+    if (!taskId || !target) return at;
+    const w = Math.min(shot.sent.width, (ZOOM.width * shot.sent.width) / bounds.width); // the zoom area, in screenshot pixels
+    const h = Math.min(shot.sent.height, (ZOOM.height * shot.sent.height) / bounds.height);
+    const x0 = Math.min(Math.max(at.x - w / 2, 0), shot.sent.width - w);
+    const y0 = Math.min(Math.max(at.y - h / 2, 0), shot.sent.height - h);
+    const crop = zoomBlock(shot, [x0, y0, x0 + w, y0 + h]).source.data;
+    const p = await stoppable(backend.locate(taskId, target.slice(0, 500), question.slice(0, 2000), crop))
+      .catch((e) => { if (e instanceof Stopped) throw e; console.error('locate', e); return null; });
+    if (!p || !(p.x >= 0 && p.x <= 1000 && p.y >= 0 && p.y <= 1000)) return at;
+    return { x: x0 + (p.x / 1000) * w, y: y0 + (p.y / 1000) * h };
+  }
+
   // Runs one computer action as an instruction for the user. Returns the tool_result fields.
   async function act(name: string, inp: Record<string, unknown>, note: { text: string; warning: boolean }) {
     if (name === 'screenshot') return { content: [screenshotBlock(await takeShot())] };
@@ -121,6 +138,7 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
     }
     const ins = describeAction(name, inp, last, mac);
     if (ins.mode === 'none') return { is_error: true, content: [{ type: 'text', text: `Unsupported action: ${name}` }] };
+    if (ins.mode === 'point' && ins.at && Array.isArray(inp.coordinate)) ins.at = await refine(ins.at, note.text);
     if (ins.at) last = ins.at;
     const danger = isDangerous(name, inp);
     ui.step({

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkBody } from '../supabase/functions/guide/validate.ts';
+import { checkBody, checkLocate } from '../supabase/functions/guide/validate.ts';
 
 const img = { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } };
 const first = { role: 'user', content: [{ type: 'text', text: 'How do I add page numbers?' }, img] };
@@ -37,4 +37,18 @@ test('readCapped stops reading past the limit even without Content-Length', asyn
   const req = (n: number) => new Request('http://x', { method: 'POST', body: stream(n), duplex: 'half' } as RequestInit);
   assert.equal(await readCapped(req(10), 100), 'A'.repeat(10));
   assert.equal(await readCapped(req(101), 100), null);
+});
+
+test('second look requests: a task id, a short target and goal, one base64 image', () => {
+  const ok = { mode: 'locate', task_id: '3f2504e0-4f89-11d3-9a0c-0305e82c3301', target: 'Click Bold', goal: 'make it bold', image: 'AAAA' };
+  assert.equal(checkLocate(ok), null);
+  assert.equal(checkLocate({ ...ok, task_id: null }), 'bad_task');
+  assert.equal(checkLocate({ ...ok, task_id: 'x' }), 'bad_task');
+  assert.equal(checkLocate({ ...ok, target: '' }), 'bad_body');
+  assert.equal(checkLocate({ ...ok, target: 'x'.repeat(501) }), 'bad_body');
+  assert.equal(checkLocate({ ...ok, goal: 'x'.repeat(2001) }), 'bad_body');
+  assert.equal(checkLocate({ ...ok, image: 'AAA' }), 'bad_body'); // not whole base64
+  assert.equal(checkLocate({ ...ok, image: 'AA<>' }), 'bad_body');
+  assert.equal(checkLocate({ ...ok, image: 'A'.repeat(4_000_004) }), 'bad_body');
+  assert.equal(checkLocate({ ...ok, image: ['AAAA'] }), 'bad_body');
 });

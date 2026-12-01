@@ -2,8 +2,8 @@
 // API keys, model, instructions and tools live only here, never in the desktop app.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
-import { checkBody, MAX_BODY_BYTES, readCapped } from './validate.ts';
-import { askGemini, callGemini, GeminiBusy, GeminiKeyError } from './gemini.ts';
+import { checkBody, checkLocate, MAX_BODY_BYTES, readCapped } from './validate.ts';
+import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoint, locateRequest } from './gemini.ts';
 import { withCors } from '../_shared/cors.ts';
 import { aboutUser, CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, Skill } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
@@ -197,6 +197,30 @@ Deno.serve(withCors(async (req) => {
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
       if (e instanceof GeminiBusy || e instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 503);
       console.error('chat failed', e);
+      return json({ error: 'server' }, 502);
+    }
+  }
+
+  // A second, zoomed look at a step's target (see locateRequest). Only inside one of the user's own live tasks, at
+  // most 40 per task, and counted against the daily allowance like the step itself. Only a point comes back.
+  if (body?.mode === 'locate') {
+    const badLocate = checkLocate(body);
+    const size = badLocate ? null : jpegSize(body.image);
+    if (badLocate || !size || size.width > 2000 || size.height > 2000) return json({ error: badLocate ?? 'bad_body' }, 400);
+    if (!useGemini) return json({ point: null }); // Claude zooms by itself
+    if (!ownKey) {
+      const { data: ok, error } = await admin.rpc('locate_task', { p_task: body.task_id, p_user: user.id });
+      if (error) { console.error('locate_task', error); return json({ error: 'server' }, 500); }
+      if (!ok) return json({ error: 'task_over' }, 409);
+    }
+    try {
+      const data = await callGemini(locateRequest(body.target, body.goal, body.image), ownKey ?? GEMINI_KEY!, GEMINI_MODEL);
+      await spend('guide', Number(data?.usageMetadata?.totalTokenCount) || 0);
+      return json({ point: locatedPoint(data) });
+    } catch (e) {
+      if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
+      if (e instanceof GeminiBusy) return json({ error: 'busy' }, 503);
+      console.error('locate failed', e);
       return json({ error: 'server' }, 502);
     }
   }

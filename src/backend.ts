@@ -108,6 +108,10 @@ async function call<T>(fn: string, body: Record<string, unknown>): Promise<T> {
 // One guide step: the whole conversation so far goes up, Claude's next message comes back.
 export const step = async (taskId: string | null, messages: unknown[]) => call<StepReply>('guide', await withOwnKey({ task_id: taskId, messages }));
 
+// A second, zoomed look at a step's target: where it is in this crop, 0-1000 across it, or null if it isn't there.
+export const locate = async (taskId: string, target: string, goal: string, image: string) =>
+  (await call<{ point: { x: number; y: number } | null }>('guide', await withOwnKey({ mode: 'locate', task_id: taskId, target, goal, image }))).point;
+
 // Stripe page to subscribe (free users) or manage the subscription (pro users).
 export const billingUrl = async (action: 'checkout' | 'portal') => (await call<{ url: string }>('billing', { action })).url;
 
