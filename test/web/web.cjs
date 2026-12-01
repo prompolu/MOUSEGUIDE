@@ -309,7 +309,10 @@ async function mockServer(route) {
   await p2.click('#ob1Next'); await p2.click('#ob2Next');
   await p2.fill('#emailIn', 'web@example.com'); await p2.fill('#passwordIn', 'correct-horse-battery9'); await p2.check('#agree');
   await p2.click('#signIn');
-  await p2.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
+  await p2.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden')).catch(async (e) => {
+    await p2.screenshot({ path: path.join(OUT, 'web-phone-signin-stuck.png') });
+    throw new Error(`phone sign-in didn't finish; the screen said: "${await p2.textContent('#authMsg').catch(() => '?')}"`, { cause: e });
+  });
   const sideBefore = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().right);
   const noScroll = await p2.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   await p2.waitForTimeout(900); // let entrance animations finish
@@ -339,8 +342,10 @@ async function mockServer(route) {
   await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-menu.png') });
   await p2.mouse.click(370, 400); // tap outside the sidebar
-  await p2.waitForTimeout(400);
-  check('phone: tapping outside closes the sidebar', (await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().right)) <= 0);
+  // wait for the slide-out to end: the frosted (blurred) menu animates slower on a test machine without a GPU
+  await p2.waitForFunction(() => document.querySelector('aside').getBoundingClientRect().right <= 0, null, { timeout: 3000 }).catch(() => {});
+  const sideClosed = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().right);
+  check('phone: tapping outside closes the sidebar', sideClosed <= 0, `right edge at ${sideClosed}`);
   check('phone: no sideways scrolling', noScroll);
 
   // ---------- another site can't frame it ----------

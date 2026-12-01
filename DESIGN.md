@@ -11,7 +11,7 @@ On 30 November 2026 the owner chose the look in four steps:
 1. The **workspace layout**, from three layout previews.
 2. **Option A, "Cinematic dark"**, from three bold directions. It was then reviewed with antislop (audit 002) and ui-ux-pro-max.
 3. **Sage & Charcoal**, from ten color combinations.
-4. On 1 December 2026, a **calm green space sky** behind the dark theme (picked over a brighter "vivid" one because it is darker), and the owner's own iridescent foil effect, adapted, on the question box.
+4. On 1 December 2026, a **calm green space sky** behind the dark theme (picked over a brighter "vivid" one because it is darker), and the owner's own iridescent foil effect, adapted, on the question box. The same day the owner approved the **light version** of the sky ("claire").
 5. Earlier rules that still hold: no suggestions under the question box, the question box at the bottom of the screen, and no blue anywhere.
 
 **Design read:** a calm, premium assistant for people who aren't computer experts. Dials: **ENERGY 2 / RHYTHM 2 / MOTION 2**.
@@ -23,12 +23,11 @@ On 30 November 2026 the owner chose the look in four steps:
 
 | Decision | Reason |
 |---|---|
-| Dark by default (Settings, General, Appearance still offers Light and Automatic) | The owner's choice. A dark charcoal room makes the one light and the sage actions stand out. Light mode keeps the same layout and colors, on a pale sage-grey page. |
+| Dark by default (Settings, General, Appearance still offers Light and Automatic) | The owner's choice. A dark charcoal room makes the one light and the sage actions stand out. Light mode keeps the same layout and colors, over the pale mint sky. |
 | Charcoal `#111312` page, `#151817` list and guide panel, `#0a0b0b` rail | Three steps of dark show depth by lightness instead of glow (ui-ux-pro-max: elevation by surface). |
 | Soft sage `#a3c9a8` for actions on dark; deep sage `#3f6b4a` on light | Sage marks what to press: buttons, the send button, the current step, the current place in the rail. It is calm, natural and easy on tired eyes. Statuses ("Done", "Stopped") are grey, so sage always means "press this". There is no blue anywhere. |
-| Dark: a calm green space sky behind the whole window (`ui/space.jsx`) | The owner's choice. The sky is near-black with a hint of green, with nebula clouds in emerald, sage and mint, about 260 green stars and ten four-point sparkles. The rail, the list, the guide panel and the question box are frosted over it. A soft dark veil sits behind the greeting, the privacy note and the messages, so no bright star is ever under words (muted text measured at 9.9:1 over the sky). On phones the menu is nearly opaque, because it slides over the chat. |
-| Dark: a green foil sheen on the question box that follows the pointer | The owner's IridescentFoil component, adapted. It uses greens only. Its shine sits under the text, and the placeholder keeps 5.7:1 even with the pointer right on it. It only reacts while the pointer is within about 160 px and the window is visible, so an idle app does no work. |
-| Light: one "lamp", a soft sage light under the question box, and a faint grain | A starry sky only reads as space on dark. Light mode keeps the calm light look, with the PROMPOLU website's grain. |
+| A calm green space sky behind the whole window (`ui/space.jsx`), in both themes | The owner's choice. The sky is near-black with a hint of green, with nebula clouds in emerald, sage and mint, about 260 green stars and ten four-point sparkles. The rail, the list, the guide panel and the question box are frosted over it. A soft dark veil sits behind the greeting, the privacy note and the messages, so no bright star is ever under words (muted text measured at 9.9:1 over the sky). On light the sky is pale mint with misty green clouds, deeper green stars and sparkles, the list and question box frosted white, and the veil in the sky's own pale color (grey text measured at 6.1:1 on the question box and 5.5:1 on the privacy note). On phones the menu is nearly opaque, because it slides over the chat. |
+| A green foil sheen on the question box that follows the pointer | The owner's IridescentFoil component, adapted. It uses greens only, lighting the box on dark and tinting it pale green on light. Its shine sits under the text, and the placeholder keeps 5.7:1 even with the pointer right on it. It only reacts while the pointer is within about 160 px and the window is visible, so an idle app does no work. |
 | Anton for a few titles ("CHATS", "SETTINGS", the greeting); DM Sans for everything else | A condensed title face gives identity in a few places. Buttons and reading text stay in DM Sans at 14-16 px, because the owner found big capitals too loud. Both fonts ship with the app. |
 | The logo: a white pointer in a sage circle lit from the top left | The same pointer moves on screen during a live guide. The app icon, tray icon, bubble and website icon use the same sage. |
 | The next-click ring is always `#4c7a56` with a white edge | It sits on the user's own screenshot, whatever colors that has. It is 4.2:1 on light screens, and the white edge carries it on dark ones. |
@@ -54,7 +53,7 @@ The rail logo, the column title, the conversation title and the guide panel's fi
 | Animation | Purpose |
 |---|---|
 | The logo floats once when home opens, then rests; the greeting and question box rise in | Draws the eye to the one place to start. |
-| Dark sky: each sparkle twinkles four times when the window opens, and the clouds drift once over a minute; then nothing moves | Gives the sky life on arrival without moving forever behind your work (antislop R-39). |
+| The sky: each sparkle twinkles four times when the window opens, and the clouds drift once over a minute; then nothing moves | Gives the sky life on arrival without moving forever behind your work (antislop R-39). |
 | The question box's foil follows the pointer | Shows the one place to start is alive when you reach for it. It stays still under "reduce motion". |
 | A new answer is written out word by word (about 1 s for a short one; long ones at about 45 words a second), then its card appears | Reading pace: the answer arrives the way someone types it. Older answers open whole. |
 | Three bouncing dots while the AI thinks; a turning ring on the bubble during a guide | Says "working" without a number to watch. |
