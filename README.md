@@ -13,7 +13,7 @@ MouseGuide is also a chat assistant. Any question gets a complete answer in the 
 Chat is text only. A **Share my screen** button attaches one screenshot to the next message, after the same privacy checks as the guide: no password fields or private apps, and private zones grayed. Conversations are listed beside the chat and kept only on the computer, encrypted. Shared screenshots are never stored.
 
 Daily allowance, in AI tokens (what Gemini reports for each answer; chat and live guides share it, reset at midnight UTC):
-- **Free:** 300,000 tokens a day. A chat answer costs about 1,500 at the start of a conversation and up to about 11,000 deep into a long one, because each question re-sends the conversation (at most its last 40,000 characters). A live-guide step with its screenshot costs about 2,000.
+- **Free:** 20,000 tokens a day. A chat answer costs about 1,500 at the start of a conversation and up to about 11,000 deep into a long one, because each question re-sends the conversation (at most its last 40,000 characters). A live guide of about 6 steps costs about 15,000. So a free day is about 13 questions in fresh conversations, or one live guide and a few questions. The allowance is checked before each answer and each new guide, so a guide already running can finish past it.
 - **Pro:** 5,000,000 tokens a day (a cost safety cap).
 - Each user sees today's share as a percentage, the exact count and a 30-day chat/live-guide graph in *Settings → Usage* (`my_usage()`).
 - **Own key (free, no limits from MouseGuide):** anyone can paste their own free Gemini key in *Settings → Your own Gemini key* (link to aistudio.google.com/app/apikey, no card needed). Their requests then use their own Google quota and skip MouseGuide's daily counts. The key is stored encrypted on the computer, sent only with that user's requests, and never stored or logged by the server.
@@ -166,7 +166,7 @@ Server hardening:
 - Every function checks the Supabase JWT. The API keys (Gemini, Anthropic, Stripe, service role) exist only as function secrets or in the database Vault, readable only by the server.
 - A user's own Gemini key must look like a key (20–200 letters, digits, `.`, `_`, `-`) and is used only for that request.
 - Requests are read with a hard 25 MB cap that doesn't rely on `Content-Length`. Each conversation is limited to 60 images and 200,000 characters. Roles must alternate user/assistant (no injected `system` messages), and images must be inline base64 (no URLs for the server to fetch).
-- Chat and live guides share a daily token allowance (300,000 free, 5,000,000 Pro), checked before each answer and counted after it from what the AI reports (`add_tokens`, clamped per call). Each task is capped at 40 steps and one hour, enforced in Postgres with a per-user lock. The limit functions can't be called by users.
+- Chat and live guides share a daily token allowance (20,000 free, 5,000,000 Pro), checked before each answer and counted after it from what the AI reports (`add_tokens`, clamped per call). Each task is capped at 40 steps and one hour, enforced in Postgres with a per-user lock. The limit functions can't be called by users.
 - Sign-in and account creation (email, Google and Apple) need the privacy policy and terms to be accepted first.
 - Row-level security: users can read only their own plan, and nothing is writable by users.
 - Stripe webhooks are verified by signature. The plan is then read back from Stripe's current subscription state, never from the event body, so forged, late or out-of-order events can't grant Pro.
