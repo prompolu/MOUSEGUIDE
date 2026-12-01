@@ -254,6 +254,18 @@ export function macUpdateZip(release: unknown): string | null {
   }
   return null;
 }
+// Windows: the installer in a GitHub release, and the SHA-256 GitHub published for it (the download must match it).
+export function winUpdateExe(release: unknown): { url: string; sha256: string; version: string } | null {
+  const assets = (release as { assets?: unknown })?.assets;
+  if (!Array.isArray(assets)) return null;
+  for (const a of assets) {
+    const { browser_download_url: url, name, digest } = (a ?? {}) as Record<string, unknown>;
+    const m = typeof name === 'string' ? name.match(/^MouseGuide\.Setup\.(\d+\.\d+\.\d+)\.exe$/) : null;
+    if (m && url === `https://github.com/prompolu/MOUSEGUIDE/releases/download/v${m[1]}/${name}`
+      && typeof digest === 'string' && /^sha256:[0-9a-f]{64}$/.test(digest)) return { url, sha256: digest.slice(7), version: m[1] };
+  }
+  return null;
+}
 // The app's own signature requirement, from `codesign -d -r-`: only a MouseGuide certificate signature counts (an
 // ad-hoc one changes with every build, so nothing could be checked against it).
 export function designatedRequirement(codesignOutput: string): string | null {

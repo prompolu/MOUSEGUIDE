@@ -1,6 +1,6 @@
 {
   "name": "mouseguide",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "private": true,
   "description": "Live on-screen AI guide: a second cursor shows you where to click, step by step, inside any app.",
   "main": "dist/main.js",

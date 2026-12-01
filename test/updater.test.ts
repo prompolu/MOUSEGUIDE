@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appBundle, designatedRequirement, macUpdateZip } from '../src/core.ts';
+import { appBundle, designatedRequirement, macUpdateZip, winUpdateExe } from '../src/core.ts';
 import { allowedRun, validKey } from '../supabase/functions/signing-key/claims.ts';
 
 const zip = (name: string, url = `https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.5.1/${name}`) => ({ assets: [{ name: 'MouseGuide-0.5.1-universal.dmg', browser_download_url: url.replace(name, 'MouseGuide-0.5.1-universal.dmg') }, { name, browser_download_url: url }] });
@@ -13,6 +13,20 @@ test('the Mac update file comes only from this repository\'s releases', () => {
     zip('MouseGuide-0.5.1-universal-mac.zip', 'https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.5.1/other.zip'),
     zip('evil.zip'), { assets: 'x' }, null,
   ]) assert.equal(macUpdateZip(bad), null);
+});
+
+test('the Windows installer comes only from this repository\'s releases, with the checksum GitHub published', () => {
+  const sum = 'e4a9f545f43df840a3c104caa0270e3718f1399743ed8d964e5a6a9068849902';
+  const exe = (name: string, url = `https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.9.3/${name}`, digest: unknown = `sha256:${sum}`) =>
+    ({ assets: [{ name: 'MouseGuide-0.9.3-universal.dmg', browser_download_url: 'x', digest: `sha256:${sum}` }, { name, browser_download_url: url, digest }] });
+  assert.deepEqual(winUpdateExe(exe('MouseGuide.Setup.0.9.3.exe')), { url: 'https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.9.3/MouseGuide.Setup.0.9.3.exe', sha256: sum, version: '0.9.3' });
+  for (const bad of [
+    exe('MouseGuide.Setup.0.9.3.exe', 'https://evil.example/prompolu/MOUSEGUIDE/releases/download/v0.9.3/MouseGuide.Setup.0.9.3.exe'),
+    exe('MouseGuide.Setup.0.9.3.exe', 'https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.9.4/MouseGuide.Setup.0.9.3.exe'), // tag and file disagree
+    exe('MouseGuide.Setup.0.9.3.exe', undefined, null),            // no checksum: never run it
+    exe('MouseGuide.Setup.0.9.3.exe', undefined, 'sha1:abc'),
+    exe('evil.exe'), exe('MouseGuide.Setup.0.9.3.exe.bat'), { assets: 'x' }, null,
+  ]) assert.equal(winUpdateExe(bad), null);
 });
 
 test('only a MouseGuide certificate signature is trusted for updates (never ad-hoc)', () => {

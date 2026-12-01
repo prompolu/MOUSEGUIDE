@@ -1,9 +1,10 @@
-// Mac: installs a new version from inside the app, so updates never pass through the browser (no "downloaded from the
-// internet" block) and keep MouseGuide's signature (macOS keeps its permissions). A download is installed only if it
-// is signed with the same MouseGuide certificate as the running app and is a newer version; then a small script
-// swaps the app once this one has quit, and opens the new one.
+// Installs a new version from inside the app, so updates never pass through the browser (no "downloaded from the
+// internet" block). Mac: keeps MouseGuide's signature (macOS keeps its permissions); a download is installed only if
+// it is signed with the same MouseGuide certificate as the running app and is a newer version; then a small script
+// swaps the app once this one has quit, and opens the new one. Windows: see installWindows.
 import { app } from 'electron';
 import { execFile, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -43,28 +44,55 @@ rm -rf "$4"
 open "$2"
 `;
 
+// Downloads url to file (size-capped, with progress) and returns the file's SHA-256, hex.
+async function download(url: string, file: string, onProgress: (pct: number) => void): Promise<string> {
+  const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15 * 60_000) });
+  if (!res.ok || !res.body) throw new Error(`download ${res.status}`);
+  const total = Number(res.headers.get('content-length')) || 0;
+  if (total > MAX_BYTES) throw new Error('too_large');
+  const hash = createHash('sha256');
+  let got = 0, last = -1;
+  const count = new Transform({
+    transform(chunk, _enc, done) {
+      got += chunk.length;
+      if (got > MAX_BYTES) return done(new Error('too_large'));
+      hash.update(chunk);
+      const pct = total ? Math.floor((got / total) * 100) : 0;
+      if (pct !== last) { last = pct; onProgress(pct); }
+      done(null, chunk);
+    },
+  });
+  await pipeline(Readable.fromWeb(res.body as import('node:stream/web').ReadableStream), count, createWriteStream(file));
+  return hash.digest('hex');
+}
+
+// Windows: downloads the new installer, runs it only if it matches the SHA-256 GitHub published for it, silently
+// over the installed app (same folder, settings kept), and the installer opens the new version when it's done.
+// Downloaded by the app itself, not a browser, so Windows doesn't block it as "downloaded from the internet".
+export async function installWindows(exe: { url: string; sha256: string; version: string }, onProgress: (pct: number) => void): Promise<void> {
+  if (process.platform !== 'win32' || !app.isPackaged) throw new Error('not_supported');
+  if (!isNewer(exe.version, app.getVersion())) throw new Error('not_newer');
+  const tmp = await fs.mkdtemp(path.join(app.getPath('temp'), 'MouseGuide-update-'));
+  try {
+    const file = path.join(tmp, `MouseGuide-Setup-${exe.version}.exe`);
+    if ((await download(exe.url, file, onProgress)) !== exe.sha256) throw new Error('bad_checksum');
+    // electron-builder's installer: /S silent, --updated keeps the install folder, --force-run opens the app after.
+    app.once('quit', () => spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref());
+    app.quit();
+  } catch (e) {
+    await fs.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+    throw e;
+  }
+}
+
 export async function install(zipUrl: string, onProgress: (pct: number) => void): Promise<void> {
   const self = await selfUpdate();
   if (!self) throw new Error('not_supported');
   // Same disk as the installed app, so the final move is instant and can't half-finish.
   const tmp = await fs.mkdtemp(path.join(path.dirname(self.bundle), '.MouseGuide-update-'));
   try {
-    const res = await fetch(zipUrl, { redirect: 'follow', signal: AbortSignal.timeout(15 * 60_000) });
-    if (!res.ok || !res.body) throw new Error(`download ${res.status}`);
-    const total = Number(res.headers.get('content-length')) || 0;
-    if (total > MAX_BYTES) throw new Error('too_large');
-    let got = 0, last = -1;
-    const count = new Transform({
-      transform(chunk, _enc, done) {
-        got += chunk.length;
-        if (got > MAX_BYTES) return done(new Error('too_large'));
-        const pct = total ? Math.floor((got / total) * 100) : 0;
-        if (pct !== last) { last = pct; onProgress(pct); }
-        done(null, chunk);
-      },
-    });
     const zip = path.join(tmp, 'update.zip');
-    await pipeline(Readable.fromWeb(res.body as import('node:stream/web').ReadableStream), count, createWriteStream(zip));
+    await download(zipUrl, zip, onProgress);
     const out = path.join(tmp, 'unzipped');
     await run('/usr/bin/ditto', ['-x', '-k', zip, out]);
     await fs.rm(zip);

@@ -227,6 +227,26 @@ jobs:
           pgrep -f "MouseGuide Helper" >/dev/null || { cat "$RUNNER_TEMP/launch.log"; echo "::error::The signed app's helper processes didn't start"; exit 1; }
           kill "$pid" || true
           echo "The signed app starts, and so do its helpers."
+      # The in-app updater on Windows runs the new installer with "/S --updated --force-run": check, on a real Windows
+      # machine, that this installs over the existing app and opens it again.
+      - name: Check the Windows installer installs, updates in place and reopens the app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem release/*.exe | Select-Object -First 1).FullName
+          Start-Process -FilePath $exe -ArgumentList '/S' -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter MouseGuide.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { Write-Output "::error::The installer didn't install the app"; exit 1 }
+          Get-Process MouseGuide -ErrorAction SilentlyContinue | Stop-Process -Force
+          $before = $app.LastWriteTimeUtc
+          Start-Process -FilePath $exe -ArgumentList '/S', '--updated', '--force-run' -Wait
+          $p = $null
+          for ($i = 0; $i -lt 30 -and -not $p; $i++) { Start-Sleep 2; $p = Get-Process MouseGuide -ErrorAction SilentlyContinue }
+          if (-not $p) { Write-Output "::error::The app didn't open again after a silent update"; exit 1 }
+          $after = (Get-Item $app.FullName).LastWriteTimeUtc
+          if ($after -lt $before) { Write-Output "::error::The update didn't replace the installed app"; exit 1 }
+          Write-Output "Installed at $($app.FullName); a silent update over it reopened the app."
+          $p | Stop-Process -Force
       - name: Remove the signing keychain
         if: always() && runner.os == 'macOS'
         shell: bash
@@ -263,6 +283,9 @@ jobs:
           ls -la installers
           TAG="$GITHUB_REF_NAME"
           case "$TAG" in v*) ;; *) TAG="v$(jq -r .version package.json)" ;; esac
+          # Fixed-name copies, so the website links straight to .../releases/latest/download/MouseGuide-Windows.exe
+          cp installers/MouseGuide.Setup.*.exe installers/MouseGuide-Windows.exe
+          cp installers/MouseGuide-*-universal.dmg installers/MouseGuide-Mac.dmg
           gh release create "$TAG" installers/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "MouseGuide ${TAG#v}" \
-            --notes "Download **MouseGuide-…-universal.dmg** for Mac or **MouseGuide Setup ….exe** for Windows. On a Mac, MouseGuide 0.5.1 and later update themselves: press **Update now** in the app (the -mac.zip file is for that). First install: see the README."
+            --notes "Download **MouseGuide-Windows.exe** for Windows or **MouseGuide-Mac.dmg** for Mac. Windows may show \"Windows protected your PC\" the first time, because the installer isn't code-signed yet: click **More info**, then **Run anyway**. Already installed? MouseGuide updates itself: press **Update now** in the app (Mac 0.5.1 and later, Windows 0.9.4 and later)."

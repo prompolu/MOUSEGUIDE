@@ -273,6 +273,14 @@ Every push runs `.github/workflows/build.yml`. It runs the tests and the end-to-
 
 Download them from the run's **Artifacts**. Pushing a version tag (`v0.2.0`) also publishes both installers as a permanent [GitHub release](https://github.com/prompolu/MOUSEGUIDE/releases), which is what the app's update notice points to.
 
+Each release also carries fixed-name copies, `MouseGuide-Windows.exe` and `MouseGuide-Mac.dmg`, so the website's desktop-app link starts the right download straight away (`/releases/latest/download/...`).
+
+**Updates:** the app checks the latest release once a day and offers **Update now**.
+- **Mac (0.5.1 and later):** installs the update only if it carries MouseGuide's signature.
+- **Windows (0.9.4 and later):** downloads the installer and runs it only if it matches the SHA-256 GitHub published for it. It installs silently over the app (`/S --updated --force-run`) and reopens it. CI checks this on a real Windows machine.
+
+**Windows warning:** the Windows installer isn't code-signed yet, so on the first download Windows shows "Windows protected your PC" (*More info*, then *Run anyway*). Updates from inside the app don't show it. The free way to remove it is the Microsoft Store: registration is free for individual developers, and the Store signs MSIX packages itself.
+
 The same workflow runs the end-to-end test on real Windows (the whole live guide) and macOS (windows, onboarding and chat; CI Macs can't grant Screen Recording). `.github/workflows/keepalive.yml` queries the database every two days, because free Supabase projects pause after a week without activity.
 
 - To bake in your Supabase project, set the repository **variables** `MOUSEGUIDE_SUPABASE_URL` and `MOUSEGUIDE_SUPABASE_ANON_KEY` (Settings → Secrets and variables → Actions → Variables).

@@ -5,7 +5,7 @@ import {
 import path from 'node:path';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, conversationSummary, cleanProfile, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect } from './core';
+import { cleanAttachments, conversationSummary, cleanProfile, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -17,6 +17,7 @@ import * as store from './store';
 const DEFAULT_SHORTCUT = 'CommandOrControl+Shift+Space';
 const mac = process.platform === 'darwin';
 const linux = process.platform === 'linux';
+const win = process.platform === 'win32';
 const page = (name: string) => path.join(__dirname, '..', 'renderer', `${name}.html`);
 const webPreferences = {
   preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
@@ -555,10 +556,11 @@ app.on('web-contents-created', (_e, wc) => {
 
 // ---------- updates ----------
 
-// New versions are published as GitHub releases. On a Mac signed with MouseGuide's certificate, the app installs
-// them itself (see updater.ts); elsewhere it links to the download page.
+// New versions are published as GitHub releases. On Windows, and on a Mac signed with MouseGuide's certificate, the
+// app installs them itself (see updater.ts); elsewhere it links to the download page.
 let update: { version: string; url: string; canInstall: boolean } | null = null;
 let updateZip: string | null = null;
+let updateExe: ReturnType<typeof winUpdateExe> = null;
 let installing = false;
 async function checkForUpdate() {
   try {
@@ -569,17 +571,20 @@ async function checkForUpdate() {
     const r = await res.json();
     if (typeof r?.tag_name === 'string' && isNewer(r.tag_name, app.getVersion()) && isTrustedLink(r.html_url)) {
       updateZip = macUpdateZip(r);
-      update = { version: r.tag_name.replace(/^v/, ''), url: r.html_url, canInstall: !!updateZip && !!(await updater.selfUpdate()) };
+      updateExe = winUpdateExe(r);
+      const canInstall = win ? !!updateExe && app.isPackaged : !!updateZip && !!(await updater.selfUpdate());
+      update = { version: r.tag_name.replace(/^v/, ''), url: r.html_url, canInstall };
       notifyMain();
     }
   } catch { /* offline: try again later */ }
 }
 
 ipcMain.handle('update:install', async (e) => {
-  if (!from(e, mainWin) || !update?.canInstall || !updateZip || installing) return { ok: false };
+  if (!from(e, mainWin) || !update?.canInstall || installing || !(win ? updateExe : updateZip)) return { ok: false };
   installing = true;
   try {
-    await updater.install(updateZip, (pct) => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('update:progress', pct); });
+    const progress = (pct: number) => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('update:progress', pct); };
+    await (win ? updater.installWindows(updateExe!, progress) : updater.install(updateZip!, progress));
     return { ok: true }; // the app is quitting; the new version opens by itself
   } catch (err) {
     installing = false;
