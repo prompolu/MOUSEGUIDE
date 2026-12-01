@@ -284,7 +284,7 @@ jobs:
           TAG="$GITHUB_REF_NAME"
           case "$TAG" in v*) ;; *) TAG="v$(jq -r .version package.json)" ;; esac
           # Fixed-name copies, so the website links straight to .../releases/latest/download/MouseGuide-Windows.exe
-          cp installers/MouseGuide.Setup.*.exe installers/MouseGuide-Windows.exe
+          cp installers/MouseGuide*Setup*.exe installers/MouseGuide-Windows.exe # built as "MouseGuide Setup x.y.z.exe"
           cp installers/MouseGuide-*-universal.dmg installers/MouseGuide-Mac.dmg
           gh release create "$TAG" installers/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "MouseGuide ${TAG#v}" \
