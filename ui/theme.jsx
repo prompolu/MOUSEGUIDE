@@ -12,11 +12,12 @@ import '@fontsource/dm-sans/700.css';
 import '@fontsource/ibm-plex-mono/400.css';
 
 // Charcoal for text and the dark sections; sage for what to press (deep sage on light, soft sage on dark).
-// box: the question box; panel: the guide panel; lamp: the one light under the question box; ring: the next-click
+// box: the question box; panel: the guide panel (in dark, both frosted over the sky in space.jsx); lamp: the one
+// light under the question box in light mode; ring: the next-click
 // circle on screenshots, which sit on whatever the user's screen looks like.
 export const COLORS = {
   light: { primary: '#1a1f1c', secondary: '#3f6b4a', bg: '#f2f4f1', paper: '#fafbf9', box: '#ffffff', text2: '#555e58', line: '#d5dbd5', field: '#7f8982', chat: '#1a1f1c', guide: '#5f8a68', rail: '#141816', panel: '#141816', lamp: 'rgba(63,107,74,.10)', ring: '#4c7a56' },
-  dark: { primary: '#eef1ee', secondary: '#a3c9a8', bg: '#111312', paper: '#1a1e1c', box: '#1c201e', text2: '#a6aea9', line: 'rgba(238,241,238,.12)', field: '#686e6a', chat: '#7a817c', guide: '#a3c9a8', rail: '#0a0b0b', panel: '#151817', lamp: 'rgba(163,201,168,.14)', ring: '#4c7a56' },
+  dark: { primary: '#eef1ee', secondary: '#a3c9a8', bg: '#111312', paper: '#1a1e1c', box: 'rgba(16,22,19,.90)', text2: '#a6aea9', line: 'rgba(238,241,238,.12)', field: '#686e6a', chat: '#7a817c', guide: '#a3c9a8', rail: 'rgba(4,7,6,.86)', panel: 'rgba(9,13,11,.80)', lamp: 'rgba(163,201,168,.14)', ring: '#4c7a56' },
 };
 export const FONTS = { title: 'Anton, Impact, "Arial Narrow", sans-serif', text: '"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif', mono: '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace' };
 const title = { fontFamily: FONTS.title, fontWeight: 400, textTransform: 'uppercase', letterSpacing: '-0.01em', lineHeight: 1.02 };

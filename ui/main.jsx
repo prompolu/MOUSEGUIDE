@@ -32,6 +32,7 @@ import SettingsIcon from '@mui/icons-material/SettingsOutlined';
 import VisibilityIcon from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { COLORS, FONTS, Formatted, Inline, Logo, Themed, enter, makeTheme, motion } from './theme.jsx';
+import { GreenFoil, Sky } from './space.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -1121,11 +1122,12 @@ function App() {
   const panel = wide && view === 'home' && chatting && guideAt >= 0 ? 'guide' : null;
 
   return (
-    <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: panel ? 'auto minmax(0, 1fr) 340px' : 'auto minmax(0, 1fr)' }, height: '100vh', bgcolor: 'background.default' }}>
+    <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ bgcolor: mode === 'dark' ? 'transparent' : 'background.default', display: 'grid', gridTemplateColumns: { xs: '1fr', md: panel ? 'auto minmax(0, 1fr) 340px' : 'auto minmax(0, 1fr)' }, height: '100vh', bgcolor: 'background.default' }}>
       <Box className="titlebar" sx={{ position: 'fixed', top: 0, left: 0, right: 0, height: 36, WebkitAppRegion: 'drag', zIndex: 10, pointerEvents: web ? 'none' : 'auto' }} />
       <Box component="aside" sx={{
-        display: 'flex', bgcolor: 'background.default', borderRight: 1, borderColor: 'divider', minHeight: 0, zIndex: 20, WebkitAppRegion: 'no-drag',
-        '@media (max-width: 899.95px)': { position: 'fixed', top: 0, bottom: 0, left: 0, width: 'min(372px, 92vw)', transform: menuOpen ? 'none' : 'translateX(-102%)', transition: 'transform .25s cubic-bezier(.2,.8,.2,1)', boxShadow: 8 },
+        display: 'flex', position: 'relative', bgcolor: mode === 'dark' ? 'rgba(8,12,10,.62)' : 'background.default', backdropFilter: mode === 'dark' ? 'blur(14px)' : 'none', borderRight: 1, borderColor: 'divider', minHeight: 0, zIndex: 20, WebkitAppRegion: 'no-drag',
+        // On phones the menu slides over the chat: nearly opaque there, so no message shows through it.
+        '@media (max-width: 899.95px)': { ...(mode === 'dark' ? { bgcolor: 'rgba(8,12,10,.96)' } : {}), position: 'fixed', top: 0, bottom: 0, left: 0, width: 'min(372px, 92vw)', transform: menuOpen ? 'none' : 'translateX(-102%)', transition: 'transform .25s cubic-bezier(.2,.8,.2,1)', boxShadow: 8 },
       }}>
         <Rail state={state} view={view} cat={cat} go={(v, c) => go(v, c, true)} />
         <Stack sx={{ width: { md: 272, lg: 288 }, flex: { xs: 1, md: 'none' }, minWidth: 0, pt: `${TOP + 16}px`, px: 2, pb: 1 }}>
@@ -1136,10 +1138,15 @@ function App() {
         </Stack>
       </Box>
 
-      <Box component="main" onClick={(e) => { if (!e.target.closest('#menu')) setMenuOpen(false); }} sx={{ overflowY: 'auto', position: 'relative', bgcolor: 'background.default' }}>
-        {/* The lamp: one soft light under the question box, the one place to start. The grain is the PROMPOLU website's. */}
-        <Box aria-hidden="true" className={hide(view === 'home')} sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: `radial-gradient(55% 45% at 50% ${chatting ? 100 : 80}%, ${COLORS[mode].lamp}, transparent 72%)` }} />
-        <Box aria-hidden="true" className={hide(view === 'home')} sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', backgroundImage: GRAIN, opacity: mode === 'dark' ? 0.1 : 0.06, mixBlendMode: mode === 'dark' ? 'overlay' : 'multiply' }} />
+      {mode === 'dark' && <Sky />}
+      <Box component="main" onClick={(e) => { if (!e.target.closest('#menu')) setMenuOpen(false); }} sx={{ overflowY: 'auto', position: 'relative', zIndex: 1, bgcolor: mode === 'dark' ? 'transparent' : 'background.default' }}>
+        {/* Dark: a soft veil behind the greeting, the note and the messages, so no bright star sits under words.
+            Light: the lamp, one soft light under the question box, and the PROMPOLU website's grain. */}
+        {mode === 'dark' && <Box aria-hidden="true" className={hide(view === 'home')} sx={{ position: 'absolute', inset: 0, pointerEvents: 'none',
+          background: chatting ? 'radial-gradient(60% 70% at 50% 38%, rgba(4,7,6,.6), transparent 78%)'
+            : 'radial-gradient(36% 20% at 50% 46%, rgba(4,7,6,.72), transparent 78%), linear-gradient(to top, rgba(4,7,6,.78) 0, transparent 18%)' }} />}
+        <Box aria-hidden="true" className={hide(view === 'home' && mode === 'light')} sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: `radial-gradient(55% 45% at 50% ${chatting ? 100 : 80}%, ${COLORS[mode].lamp}, transparent 72%)` }} />
+        <Box aria-hidden="true" className={hide(view === 'home' && mode === 'light')} sx={{ position: 'absolute', inset: 0, pointerEvents: 'none', backgroundImage: GRAIN, opacity: mode === 'dark' ? 0.1 : 0.06, mixBlendMode: mode === 'dark' ? 'overlay' : 'multiply' }} />
         <IconButton id="menu" aria-label={S.menu} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}
           sx={{ display: { xs: 'inline-flex', md: 'none' }, position: 'fixed', top: 10, left: 10, zIndex: 15, width: 44, height: 44, border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'background.paper' }}><MenuIcon /></IconButton>
 
@@ -1166,13 +1173,13 @@ function App() {
           <Typography id="chatError" className={hide(!!thread?.error)} role="alert" color="error" variant="body2" sx={{ mb: 1 }}>
             <span id="chatErrorText">{thread?.error ?? ''}</span> <LinkButton id="retry" onClick={() => question.trim() && send()}>{S.retry}</LinkButton>
           </Typography>
-          <Paper component="form" id="compose" onSubmit={send} variant="outlined"
-            sx={{ borderRadius: '18px', bgcolor: COLORS[mode].box, borderColor: COLORS[mode].field, overflow: 'hidden', flex: 'none', transition: 'border-color .2s',
+          <GreenFoil component="form" id="compose" onSubmit={send} on={mode === 'dark'}
+            sx={{ borderRadius: '18px', bgcolor: COLORS[mode].box, border: '1px solid', borderColor: COLORS[mode].field, backdropFilter: mode === 'dark' ? 'blur(10px)' : 'none', flex: 'none', transition: 'border-color .2s',
               boxShadow: mode === 'dark' ? 'inset 0 1px 0 rgba(255,255,255,.06), 0 18px 40px rgba(0,0,0,.45)' : '0 14px 36px rgba(26,31,28,.08)',
               '&:focus-within, &:hover': { borderColor: 'secondary.main' }, ...enter(4, 'rise', 450) }}>
             <Box sx={{ p: '12px 12px 10px 18px' }}>
               <InputBase id="question" fullWidth multiline minRows={chatting ? 1 : 2} maxRows={7} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={S.homePlaceholder}
-                inputProps={{ 'aria-label': S.homeSub }} sx={{ fontSize: 16 }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+                inputProps={{ 'aria-label': S.homeSub }} sx={{ fontSize: 16, '& textarea::placeholder': { color: mode === 'dark' ? '#cdd4cf' : 'text.secondary', opacity: 1 } }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
               <Stack direction="row" sx={{ alignItems: "center", gap: 1, mt: 0.5 }}>
                 <Tooltip title={S.attach}><IconButton id="attach" aria-label={S.attach} onClick={() => { const i = document.getElementById('attachFile'); i.value = ''; i.click(); }}><AttachFileIcon /></IconButton></Tooltip>
                 <Button id="share" size="small" variant={share ? 'contained' : 'outlined'} color={share ? 'secondary' : 'inherit'} aria-pressed={share} startIcon={<DesktopIcon />}
@@ -1186,7 +1193,7 @@ function App() {
                 </IconButton>
               </Stack>
             </Box>
-          </Paper>
+          </GreenFoil>
           <Typography id="shareNote" className={hide(share)} variant="body2" color="secondary" sx={{ m: '6px 6px 0', ...enter(0, 'fade') }}>{S.shareOn}</Typography>
           <Stack id="attached" className={hide(attachments.length > 0)} direction="row" sx={{ gap: 0.8, flexWrap: "wrap", m: '8px 4px 0' }}>
             {attachments.map((f, i) => (
@@ -1207,7 +1214,7 @@ function App() {
         <ThemeProvider theme={darkTheme}>
           {/* A dark section in both themes, with one big rounded corner. It starts below the title bar. */}
           <Box component="section" aria-label={S.guidePanel}
-            sx={{ mt: `${TOP}px`, bgcolor: COLORS[mode].panel, color: 'text.primary', borderTopLeftRadius: 32, borderLeft: mode === 'dark' ? 1 : 0, borderTop: mode === 'dark' ? 1 : 0, borderColor: 'divider', overflowY: 'auto', p: '16px 24px 24px', ...enter(0, 'fade', 300) }}>
+            sx={{ position: 'relative', zIndex: 1, mt: `${TOP}px`, bgcolor: COLORS[mode].panel, backdropFilter: mode === 'dark' ? 'blur(14px)' : 'none', color: 'text.primary', borderTopLeftRadius: 32, borderLeft: mode === 'dark' ? 1 : 0, borderTop: mode === 'dark' ? 1 : 0, borderColor: 'divider', overflowY: 'auto', p: '16px 24px 24px', ...enter(0, 'fade', 300) }}>
             <GuidePanel key={`${thread.id}:${guideAt}`} c={thread} m={thread.messages[guideAt]} i={guideAt} />
           </Box>
         </ThemeProvider>
