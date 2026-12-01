@@ -93,10 +93,12 @@ const lastImage = (msg) => {
   await target.setContent(`<body style="margin:0;background:#eef3ff;font:20px sans-serif">
     <button style="position:fixed;left:${BUTTON.x - 50}px;top:${BUTTON.y - 20}px;width:100px;height:40px;background:#00a86b;color:#fff;border:0">Insert</button>
     <div style="position:fixed;right:40px;bottom:40px;width:300px;height:200px;background:#e91e63;color:#fff;padding:10px">SECRET BANK BALANCE</div></body>`);
-  // The browser's own toolbar sits above the page, so measure where the button really is on screen.
+  // The browser's own toolbar sits above the page, so measure where the button really is on screen. Windows also
+  // puts an invisible 8 px border on the left, right and bottom of every window (none on Linux).
   Object.assign(BUTTON, await target.evaluate(() => {
     const r = document.querySelector('button').getBoundingClientRect();
-    return { x: Math.round(screenX + r.x + r.width / 2), y: Math.round(screenY + (outerHeight - innerHeight) + r.y + r.height / 2) };
+    const side = (outerWidth - innerWidth) / 2;
+    return { x: Math.round(screenX + side + r.x + r.width / 2), y: Math.round(screenY + (outerHeight - innerHeight) - side + r.y + r.height / 2) };
   }));
   const composite = async (name) => {
     // What the user sees: the real screen with the transparent overlay on top.

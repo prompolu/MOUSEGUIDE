@@ -165,6 +165,13 @@ test('apiWindow replays how-to steps, trims long chats and starts with the user'
   assert.ok(w.length <= 59);
   assert.equal(w[0].role, 'user');
   assert.equal(w[w.length - 1].text, 'm78');
+  // full answers: twenty 3,000-character exchanges are cut to the newest ones under 40,000 characters
+  const big = Array.from({ length: 41 }, (_, i) => ({ role: (i % 2 ? 'assistant' : 'user') as 'user' | 'assistant', text: `${i}`.padEnd(3000, 'x') }));
+  const b = apiWindow(big);
+  assert.ok(b.reduce((n, m) => n + m.text.length, 0) <= 40_000);
+  assert.equal(b[0].role, 'user');
+  assert.ok(b[b.length - 1].text.startsWith('40'));
+  assert.equal(apiWindow([{ role: 'user', text: 'q'.repeat(9000) }]).length, 1); // the question itself always goes
 });
 
 

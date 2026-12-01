@@ -235,7 +235,7 @@ function useTyping(text, on) {
   const [n, setN] = useState(on && !reduced() ? 0 : words.length);
   useEffect(() => {
     if (n >= words.length) return undefined;
-    const ms = Math.max(22, Math.min(55, 7000 / words.length)); // short answers in about a second, long ones in 7 s at most
+    const ms = Math.max(22, Math.min(55, 7000 / words.length)); // short answers in about a second, long ones at about 45 words a second
     const t = setTimeout(() => {
       setN((k) => k + 1);
       const el = document.getElementById('thread'); // keep the newest words in view, unless you scrolled up to read
@@ -245,7 +245,8 @@ function useTyping(text, on) {
   }, [n, words.length]);
   if (n >= words.length) return [text, true];
   let shown = words.slice(0, n).join('');
-  for (const mark of ['**', '`']) if ((shown.split(mark).length - 1) % 2) shown += mark; // close a half-typed **bold** or `code`
+  if ((shown.split('```').length - 1) % 2) shown += '\n```'; // close a half-typed code block
+  else for (const mark of ['**', '`']) if ((shown.split(mark).length - 1) % 2) shown += mark; // or a half-typed **bold** or `code`
   return [shown, false];
 }
 function Message({ c, m, i, inPanel, typeIt }) {
@@ -264,7 +265,7 @@ function Answer({ c, m, i, inPanel, typeIt }) {
   const [shown, done] = useTyping(m.text ?? '', typeIt);
   return (
     // aria-busy: screen readers read the answer once, when it is complete.
-    <Box className="msg assistant" aria-busy={!done} sx={{ lineHeight: 1.65, overflowWrap: 'anywhere', ...enter(0), '& p': { m: '0 0 8px' }, '& h3': { fontSize: 16, m: '10px 0 6px' }, '& ul, & ol': { m: '0 0 8px', pl: 3 }, '& code': { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13, bgcolor: 'action.hover', borderRadius: 1, px: 0.6 } }}>
+    <Box className="msg assistant" aria-busy={!done} sx={{ lineHeight: 1.65, overflowWrap: 'anywhere', ...enter(0), '& p': { m: '0 0 8px' }, '& h3': { fontSize: 16, m: '10px 0 6px' }, '& ul, & ol': { m: '0 0 8px', pl: 3 }, '& code': { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13, bgcolor: 'action.hover', borderRadius: 1, px: 0.6 }, '& pre': { m: '0 0 10px', p: 1.5, bgcolor: 'action.hover', borderRadius: 2, overflowX: 'auto', whiteSpace: 'pre', '& code': { bgcolor: 'transparent', p: 0, overflowWrap: 'normal' } }, '& hr': { border: 0, borderTop: '1px solid', borderColor: 'divider', my: 1.5 } }}>
       {m.text && <Formatted text={shown} />}
       {done && <>
         {m.preview && m.howto?.point && !inPanel && <Marker src={m.preview} p={m.howto.point} />}

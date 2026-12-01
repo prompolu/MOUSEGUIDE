@@ -63,7 +63,7 @@ async function mockServer(route) {
   }
   if (u.pathname === '/functions/v1/guide') {
     chatN++;
-    if (chatN === 1) return json(200, { reply: { kind: 'answer', text: `Hello ${XSS}\n- item ${XSS}` } });
+    if (chatN === 1) return json(200, { reply: { kind: 'answer', text: `Hello ${XSS}\n- item ${XSS}\n---\n\`\`\`\nls -la ${XSS}\n\`\`\`` } });
     if (chatN === 3) return json(200, { reply: { kind: 'answer', text: 'Your PDF says hello.' } });
     if (chatN === 4) return json(200, { reply: { kind: 'event', text: 'Here is the event.', event: { summary: `Dentist ${XSS}`, start: '2026-12-01T10:00:00+01:00', end: '2026-12-01T11:00:00+01:00', location: 'Paris' } } });
     return json(200, { reply: { kind: 'howto', task: 'Insert a heading', steps: ['Click **Insert**', 'Click Heading'], text: 'Here is how.', point: { x: 250, y: 500 } } });
@@ -137,6 +137,8 @@ async function mockServer(route) {
   await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Hello'));
   const dom = await page.evaluate(() => ({ xss: window.__xss, bad: document.querySelectorAll('#thread img, #thread script, #history img').length, js: [...document.querySelectorAll('a[href]')].filter((a) => !/^(https?:|#)/.test(a.getAttribute('href'))).length }));
   check('injected HTML/JS in answers and titles never runs', dom.xss === undefined && dom.bad === 0 && dom.js === 0, JSON.stringify(dom));
+  const shape = await page.$eval('#thread .msg.assistant', (a) => ({ code: a.querySelector('pre code')?.textContent ?? '', hr: !!a.querySelector('hr'), raw: /```|^---$/m.test(a.innerText) }));
+  check('full answers: code blocks and --- lines are drawn, never shown as raw marks', shape.code.startsWith('ls -la <img') && shape.hr && !shape.raw, JSON.stringify(shape));
 
   // ---------- a shared screenshot, with the first click circled ----------
   const shot = path.join(OUT, 'shared.png');

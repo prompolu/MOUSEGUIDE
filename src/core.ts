@@ -356,13 +356,19 @@ export function skillsFor(text: string, skills: Skill[]): { name: string; instru
 }
 
 // What the server gets: plain text turns, a how-to replayed as its steps (so the AI keeps context), at most
-// the last 59 messages, always starting with the user's.
+// the last 59 messages and 40,000 characters (full answers are long; every question re-sends the history and
+// counts against the daily allowance), always starting with the user's.
+const HISTORY_CHARS = 40_000;
 export function apiWindow(messages: ChatMsg[]): { role: 'user' | 'assistant'; text: string; image?: string }[] {
   const api = messages.map((m) => ({
     role: m.role,
     text: (m.howto ? `${m.text}\n${m.howto.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}` : m.text).trim().slice(0, 8000) || '…',
   }));
   let start = Math.max(0, api.length - 59);
+  for (let total = 0, i = api.length - 1; i >= start; i--) {
+    total += api[i].text.length;
+    if (total > HISTORY_CHARS && i < api.length - 1) { start = i + 1; break; } // the newest question always goes
+  }
   if (api[start]?.role === 'assistant') start++;
   return api.slice(start);
 }

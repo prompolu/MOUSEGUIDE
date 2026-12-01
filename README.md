@@ -6,14 +6,14 @@ It never clicks or types for you: it only shows the way.
 
 ## Chat and guides
 
-MouseGuide is also a chat assistant. Any question gets an answer in the chat. When the question is "how do I…" on the computer, the AI calls `offer_guide` instead, and the app asks **"Live guide on my screen" or "Written steps"**:
+MouseGuide is also a chat assistant. Any question gets a complete answer in the chat: every part of the question, with the explanations, examples and warnings needed, in headings, lists and code blocks when it is long. A greeting or a thank-you still gets one line. When the question is "how do I…" on the computer, the AI calls `offer_guide` instead, and the app asks **"Live guide on my screen" or "Written steps"**:
 - **Live guide:** the guide cursor shows each step on the real screen.
 - **Written steps:** the steps appear in the chat, with "Show me live instead" underneath.
 
 Chat is text only. A **Share my screen** button attaches one screenshot to the next message, after the same privacy checks as the guide: no password fields or private apps, and private zones grayed. Conversations are listed beside the chat and kept only on the computer, encrypted. Shared screenshots are never stored.
 
 Daily allowance, in AI tokens (what Gemini reports for each answer; chat and live guides share it, reset at midnight UTC):
-- **Free:** 300,000 tokens a day (a chat answer is usually 500 to 3,000; a live-guide step with its screenshot about 2,000).
+- **Free:** 300,000 tokens a day. A chat answer costs about 1,500 at the start of a conversation and up to about 11,000 deep into a long one, because each question re-sends the conversation (at most its last 40,000 characters). A live-guide step with its screenshot costs about 2,000.
 - **Pro:** 5,000,000 tokens a day (a cost safety cap).
 - Each user sees today's share as a percentage, the exact count and a 30-day chat/live-guide graph in *Settings → Usage* (`my_usage()`).
 - **Own key (free, no limits from MouseGuide):** anyone can paste their own free Gemini key in *Settings → Your own Gemini key* (link to aistudio.google.com/app/apikey, no card needed). Their requests then use their own Google quota and skip MouseGuide's daily counts. The key is stored encrypted on the computer, sent only with that user's requests, and never stored or logged by the server.

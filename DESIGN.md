@@ -56,7 +56,7 @@ The rail logo, the column title, the conversation title and the guide panel's fi
 | The logo floats once when home opens, then rests; the greeting and question box rise in | Draws the eye to the one place to start. |
 | Dark sky: each sparkle twinkles four times when the window opens, and the clouds drift once over a minute; then nothing moves | Gives the sky life on arrival without moving forever behind your work (antislop R-39). |
 | The question box's foil follows the pointer | Shows the one place to start is alive when you reach for it. It stays still under "reduce motion". |
-| A new answer is written out word by word (about 1 s for a short one, 7 s at most), then its card appears | Reading pace: the answer arrives the way someone types it. Older answers open whole. |
+| A new answer is written out word by word (about 1 s for a short one; long ones at about 45 words a second), then its card appears | Reading pace: the answer arrives the way someone types it. Older answers open whole. |
 | Three bouncing dots while the AI thinks; a turning ring on the bubble during a guide | Says "working" without a number to watch. |
 | Steps, conversations and settings categories enter one after another | Shows the order of the list. |
 | The usage bar fills, the chart bars grow, the guide's progress bar slides | Makes the amount used or done feel like an amount. |

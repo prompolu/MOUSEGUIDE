@@ -122,7 +122,8 @@ export const Logo = ({ size = 30, sx }) => {
   );
 };
 
-// AI answers, built as React elements (text only, never parsed as HTML): paragraphs, headings, lists, **bold**, `code`.
+// AI answers, built as React elements (text only, never parsed as HTML): paragraphs, headings, lists, **bold**, `code`,
+// ``` code blocks and --- lines.
 export function Inline({ text }) {
   const out = [];
   const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
@@ -138,26 +139,36 @@ export function Inline({ text }) {
 }
 export function Formatted({ text }) {
   const blocks = [];
-  let list = null;
+  let list = null, code = null;
   text.split('\n').forEach((raw, i) => {
+    if (/^\s*```/.test(raw)) { // opens or closes a code block
+      list = null;
+      if (code) code = null; else blocks.push(code = { tag: 'pre', lines: [], key: i });
+      return;
+    }
+    if (code) { code.lines.push(raw); return; }
     const line = raw.trimEnd();
     const item = line.match(/^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/);
     if (item) {
       const tag = item[1] ? 'ol' : 'ul';
-      if (!list || list.tag !== tag) { list = { tag, items: [], key: i }; blocks.push(list); }
+      // a numbered list broken by a paragraph keeps counting (2, 3…) instead of starting again at 1
+      if (!list || list.tag !== tag) { list = { tag, items: [], key: i, start: item[1] ? Number(item[1]) : undefined }; blocks.push(list); }
       list.items.push(item[2]);
       return;
     }
     list = null;
     if (!line.trim()) return;
+    if (/^\s*(-{3,}|\*{3,}|_{3,})$/.test(line)) { blocks.push({ tag: 'hr', key: i }); return; }
     const h = line.match(/^#{1,4}\s+(.*)$/);
     blocks.push({ tag: h ? 'h3' : 'p', text: h ? h[1] : line, key: i });
   });
   return (
     <div>
       {blocks.map((b) => (b.items
-        ? React.createElement(b.tag, { key: b.key }, b.items.map((t, j) => <li key={j}><Inline text={t} /></li>))
-        : React.createElement(b.tag, { key: b.key }, <Inline text={b.text} />)))}
+        ? React.createElement(b.tag, { key: b.key, start: b.start }, b.items.map((t, j) => <li key={j}><Inline text={t} /></li>))
+        : b.lines ? <pre key={b.key}><code>{b.lines.join('\n')}</code></pre>
+          : b.tag === 'hr' ? <hr key={b.key} />
+            : React.createElement(b.tag, { key: b.key }, <Inline text={b.text} />)))}
     </div>
   );
 }
