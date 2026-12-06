@@ -9,6 +9,8 @@ import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isP
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
+import * as coder from './coder';
+import { cleanMcpServers, Mode, MODES } from './agent';
 import { runTask, sendControl, TaskStatus } from './guide';
 import { Language, setLanguage, strings, t } from './i18n';
 import * as privacy from './privacy';
@@ -252,6 +254,12 @@ const chatUi: chat.ChatUi = {
   back: () => { if (mainWin && !mainWin.isDestroyed()) mainWin.show(); },
 };
 
+// Coding agent hooks: while it works, only the open conversation is fetched again; at the end, everything is.
+const coderUi: coder.CoderUi = {
+  changed: (id) => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('agent:changed', id); },
+  done: (id) => notifyMain(id),
+};
+
 // ---------- account, settings, permissions ----------
 
 async function openBilling() {
@@ -280,7 +288,7 @@ async function appState() {
     email,
     plan: email ? await backend.plan().catch(() => 'free') : null,
     onboarded: (await store.get<boolean>('onboarded')) === true,
-    conversations: (await chat.list()).filter((c) => c.messages.length || c.error).map(conversationSummary),
+    conversations: (await chat.list()).filter((c) => c.messages.length || c.agent?.messages.length || c.error).map(conversationSummary),
     settings: {
       openAtLogin: linux ? false : app.getLoginItemSettings().openAtLogin,
       shortcut,
@@ -294,6 +302,7 @@ async function appState() {
     update,
     passwordUser: email ? await backend.passwordUser() : false,
     skills: (await store.get('skills')) ?? [],
+    mcpServers: await coder.mcpServers(),
     profile: email ? await backend.profile().catch(() => null) : null,
     usage: email ? await backend.usage().catch(() => null) : null,
     connectors: email ? await backend.connectors() : null,
@@ -330,6 +339,12 @@ async function setSetting(key: unknown, value: unknown): Promise<{ ok: boolean; 
     const skills = cleanSkills(value);
     if (!skills) return { ok: false };
     await store.set('skills', skills);
+    return { ok: true };
+  }
+  if (key === 'mcpServers') {
+    const servers = cleanMcpServers(value);
+    if (!servers) return { ok: false };
+    await store.set('mcpServers', servers);
     return { ok: true };
   }
   if (key === 'theme' && (value === 'system' || value === 'light' || value === 'dark')) {
@@ -491,7 +506,19 @@ ipcMain.handle('account:delete', async (e, d) => {
   return { ok: true };
 });
 ipcMain.handle('auth:signout', async (e) => { if (from(e, mainWin)) await backend.signOut(); });
-ipcMain.handle('chat:get', (e, id) => (from(e, mainWin) ? chat.get(str(id, 64)) : null));
+ipcMain.handle('chat:get', async (e, id) => {
+  const c = from(e, mainWin) ? await chat.get(str(id, 64)) : null;
+  return c ? coder.view(c) : null;
+});
+ipcMain.handle('agent:folder', (e) => (from(e, mainWin) ? coder.pickFolder(mainWin) : null));
+ipcMain.handle('agent:send', (e, d) => {
+  const text = str(d?.text, 20_000).trim();
+  if (!from(e, mainWin) || !text) return null;
+  const mode: Mode = MODES.includes(d.mode) ? d.mode : 'ask';
+  return coder.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, typeof d.folder === 'string' ? d.folder.slice(0, 4096) : null, mode, coderUi);
+});
+ipcMain.handle('agent:act', (e, d) => (from(e, mainWin) && typeof d?.id === 'string' ? coder.act(d.id.slice(0, 64), d.what, d.value, coderUi) : undefined));
+ipcMain.handle('mcp:status', (e) => (from(e, mainWin) ? coder.mcpStatus() : null));
 ipcMain.handle('chat:send', (e, d) => {
   const text = str(d?.text, 8000).trim();
   if (!from(e, mainWin) || !text) return null;
@@ -641,4 +668,4 @@ app.on('second-instance', (_e, argv) => { const link = argv.find((a) => a.starts
 app.on('open-url', (e, url) => { e.preventDefault(); handleLink(url); }); // macOS
 app.on('activate', openMain); // macOS: clicking the Dock icon reopens the window
 app.on('window-all-closed', () => { /* keep running in the tray and the bubble */ });
-app.on('will-quit', () => { globalShortcut.unregisterAll(); privacy.stop(); });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); privacy.stop(); coder.stopAll(); }); // agent commands and MCP servers stop too

@@ -7,6 +7,7 @@ import { t } from './i18n';
 import * as privacy from './privacy';
 import * as store from './store';
 import { apiWindow, Attachment, ChatMsg, Skill, skillsFor } from './core';
+import type { AgentState } from './agent';
 
 // Chat conversations, kept only on this computer inside the encrypted settings file. Screenshots the user
 // shares go to the AI with their message and are never stored: only a "shared" flag is.
@@ -19,6 +20,8 @@ export interface Conversation {
   error?: string;    // why the last message wasn't answered
   draft?: string;    // that unanswered message, put back in the box
   coding?: boolean;  // started in Coding: answered by the coding model
+  agent?: AgentState; // a Coding conversation with the agent (see coder.ts)
+  folder?: string;    // its project folder
 }
 
 const KEY = 'conversations';
@@ -30,7 +33,7 @@ export const clear = () => store.set(KEY, []);
 
 let lock: Promise<unknown> = Promise.resolve();
 // Read-modify-write of one conversation, one at a time, so a reply and a guide result can't overwrite each other.
-function update(id: string, fn: (c: Conversation) => void): Promise<Conversation | null> {
+export function update(id: string, fn: (c: Conversation) => void): Promise<Conversation | null> {
   const run = lock.then(async () => {
     const all = await list();
     const c = all.find((x) => x.id === id);
@@ -46,7 +49,8 @@ function update(id: string, fn: (c: Conversation) => void): Promise<Conversation
 
 export async function resetPending() {
   const all = await list();
-  if (all.some((c) => c.pending)) await store.set(KEY, all.map((c) => ({ ...c, pending: false })));
+  // An approval the agent was waiting for when MouseGuide closed is gone too.
+  if (all.some((c) => c.pending || c.agent?.pending)) await store.set(KEY, all.map((c) => ({ ...c, pending: false, ...(c.agent ? { agent: { ...c.agent, pending: undefined } } : {}) })));
 }
 
 export interface ChatUi {
@@ -55,12 +59,14 @@ export interface ChatUi {
   back(): void;                            // show it again
 }
 
+export async function create(title: string, extra: Partial<Conversation> = {}): Promise<string> {
+  const c: Conversation = { id: randomUUID(), title: title.slice(0, 80), updated: new Date().toISOString(), messages: [], ...extra };
+  await store.set(KEY, [c, ...(await list())].slice(0, MAX_CONVERSATIONS));
+  return c.id;
+}
+
 export async function send(id: string | null, text: string, share: boolean, ui: ChatUi, files: Attachment[] = [], coding = false): Promise<string> {
-  if (!id || !(await get(id))) {
-    const c: Conversation = { id: randomUUID(), title: text.slice(0, 80), updated: '', messages: [], ...(coding ? { coding } : {}) };
-    await store.set(KEY, [c, ...(await list())].slice(0, MAX_CONVERSATIONS));
-    id = c.id;
-  }
+  if (!id || !(await get(id))) id = await create(text, coding ? { coding } : {});
   const cid = id;
 
   // "Share my screen": the same privacy checks and private zones as the live guide.

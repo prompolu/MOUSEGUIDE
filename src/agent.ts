@@ -353,3 +353,133 @@ export async function compact(s: AgentState, host: Host, tools: ToolDef[], conte
   s.summary = r.message.text.trim();
   s.from = s.messages.length;
 }
+
+// ---------- one conversation, on either platform ----------
+// What differs between the desktop app and the website: where the files are, and what else can run there.
+export interface SkillInfo { name: string; description: string; body: string; dir?: string }
+export interface Workspace {
+  root: string;   // the project folder (a full path on the desktop, a folder name on the web)
+  os: string;
+  fs: Fs;
+  bash?(cmd: string, timeoutSec: number, signal: AbortSignal): Promise<string>;
+  instructions(): Promise<string>;  // AGENTS.md / CLAUDE.md
+  skills(): Promise<SkillInfo[]>;
+  mcp?: { names(): string[]; tools(): ToolDef[]; call(name: string, input: Record<string, unknown>): Promise<string> };
+  prepare?(): Promise<void>;        // before each turn: connect MCP servers
+}
+// A conversation while the app runs. Only `state` is stored; undo history lives as long as the app does.
+export interface Live {
+  state: AgentState;
+  running: boolean;
+  stop: boolean;
+  abort?: AbortController;
+  answer?: (a: string) => void;
+  changes: { rel: string; before: string | null }[][];
+  error?: string;
+  draft?: string;
+}
+export const newLive = (state: AgentState): Live => ({ state, running: false, stop: false, changes: [] });
+export interface TurnDeps {
+  ws: Workspace;
+  step: Host['step'];
+  save(): void | Promise<void>;
+  userSkills: { name: string; instructions: string }[]; // the skills saved in Settings
+  errorText(e: unknown): string;
+}
+
+export async function contextFor(ws: Workspace, mode: Mode, userSkills: TurnDeps['userSkills']) {
+  const skills = [...await ws.skills().catch(() => []), ...userSkills.map((k) => ({ name: k.name, description: k.instructions.slice(0, 200), body: k.instructions }))];
+  const context: Context = {
+    os: ws.os, folder: ws.root.slice(-200), shell: !!ws.bash, mode, instructions: (await ws.instructions().catch(() => '')).slice(0, 30_000),
+    skills: skills.slice(0, 100).map((k) => ({ name: k.name.slice(0, 64), description: k.description.slice(0, 500) })), mcp: ws.mcp?.names() ?? [],
+  };
+  return { context, skills, tools: toolsFor(!!ws.bash, ws.mcp?.tools() ?? []) };
+}
+
+// The user sends a message: /init and /review become their prompts, /skill-name asks for that skill.
+export async function userTurn(live: Live, text: string, d: TurnDeps) {
+  const s = live.state;
+  const cmd = text.match(/^\/([a-z0-9-]+)\b\s*([\s\S]*)$/);
+  const prompt = cmd && SLASH_PROMPTS[cmd[1]] ? `${SLASH_PROMPTS[cmd[1]]}${cmd[2] ? `\n\n${cmd[2]}` : ''}` : text;
+  s.messages.push({ role: 'user', text: prompt, ...(prompt !== text ? { shown: text } : {}) });
+  const mark = s.messages.length;
+  Object.assign(live, { running: true, stop: false, error: undefined, draft: undefined });
+  live.changes.push([]);
+  await d.save();
+  try {
+    await d.ws.prepare?.();
+    const { context, skills, tools } = await contextFor(d.ws, s.mode, d.userSkills);
+    if (cmd && !SLASH_PROMPTS[cmd[1]] && skills.some((k) => k.name === cmd[1])) s.messages[mark - 1] = { role: 'user', text: `${text}\n\n(Load the skill "${cmd[1]}" with the Skill tool first.)`, shown: text };
+    if (conversationSize(s) > 300_000) await compact(s, hostFor(live, d, skills), tools, context);
+    await runTurn(s, hostFor(live, d, skills), tools, () => ({ ...context, mode: s.mode }));
+  } catch (e) {
+    live.error = d.errorText(e);
+    if (s.messages.length === mark) { s.messages.pop(); live.draft = text; } // nothing done: the user can send it again
+  } finally {
+    live.running = false;
+    live.answer = undefined;
+    s.pending = undefined;
+    if (!live.changes[live.changes.length - 1]?.length) live.changes.pop();
+    await d.save();
+  }
+}
+
+function hostFor(live: Live, d: TurnDeps, skills: SkillInfo[]): Host {
+  return {
+    step: d.step,
+    saved: d.save,
+    stopped: () => live.stop,
+    ask: () => new Promise((resolve) => { if (live.stop) resolve('deny'); else live.answer = resolve; }), // a stop can come first
+    async run(c) {
+      if (c.name === 'Bash') {
+        if (!d.ws.bash) throw new Error('There is no terminal here.');
+        live.abort = new AbortController();
+        try { return await d.ws.bash(String(c.input.command ?? ''), Math.min(600, Math.max(1, Number(c.input.timeout) || 120)), live.abort.signal); } finally { live.abort = undefined; }
+      }
+      if (c.name === 'Skill') {
+        const k = skills.find((x) => x.name === String(c.input.name ?? ''));
+        if (!k) throw new Error(`No skill named "${c.input.name}". Available: ${skills.map((x) => x.name).join(', ') || 'none'}.`);
+        return `${k.body}${k.dir ? `\n\n(This skill's folder: ${k.dir})` : ''}`;
+      }
+      if (c.name.startsWith('mcp__')) {
+        if (!d.ws.mcp) throw new Error('No MCP servers here.');
+        return d.ws.mcp.call(c.name, c.input);
+      }
+      return fileTool(d.ws.fs, d.ws.root, c, (rel, before) => {
+        const turn = live.changes[live.changes.length - 1];
+        if (turn && !turn.some((x) => x.rel === rel)) turn.push({ rel, before }); // the first version is what undo restores
+      });
+    },
+  };
+}
+
+// /compact, asked by the user.
+export async function compactNow(live: Live, d: TurnDeps) {
+  if (live.running) return;
+  Object.assign(live, { running: true, error: undefined });
+  await d.save();
+  try {
+    await d.ws.prepare?.();
+    const { context, skills, tools } = await contextFor(d.ws, live.state.mode, d.userSkills);
+    await compact(live.state, hostFor(live, d, skills), tools, context);
+  } catch (e) { live.error = d.errorText(e); } finally { live.running = false; await d.save(); }
+}
+
+export function answer(live: Live, a: string) { const f = live.answer; live.answer = undefined; f?.(a); }
+export function stop(live: Live) { live.stop = true; live.abort?.abort(); answer(live, 'deny'); }
+
+// Puts back the files the agent's last turn changed, and tells the AI so.
+export async function undo(live: Live, fs: Fs): Promise<string[]> {
+  const turn = live.changes.pop();
+  if (!turn?.length || live.running) { if (turn) live.changes.push(turn); return []; }
+  for (const { rel, before } of [...turn].reverse()) { if (before === null) await fs.remove(rel).catch(() => undefined); else await fs.write(rel, before); }
+  const files = turn.map((x) => x.rel);
+  live.state.messages.push({ role: 'user', text: `[The user undid your last changes. These files are back as they were before: ${files.join(', ')}]`, note: true });
+  return files;
+}
+
+// What is stored: long tool output and Claude's raw blocks are left out (the conversation still continues after a restart).
+export function storable(s: AgentState): AgentState {
+  return { ...s, messages: s.messages.map((m) => m.role === 'tool' ? { role: 'tool', results: m.results.map((r) => ({ ...r, output: cap(r.output, 4000) })) }
+    : m.role === 'assistant' && m.raw ? { role: 'assistant', text: m.text, ...(m.calls ? { calls: m.calls } : {}) } : m) };
+}

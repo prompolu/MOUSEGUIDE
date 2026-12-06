@@ -12,10 +12,11 @@ const INVOKE = new Set([
   'zones:open', 'settings:set', 'onboarding:done', 'perm:request', 'app:relaunch',
   'auth:verify', 'auth:reset', 'auth:resend', 'auth:oauth', 'account:delete', 'link:open',
   'chat:event', 'connector:start', 'connector:disconnect', 'profile:set', 'profile:photo', 'update:install',
+  'agent:folder', 'agent:send', 'agent:act', 'mcp:status',
 ]);
 const RECEIVE = new Set([
   'ask:state', 'overlay:status', 'overlay:step', 'overlay:finish', 'overlay:hide', 'zones:init',
-  'state:changed', 'bubble:busy', 'update:progress',
+  'state:changed', 'bubble:busy', 'update:progress', 'agent:changed',
 ]);
 
 contextBridge.exposeInMainWorld('mg', {

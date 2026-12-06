@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyEdit, compact, decide, dangerous, fileTool, forServer, globRegex, newState, numbered, parseSkill, relPath, remember, runTurn,
+  answer, applyEdit, cleanMcpServers, compact, mcpToolName, newLive, stop, storable, undo, userTurn, decide, dangerous, fileTool, forServer, globRegex, newState, numbered, parseSkill, relPath, remember, runTurn,
   type AgentState, type Call, type Fs, type Host, type StepReply,
 } from '../src/agent.ts';
 
@@ -181,4 +181,75 @@ test('/compact keeps the screen history and sends the summary instead', async ()
   assert.equal(s.summary, 'Summary.');
   assert.equal(s.messages.length, 2);
   assert.deepEqual(forServer(s), [{ role: 'user', text: 'Summary of the conversation so far:\nSummary.' }]);
+});
+
+test('MCP server settings: the .mcp.json format, checked', () => {
+  const ok = { mcpServers: { github: { url: 'https://api.example.com/mcp', headers: { Authorization: 'Bearer x' } }, fs: { command: 'npx', args: ['-y', 'server-fs', '.'], env: { DEBUG: '1' } } } };
+  assert.deepEqual(cleanMcpServers(ok), ok.mcpServers);
+  assert.deepEqual(cleanMcpServers({}), {});
+  assert.deepEqual(cleanMcpServers({ local: { url: 'http://localhost:8080/mcp' } }), { local: { url: 'http://localhost:8080/mcp' } });
+  assert.equal(cleanMcpServers({ x: { url: 'http://example.com/mcp' } }), null); // plain http only to this computer
+  assert.equal(cleanMcpServers({ 'bad name': { command: 'x' } }), null);
+  assert.equal(cleanMcpServers({ x: { command: 'x', args: [1] } }), null);
+  assert.equal(cleanMcpServers({ x: {} }), null);
+  assert.equal(cleanMcpServers([]), null);
+  assert.equal(mcpToolName('my.server', 'do/thing'), 'mcp__my_server__do_thing');
+  assert.equal(mcpToolName('s', 'x'.repeat(100)).length, 64);
+});
+
+function ws(files: Record<string, string>) {
+  const fs = memFs(files);
+  return { root: '/p', os: 'linux', fs, instructions: async () => 'Use tabs.', skills: async () => [{ name: 'deploy', description: 'Ships it', body: 'Run make ship.' }] };
+}
+
+test('a user turn: /init expands, skills load, files change, undo puts them back', async () => {
+  const live = newLive(newState('edits'));
+  const w = ws({ 'a.txt': 'old' });
+  const sent: unknown[] = [];
+  const steps: StepReply[] = [
+    { message: { text: '', calls: [call('Skill', { name: 'deploy' }, '1'), call('Write', { path: 'a.txt', content: 'new' }, '2'), call('Write', { path: 'b.txt', content: 'B' }, '3')] } },
+    { message: { text: 'Done.' } },
+  ];
+  const d = { ws: w, userSkills: [{ name: 'tone', instructions: 'Be brief.' }], errorText: () => 'oops', save: () => undefined,
+    step: async (m: unknown, tools: { name: string }[], c: { skills: { name: string }[]; instructions: string }) => { sent.push({ n: (m as unknown[]).length, tools: tools.map((t) => t.name), skills: c.skills.map((k) => k.name), instructions: c.instructions }); return steps.shift()!; } };
+  await userTurn(live, '/init', d as never);
+  const first = live.state.messages[0] as { text: string; shown?: string };
+  assert.equal(first.shown, '/init');
+  assert.match(first.text, /AGENTS\.md/);
+  assert.deepEqual(sent[0], { n: 1, tools: ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'TodoWrite', 'AskUserQuestion', 'Skill'], skills: ['deploy', 'tone'], instructions: 'Use tabs.' });
+  assert.equal((live.state.messages[2] as { results: { output: string }[] }).results[0].output, 'Run make ship.');
+  assert.deepEqual(w.fs.files, { 'a.txt': 'new', 'b.txt': 'B' });
+  assert.equal(live.running, false);
+  assert.deepEqual(await undo(live, w.fs), ['a.txt', 'b.txt']);
+  assert.deepEqual(w.fs.files, { 'a.txt': 'old' });
+  assert.match((live.state.messages.at(-1) as { text: string }).text, /undid your last changes/);
+  assert.deepEqual(await undo(live, w.fs), []); // nothing more to undo
+});
+
+test('a failed first step puts the message back; stop answers a waiting approval', async () => {
+  const live = newLive(newState());
+  await userTurn(live, 'hello', { ws: ws({}), userSkills: [], errorText: () => 'Busy, try again', save: () => undefined, step: async () => { throw new Error('busy'); } } as never);
+  assert.deepEqual(live.state.messages, []);
+  assert.equal(live.draft, 'hello');
+  assert.equal(live.error, 'Busy, try again');
+  const l2 = newLive(newState('ask'));
+  let asked = () => {};
+  const waiting = new Promise<void>((r) => { asked = r; });
+  const turn = userTurn(l2, 'edit', { ws: ws({}), userSkills: [], errorText: String, save: () => { if (l2.state.pending) asked(); },
+    step: async () => ({ message: { text: '', calls: [call('Write', { path: 'x', content: '' }, 'w')] } }) } as never);
+  await waiting;
+  stop(l2);
+  await turn;
+  assert.match((l2.state.messages[2] as { results: { output: string }[] }).results[0].output, /stopped/);
+  assert.equal(l2.state.pending, undefined);
+  answer(l2, 'once'); // nothing waiting: no effect
+});
+
+test('what is stored leaves out long output and raw blocks', () => {
+  const s = newState();
+  s.messages.push({ role: 'assistant', text: 'a', calls: [call('Read', {}, 'r')], raw: [{ type: 'thinking' }] }, { role: 'tool', results: [{ id: 'r', output: 'x'.repeat(10_000) }] });
+  const st = storable(s);
+  assert.deepEqual(st.messages[0], { role: 'assistant', text: 'a', calls: [call('Read', {}, 'r')] });
+  assert.ok((st.messages[1] as { results: { output: string }[] }).results[0].output.length < 4100);
+  assert.equal((s.messages[1] as { results: { output: string }[] }).results[0].output.length, 10_000);
 });

@@ -122,6 +122,11 @@ export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task
 export const chat = async (messages: { role: string; text: string; image?: string; files?: unknown[] }[], skills: { name: string; instructions: string }[] = [], coding = false) =>
   (await call<{ reply: ChatReply }>('guide', await withOwnKey({ mode: 'chat', messages, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(coding ? { coding } : {}) }))).reply;
 
+// One step of the Coding agent (see agent.ts): the conversation and the tools that run here go up, the AI's next
+// message comes back with the results of the tools the server ran itself.
+export const agentStep = (messages: unknown[], tools: unknown[], context: unknown) =>
+  call<{ message: { text: string; calls?: { id: string; name: string; input: Record<string, unknown> }[]; raw?: unknown[] }; results?: { id: string; output: string; error?: boolean }[] }>('guide', { mode: 'agent', messages, tools, context });
+
 // ---------- profile and usage ----------
 export interface Profile { display_name: string | null; avatar_color: string | null; avatar_emoji: string | null; about: string | null; photo: string | null }
 let photoCache: { uid: string; url: string | null } | null = null; // the photo is downloaded once, not on every refresh

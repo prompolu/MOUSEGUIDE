@@ -37,8 +37,8 @@ function stdio(cfg: McpServer & { command: string }): Transport {
   return {
     request(msg, timeoutMs) {
       const answer = new Promise<Json>((resolve, reject) => {
-        waiting.set(msg.id, resolve);
-        setTimeout(() => { if (waiting.delete(msg.id)) reject(new Error('timed out')); }, timeoutMs);
+        const timer = setTimeout(() => { if (waiting.delete(msg.id)) reject(new Error('timed out')); }, timeoutMs);
+        waiting.set(msg.id, (m) => { clearTimeout(timer); resolve(m); });
       });
       child.stdin!.write(`${JSON.stringify(msg)}\n`);
       return Promise.race([answer, dead]);
@@ -123,7 +123,11 @@ export class McpHub {
     this.failed.clear();
     await Promise.all(Object.entries(servers).map(async ([name, cfg]) => {
       const c = new McpClient(name, cfg);
-      try { await Promise.race([c.connect(), new Promise((_, no) => setTimeout(() => no(new Error('no answer in 30 s')), 30_000))]); this.clients.set(name, c); } catch (e) { c.close(); this.failed.set(name, (e as Error).message); }
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        await Promise.race([c.connect(), new Promise((_, no) => { timer = setTimeout(() => no(new Error('no answer in 30 s')), 30_000); })]);
+        this.clients.set(name, c);
+      } catch (e) { c.close(); this.failed.set(name, (e as Error).message); } finally { clearTimeout(timer); }
     }));
   }
   status() { return { connected: [...this.clients.keys()], failed: Object.fromEntries(this.failed) }; }
