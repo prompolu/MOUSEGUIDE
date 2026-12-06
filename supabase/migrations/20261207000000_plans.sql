@@ -136,7 +136,13 @@ language sql stable security definer set search_path = '' as $$
     'days', (select jsonb_agg(jsonb_build_object('day', d.day,
         'chat', (select coalesce(sum(tokens), 0) from public.ai_usage u where u.user_id = me.id and kind = 'chat' and (u.at at time zone 'utc')::date = d.day),
         'guide', (select coalesce(sum(tokens), 0) from public.ai_usage u where u.user_id = me.id and kind = 'guide' and (u.at at time zone 'utc')::date = d.day)) order by d.day)
-      from (select generate_series((now() at time zone 'utc')::date - 29, (now() at time zone 'utc')::date, interval '1 day')::date as day) d)
+      from (select generate_series((now() at time zone 'utc')::date - 29, (now() at time zone 'utc')::date, interval '1 day')::date as day) d),
+    -- For app versions before the plans (0.9.x), whose Settings read a daily token allowance: today's tokens.
+    'today', jsonb_build_object(
+      'chat', (select coalesce(sum(tokens), 0) from public.ai_usage where user_id = me.id and kind = 'chat' and at >= ((now() at time zone 'utc')::date)::timestamp at time zone 'utc'),
+      'guide', (select coalesce(sum(tokens), 0) from public.ai_usage where user_id = me.id and kind = 'guide' and at >= ((now() at time zone 'utc')::date)::timestamp at time zone 'utc')),
+    'budget', 1000000,
+    'resets_at', ((now() at time zone 'utc')::date + 1)::timestamp at time zone 'utc'
   ) from me, lim where me.id is not null;
 $$;
 

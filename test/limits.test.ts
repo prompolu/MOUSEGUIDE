@@ -260,6 +260,9 @@ test('my_usage shows only the signed-in user: plan, both windows with when they 
   assert.ok(freeAt > 3.9 * 3600e3 && freeAt <= 4 * 3600e3, String(freeAt)); // over the limit: frees up in ~4 hours
   assert.deepEqual([u.week.used, u.week.limit, u.week.free_at], [100_100, 500_000, null]);
   assert.deepEqual(u.questions, { used: 1, limit: 20, free_at: null });
+  assert.equal(u.today.chat, 1200); // older apps still find their fields
+  assert.equal(u.budget, 1_000_000);
+  assert.ok(new Date(u.resets_at).getTime() > Date.now());
   assert.equal(u.days.length, 30);
   assert.equal(u.days[29].chat, 1200);
   const set = async (p: object) => (await pg.query<{ ok: boolean }>('select public.update_my_profile($1) as ok', [JSON.stringify(p)])).rows[0].ok;
