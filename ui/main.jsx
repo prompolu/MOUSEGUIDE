@@ -693,6 +693,8 @@ function Onboarding({ state, open, refresh, startStep }) {
   const [agree, setAgree] = useState(false), [missing, setMissing] = useState(false);
   const [perms, setPerms] = useState(state.perms);
   const awaitingOauth = useRef(false);
+  // The new account's password, kept in memory while its code screen is open: the email may carry a link instead of a code.
+  const signupPassword = useRef('');
   useEffect(() => setPerms(state.perms), [state.perms]);
   useEffect(() => { setStep(startStep); setStage('auth'); }, [startStep]);
   // Start in the email field, unless the person (or their password manager) is already typing in another field:
@@ -713,9 +715,23 @@ function Onboarding({ state, open, refresh, startStep }) {
     const res = await mg.invoke('auth:submit', { email: email.trim(), password, create });
     setPassword('');
     if (res?.email) { setMsg(''); return setStage('finish'); }
-    if (create && !res?.error) { setMsg(''); setCodeType('signup'); setCode(''); return setStage('code'); }
+    if (create && !res?.error) { signupPassword.current = password; setMsg(''); setCodeType('signup'); setCode(''); return setStage('code'); }
     setMsg(res?.message ?? '');
   };
+  // After the link in the email is clicked, the account is confirmed: sign in with the password typed at sign-up.
+  const signInAfterLink = async (quiet) => {
+    if (!signupPassword.current) return;
+    if (!quiet) setMsg('…');
+    const res = await mg.invoke('auth:submit', { email: email.trim(), password: signupPassword.current, create: false });
+    if (res?.email) { signupPassword.current = ''; setMsg(''); return setStage('finish'); }
+    if (!quiet) setMsg(/confirm/i.test(res?.message ?? '') ? S.linkNotYet : res?.message ?? '');
+  };
+  useEffect(() => {
+    if (stage !== 'code' || codeType !== 'signup') return;
+    const back = () => signInAfterLink(true); // the person returns from the browser where they clicked the link
+    window.addEventListener('focus', back);
+    return () => window.removeEventListener('focus', back);
+  }, [stage, codeType, email]);
   const forgot = async () => {
     const input = document.getElementById('emailIn');
     if (!input.checkValidity()) return input.reportValidity();
@@ -729,7 +745,7 @@ function Onboarding({ state, open, refresh, startStep }) {
     setMsg('…');
     const res = await mg.invoke('auth:verify', { email: email.trim(), code: code.trim(), type: codeType, password: newPassword });
     setNewPassword('');
-    if (res?.email) { setMsg(''); return setStage('finish'); }
+    if (res?.email) { signupPassword.current = ''; setMsg(''); return setStage('finish'); }
     setMsg(res?.message ?? '');
   };
   const oauth = async (provider) => {
@@ -820,8 +836,9 @@ function Onboarding({ state, open, refresh, startStep }) {
           <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
             <Button id="confirmCode" className="btn" type="submit" variant="contained" color="secondary">{codeType === 'recovery' ? S.setPassword : S.confirm}</Button>
             <Button id="resend" className="btn secondary" variant="outlined" onClick={async () => { const res = await mg.invoke(codeType === 'recovery' ? 'auth:reset' : 'auth:resend', { email: email.trim() }); setMsg(res?.message ?? S.codeResent); }}>{S.resendCode}</Button>
-            <Button id="codeBack" className="btn secondary" variant="outlined" onClick={() => { setCodeType(null); setStage('auth'); setMsg(''); }}>{S.back}</Button>
+            <Button id="codeBack" className="btn secondary" variant="outlined" onClick={() => { signupPassword.current = ''; setCodeType(null); setStage('auth'); setMsg(''); }}>{S.back}</Button>
           </Stack>
+          <div className={hide(codeType === 'signup')}><LinkButton id="linkClicked" onClick={() => signInAfterLink(false)}>{S.linkClicked}</LinkButton></div>
           <Typography id="codeHint" variant="body2" color="text.secondary">{codeType === 'signup' ? S.codeOrLink : ''}</Typography>
         </Stack>
         <Typography id="authMsg" role="alert" variant="body2" color="text.secondary" sx={{ minHeight: '1.2em', mt: 1.5 }}>{msg}</Typography>
