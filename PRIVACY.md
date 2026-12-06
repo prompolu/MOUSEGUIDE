@@ -19,7 +19,7 @@ MouseGuide is a desktop assistant that answers questions and shows you, step by 
 
 ## The Coding agent
 
-- It works only on the project folder you open, and only while you use it. What it **reads** there (files, search results, the output of commands you allow) goes through our server to the AI so it can do the task: Anthropic (Claude) or NVIDIA (Nemotron), depending on how MouseGuide is set up. Neither MouseGuide nor the AI provider keeps it beyond answering, under their API terms. Don't open folders holding passwords or keys you wouldn't want an AI to read.
+- It works only on the project folder you open, and only while you use it. What it **reads** there (files, search results, the output of commands you allow) goes through our server to the AI so it can do the task: NVIDIA (Nemotron), or DeepSeek (DeepSeek V4 Pro) when NVIDIA can't answer, or Anthropic (Claude), depending on how MouseGuide is set up. MouseGuide doesn't keep it; NVIDIA and Anthropic don't keep it beyond answering, under their API terms. DeepSeek is a company in China and processes it on its servers there, under its own terms. Don't open folders holding passwords or keys you wouldn't want an AI to read.
 - Changes to files and commands run on your computer, and by default only after you allow them.
 - **Web searches** go to Google (Gemini with Google Search); **web pages** the agent opens are fetched by our server.
 - **MCP servers** you add in Settings run on your computer and receive what the agent sends them; their settings, tokens included, stay encrypted on your computer.
@@ -51,7 +51,7 @@ MouseGuide also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ 
 | Your profile: name, color, emoji, "About me", and a photo if you add one | When you save your profile | Supabase (photo in private storage) | Yes, until you change it or delete your account |
 | Your profile name and "About me" | With each question | Google Gemini | See below |
 | Your question and the conversation so far | Each chat message | Our server, then Google Gemini | No |
-| In Coding: your message, and the files, search results and command output the agent reads | Each step of the Coding agent | Our server, then Anthropic or NVIDIA (web searches: Google) | No |
+| In Coding: your message, and the files, search results and command output the agent reads | Each step of the Coding agent | Our server, then NVIDIA, DeepSeek (China) or Anthropic (web searches: Google) | No |
 | A screenshot of your screen | During a live guide, and when you press "Share my screen" | Our server, then Google Gemini | No |
 | Error reports (error message, app version, operating system; no content) | When the app hits an error | Supabase | Yes, for fixing bugs |
 | An encrypted Google access key, and the Google email it belongs to | When you connect Google Calendar & Drive | Supabase | Yes, until you disconnect or delete your account |

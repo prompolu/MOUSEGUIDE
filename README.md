@@ -58,7 +58,8 @@ The **Coding** section is a coding agent that works on a project folder, with th
 - **On the website:** *Open folder* uses the browser's folder access (Chrome and Edge on a computer). The agent reads and edits that folder; there is no terminal or MCP. The browser asks again after the page reloads.
 
 How it runs: the loop and the tools run on your computer (`src/agent.ts`, shared with the website as `window.mgAgent`; `src/coder.ts` on the desktop, `web/bridge.js` on the website). Each step goes to the `guide` function (`mode: 'agent'`, `supabase/functions/guide/agent.ts`), which picks the model:
-- **NVIDIA Nemotron 3 Ultra** when `NVIDIA_API_KEY` is set, with the tools described in its instructions and its tool calls read back from the text;
+- **NVIDIA Nemotron 3 Ultra** when `NVIDIA_API_KEY` is set (NVIDIA's free credits), with the tools described in its instructions and its tool calls read back from the text;
+- **DeepSeek V4 Pro** (`DEEPSEEK_API_KEY`, paid) the same way, when NVIDIA refuses (free credits used up, rate limit, outage) or has no key;
 - otherwise **Claude Opus 5.5** (`ANTHROPIC_API_KEY`, native tool use, adaptive thinking).
 
 The server runs `WebSearch` (Gemini with Google Search), `WebFetch` (public addresses only, redirects checked again, 2 MB read) and the Google tools itself; everything else is sent back for the computer to run. Every step counts against the daily allowance with MouseGuide's key, even for people with their own Gemini key. Conversations are stored like the chat's (encrypted on the desktop, in the browser on the website), with long tool output shortened.
@@ -225,7 +226,7 @@ supabase secrets set GEMINI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SEC
 supabase functions deploy guide billing stripe-webhook account report
 ```
 
-Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANTHROPIC_API_KEY` to use Claude. The Coding agent needs `ANTHROPIC_API_KEY` (Claude) or `NVIDIA_API_KEY` (Nemotron, build.nvidia.com); with both, it uses Nemotron, and chat and guides stay on Gemini unless `AI_PROVIDER=claude`. The Stripe secrets are only needed for Pro. `config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
+Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANTHROPIC_API_KEY` to use Claude. The Coding agent needs `NVIDIA_API_KEY` (Nemotron, build.nvidia.com), `DEEPSEEK_API_KEY` (DeepSeek V4 Pro, platform.deepseek.com, taking over when NVIDIA refuses) or `ANTHROPIC_API_KEY` (Claude, only without the other two), and chat and guides stay on Gemini unless `AI_PROVIDER=claude`. The Stripe secrets are only needed for Pro. `config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
 
 ### Sign-in settings in the Supabase dashboard
 

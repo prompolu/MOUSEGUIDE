@@ -1,5 +1,5 @@
-// Coding conversations: NVIDIA Nemotron 3 Ultra, through NVIDIA's OpenAI-compatible API. It reads text only, so a
-// message with a photo, PDF or screenshot stays with Gemini.
+// Coding conversations: NVIDIA Nemotron 3 Ultra, then DeepSeek V4 Pro, through their OpenAI-compatible APIs. They read
+// text only, so a message with a photo, PDF or screenshot stays with Gemini.
 import type { ChatMessage } from './chat.ts';
 
 export const NEMOTRON_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
@@ -11,46 +11,62 @@ Put code in fenced Markdown blocks with the language named (\`\`\`python). Give 
 
 const decode = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
 
-// Only text: plain-text files are read into the message; anything else means this conversation turn isn't for Nemotron.
+// Only text: plain-text files are read into the message; anything else means this conversation turn isn't for them.
 export const textOnly = (messages: ChatMessage[]) =>
   messages.every((m) => !m.image && (m.files ?? []).every((f) => f.mime === 'text/plain'));
 
-export const nemotronRequest = (messages: ChatMessage[], system: string) => ({
-  model: NEMOTRON_MODEL,
-  max_tokens: 16000,
-  temperature: 0.6,
-  stream: false,
-  chat_template_kwargs: { enable_thinking: true }, // reasons before answering: what coding and hard tasks need
-  messages: [
-    { role: 'system', content: system },
-    ...messages.map((m) => ({
-      role: m.role,
-      content: [...(m.files ?? []).map((f) => `File ${f.name}:\n\`\`\`\n${decode(f.data)}\n\`\`\``), m.text || '…'].join('\n\n'),
-    })),
-  ],
-});
+export const codingMessages = (messages: ChatMessage[], system: string) => [
+  { role: 'system', content: system },
+  ...messages.map((m) => ({
+    role: m.role,
+    content: [...(m.files ?? []).map((f) => `File ${f.name}:\n\`\`\`\n${decode(f.data)}\n\`\`\``), m.text || '…'].join('\n\n'),
+  })),
+];
 
 // deno-lint-ignore no-explicit-any
-export function nemotronReply(data: any): { text: string; tokens: number } {
+export function codingReply(data: any): { text: string; tokens: number } {
   const raw = String(data?.choices?.[0]?.message?.content ?? '');
   // The reasoning normally comes separately (reasoning_content); drop it too if it's left in the answer.
   const text = raw.replace(/^[\s\S]*<\/think>/, '').trim();
   return { text, tokens: Number(data?.usage?.total_tokens) || 0 };
 }
 
-export class NemotronBusy extends Error {}
+export class CodingBusy extends Error {}
 
-// One request to NVIDIA's API, its JSON answer back. Busy (rate limit, outage, timeout) is retried by the user.
-export async function postNemotron(req: unknown, key: string) {
-  const res = await fetch(NEMOTRON_URL, {
+// One request to an OpenAI-compatible API, its JSON answer back. Busy (rate limit, outage, timeout) is retried by the user.
+async function post(name: string, url: string, req: unknown, key: string, ms: number) {
+  const res = await fetch(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(req),
-    signal: AbortSignal.timeout(140_000), // a long, reasoned answer can take a while; the function stops at 150 s
-  }).catch((e) => { throw e?.name === 'TimeoutError' ? new NemotronBusy('nemotron timeout') : e; });
-  if (res.status === 429 || res.status >= 500) throw new NemotronBusy(`nemotron ${res.status}`);
-  if (!res.ok) throw new Error(`nemotron ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    signal: AbortSignal.timeout(ms),
+  }).catch((e) => { throw e?.name === 'TimeoutError' ? new CodingBusy(`${name} timeout`) : e; });
+  if (res.status === 429 || res.status >= 500) throw new CodingBusy(`${name} ${res.status}`);
+  if (!res.ok) throw new Error(`${name} ${res.status}: ${(await res.text()).slice(0, 300)}`);
   return res.json();
 }
 
-export const callNemotron = async (messages: ChatMessage[], system: string, key: string) => nemotronReply(await postNemotron(nemotronRequest(messages, system), key));
+export const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
+export const DEEPSEEK_MODEL = 'deepseek-v4-pro';
+
+// Nemotron on NVIDIA's free credits first; DeepSeek V4 Pro (paid) once those run out, or when NVIDIA is busy or down.
+// A long, reasoned answer can take a while and the function stops at 150 s, so a slow Nemotron failure isn't retried.
+export async function postCoding(messages: unknown[], keys: { nvidia?: string; deepseek?: string }) {
+  const start = Date.now();
+  if (keys.nvidia) {
+    try {
+      return await post('nemotron', NEMOTRON_URL, {
+        model: NEMOTRON_MODEL, max_tokens: 16000, temperature: 0.6, stream: false,
+        chat_template_kwargs: { enable_thinking: true }, // reasons before answering: what coding and hard tasks need
+        messages,
+      }, keys.nvidia, 140_000);
+    } catch (e) {
+      if (!keys.deepseek || Date.now() - start > 30_000) throw e;
+      console.warn('nemotron failed, using deepseek:', (e as Error).message);
+    }
+  }
+  return post('deepseek', DEEPSEEK_URL, { model: DEEPSEEK_MODEL, max_tokens: 16000, stream: false, messages }, keys.deepseek!, 140_000 - (Date.now() - start));
+}
+
+export const callCoding = async (messages: ChatMessage[], system: string, keys: { nvidia?: string; deepseek?: string }) =>
+  codingReply(await postCoding(codingMessages(messages, system), keys));
