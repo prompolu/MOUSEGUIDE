@@ -3,9 +3,9 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Box, Button, Paper, Typography } from '@mui/material';
-import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { keyframes } from '@mui/system';
 import { Themed, motion } from './theme.jsx';
+import { WarningIcon } from './icons.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -95,7 +95,7 @@ function Overlay() {
       <Paper id="bubble" ref={bubbleEl} key={`b${s?.text}`} role="status" aria-live="polite" elevation={8}
         className={`${mode === 'step' && s.mode !== 'move' ? '' : 'hidden'} ${warn ? 'warn' : ''}`} style={bubblePos}
         sx={{ position: 'absolute', maxWidth: 340, p: '10px 14px', borderRadius: 3, border: `2px solid ${warn ? WARN : GUIDE}`, zIndex: 6, bgcolor: '#fff', color: '#1f1f1f', animation: `${motion.rise} 260ms cubic-bezier(.2,.8,.2,1) both` }}>
-        <div>{warn && <WarningAmberIcon sx={{ color: WARN, fontSize: 20, mr: 0.7, verticalAlign: '-4px' }} />}<span id="text">{s?.text ?? ''}</span></div>
+        <div>{warn && <WarningIcon sx={{ color: WARN, fontSize: 20, mr: 0.7, verticalAlign: '-4px' }} />}<span id="text">{s?.text ?? ''}</span></div>
         <Typography id="caution" className={s?.caution ? '' : 'hidden'} sx={{ mt: 0.8, color: WARN, fontWeight: 600, fontSize: 13 }}>{s?.caution || ''}</Typography>
         <Box id="keys" sx={{ mt: 0.8, display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
           {(s?.keys || []).map((k, i) => <Box component="kbd" key={i} sx={{ px: 1, py: 0.2, border: '1px solid #c9c6d6', borderBottomWidth: 3, borderRadius: 1.5, bgcolor: '#f6f5fb', font: '600 13px ui-monospace, Menlo, Consolas, monospace' }}>{k}</Box>)}

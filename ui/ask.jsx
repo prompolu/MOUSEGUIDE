@@ -2,8 +2,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Box, IconButton, InputBase, Paper, Typography } from '@mui/material';
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import { Themed, enter } from './theme.jsx';
+import { ArrowUpwardIcon } from './icons.jsx';
 
 const mg = window.mg;
 const S = mg.strings;

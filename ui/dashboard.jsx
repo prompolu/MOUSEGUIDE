@@ -4,13 +4,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Box, Button, Card, Chip, Divider, Paper, Stack, TextField, Typography, useTheme } from '@mui/material';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import ErrorIcon from '@mui/icons-material/Error';
-import LockIcon from '@mui/icons-material/LockOutlined';
-import RefreshIcon from '@mui/icons-material/Refresh';
-import WarningIcon from '@mui/icons-material/WarningAmber';
 import { keyframes } from '@mui/system';
 import { COLORS, Logo, Themed, enter, motion } from './theme.jsx';
+import { CheckCircleIcon, ErrorIcon, LockIcon, RefreshIcon, WarningIcon } from './icons.jsx';
 
 const draw = keyframes`from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; }`;
 
@@ -119,7 +115,7 @@ function Chart({ def, d, setTip, i: idx }) {
   const w = Math.min(24, Math.max(2, band - 2));
   const pts = d.map((row, i) => `${x(i)},${y(row[k])}`).join('L');
   return (
-    <Card className="card chart-card" sx={{ borderRadius: 3, ...enter(idx) }}>
+    <Card className="card chart-card" sx={{ borderRadius: '18px', ...enter(idx) }}>
       <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 600, px: 2.5, py: 1.6 }}>{def.title}</Typography>
       <Divider />
       <Box sx={{ px: 2.5, py: 1.5 }}>
@@ -232,9 +228,9 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
       </Stack>
       <Box id="tiles" component="section" aria-label="Totals" sx={{ ...section, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 1.5, mb: 2 }}>
         {tiles.map(([label, value, sub], i) => (
-          <Card className="tile" key={label} sx={{ p: 2, borderRadius: 3, transition: 'transform .2s, box-shadow .2s', '&:hover': { transform: 'translateY(-3px)', boxShadow: 3 }, ...enter(i) }}>
+          <Card className="tile" key={label} sx={{ p: 2, borderRadius: '18px', transition: 'transform .2s, box-shadow .2s', '&:hover': { transform: 'translateY(-3px)', boxShadow: 3 }, ...enter(i) }}>
             <Typography className="label" variant="body2" color="text.secondary">{label}</Typography>
-            <Typography className="value" sx={{ fontSize: 30, fontWeight: 500, lineHeight: 1.3, fontVariantNumeric: 'tabular-nums' }}>{fmt(value)}</Typography>
+            <Typography className="value" sx={{ fontSize: 26, fontWeight: 500, lineHeight: 1.3, fontVariantNumeric: 'tabular-nums' }}>{fmt(value)}</Typography>
             <Typography className="sub" variant="caption" color="text.secondary">{sub}</Typography>
           </Card>
         ))}
@@ -249,14 +245,14 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
           rows={dl ? [...dl.map(([tag, file, c]) => [tag, file, { num: fmt(c) }]), ['Total', '', { num: fmt(dl.reduce((t, r) => t + r[2], 0)) }]] : []} />],
       ].map(([title, body], i) => (
         <Box key={title} sx={section}>
-          <Card className="card" sx={{ mb: 2, borderRadius: 3, ...enter(i + 4) }}>
+          <Card className="card" sx={{ mb: 2, borderRadius: '18px', ...enter(i + 4) }}>
             <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 600, px: 2.5, py: 1.6 }}>{title}</Typography><Divider />
             <Box sx={{ p: 2 }}>{body}</Box>
           </Card>
         </Box>
       ))}
       <Box sx={section}>
-        <Card className="card" sx={{ borderRadius: 3, ...enter(7) }}>
+        <Card className="card" sx={{ borderRadius: '18px', ...enter(7) }}>
           <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 600, px: 2.5, py: 1.6 }}>Security</Typography><Divider />
           <Box sx={{ p: 2.5 }}>
             <Typography id="faceidState" color="text.secondary" sx={{ mb: 1.5 }}>

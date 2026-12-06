@@ -1,25 +1,37 @@
-// MouseGuide's look for every window: MUI in Sage & Charcoal (charcoal, soft sage; Anton titles, DM Sans text),
-// dark by default or light, with short motion that switches off when the computer asks for reduced motion.
-// No blue anywhere. Reasons are in DESIGN.md.
+// MouseGuide's look for every window, after the owner's blueprint (6 December 2026), made lighter: frosted-glass
+// surfaces over a soft colour wash, MouseGuide's sage as the one accent, DM Sans throughout (sentence-case headings),
+// thin line icons (icons.jsx), few lines, dark by default or light, with short motion that switches off when the
+// computer asks for reduced motion. Reasons are in DESIGN.md.
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { createTheme, CssBaseline, GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
 import { keyframes } from '@mui/system';
-import '@fontsource/anton/400.css';
 import '@fontsource/dm-sans/400.css';
 import '@fontsource/dm-sans/500.css';
 import '@fontsource/dm-sans/600.css';
 import '@fontsource/dm-sans/700.css';
 import '@fontsource/ibm-plex-mono/400.css';
 
-// Charcoal for text and the dark sections; sage for what to press (deep sage on light, soft sage on dark).
-// box: the question box, frosted over the sky (space.jsx) in both themes; panel: the guide panel; ring: the
-// next-click circle on screenshots, which sit on whatever the user's screen looks like.
+// Glass: see-through surfaces (paper, box: the question bar, rail: the sidebar, panel: the guide panel) with a thin
+// light edge, over the wash. card: the solid surface for windows that float over the desktop, where there's nothing
+// of ours to blur. One accent (MouseGuide's sage).
 export const COLORS = {
-  light: { primary: '#1a1f1c', secondary: '#3f6b4a', bg: '#f2f4f1', paper: '#fafbf9', box: 'rgba(255,255,255,.86)', text2: '#555e58', line: '#d5dbd5', field: '#7f8982', chat: '#1a1f1c', guide: '#5f8a68', rail: '#141816', panel: '#141816', ring: '#4c7a56' },
-  dark: { primary: '#eef1ee', secondary: '#a3c9a8', bg: '#111312', paper: '#1a1e1c', box: 'rgba(16,22,19,.90)', text2: '#a6aea9', line: 'rgba(238,241,238,.12)', field: '#686e6a', chat: '#7a817c', guide: '#a3c9a8', rail: 'rgba(4,7,6,.86)', panel: 'rgba(9,13,11,.80)', ring: '#4c7a56' },
+  light: { primary: '#18181b', secondary: '#3f6b4a', bg: '#f3f5f2', paper: 'rgba(255,255,255,.6)', box: 'rgba(255,255,255,.72)', card: '#ffffff', text2: '#56565f', line: 'rgba(24,24,27,.09)', field: '#8b8b94', chat: '#18181b', guide: '#5f8a68', rail: 'rgba(255,255,255,.5)', panel: 'rgba(22,24,23,.86)', edge: 'rgba(255,255,255,.85)', solid: 'rgba(250,251,250,.9)', ring: '#4c7a56' },
+  dark: { primary: '#f4f4f5', secondary: '#a3c9a8', bg: '#111312', paper: 'rgba(255,255,255,.055)', box: 'rgba(255,255,255,.07)', card: '#1f2120', text2: '#a1a1aa', line: 'rgba(255,255,255,.09)', field: '#5c5c63', chat: '#71717a', guide: '#a3c9a8', rail: 'rgba(255,255,255,.04)', panel: 'rgba(255,255,255,.05)', edge: 'rgba(255,255,255,.1)', solid: 'rgba(28,30,29,.92)', ring: '#4c7a56' },
 };
-export const FONTS = { title: 'Anton, Impact, "Arial Narrow", sans-serif', text: '"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif', mono: '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace' };
-const title = { fontFamily: FONTS.title, fontWeight: 400, textTransform: 'uppercase', letterSpacing: '-0.01em', lineHeight: 1.02 };
+// The wash the glass sits on: soft sage, blue and sand light from three corners, faded far from the corners.
+export const WASH = {
+  light: 'radial-gradient(42rem 32rem at 8% -5%, rgba(163,201,168,.55), transparent 70%), radial-gradient(38rem 30rem at 100% 10%, rgba(190,204,240,.5), transparent 70%), radial-gradient(44rem 32rem at 70% 105%, rgba(240,220,198,.45), transparent 70%), #f3f5f2',
+  dark: 'radial-gradient(42rem 32rem at 8% -5%, rgba(76,122,86,.45), transparent 70%), radial-gradient(38rem 30rem at 100% 10%, rgba(64,80,140,.34), transparent 70%), radial-gradient(44rem 32rem at 70% 105%, rgba(120,92,70,.2), transparent 70%), #111312',
+};
+const BLUR = 'blur(24px) saturate(160%)';
+// One frosted surface. solid: nearly opaque, for menus and dialogs that sit over text.
+export const glass = (mode, solid = false) => ({
+  bgcolor: solid ? COLORS[mode].solid : COLORS[mode].paper, backdropFilter: BLUR, WebkitBackdropFilter: BLUR,
+  border: '1px solid', borderColor: COLORS[mode].edge,
+  boxShadow: mode === 'dark' ? '0 8px 32px rgba(0,0,0,.32)' : '0 8px 32px rgba(40,56,46,.08)',
+});
+export const FONTS = { title: '"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif', text: '"DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif', mono: '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace' };
+const title = { fontFamily: FONTS.title, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.15 };
 
 // Shared motion, used across windows. Each runs once (or while something is loading).
 export const motion = {
@@ -35,14 +47,15 @@ export const motion = {
 // "Enter" animation for one item in a list: later items start a little later.
 export const enter = (i = 0, name = 'rise', ms = 380) => ({ animation: `${motion[name]} ${ms}ms cubic-bezier(.2,.8,.2,1) both`, animationDelay: `${Math.min(i, 12) * 45}ms` });
 
-export function makeTheme(dark) {
+export function makeTheme(dark, solid = false) {
   const c = dark ? COLORS.dark : COLORS.light;
+  const mode = dark ? 'dark' : 'light';
   return createTheme({
     palette: {
       mode: dark ? 'dark' : 'light',
       primary: { main: c.primary },
       secondary: { main: c.secondary },
-      background: { default: c.bg, paper: c.paper },
+      background: { default: c.bg, paper: solid ? c.card : c.paper },
       text: { primary: c.primary, secondary: c.text2 },
       divider: c.line,
       error: { main: dark ? '#ff8a80' : '#c62828' },
@@ -52,18 +65,21 @@ export function makeTheme(dark) {
     typography: {
       fontFamily: FONTS.text, h1: title, h2: title, h3: title, h4: title, h5: title, h6: title,
       overline: { fontWeight: 600, letterSpacing: '.18em', fontSize: 11, color: c.secondary },
-      body1: { fontSize: 15 },
+      body1: { fontSize: 14 }, body2: { fontSize: 13 },
       // Buttons in the reading face: the title face is kept for a few titles only.
-      button: { fontFamily: FONTS.text, fontWeight: 600, textTransform: 'none', letterSpacing: 0, fontSize: 14 },
+      button: { fontFamily: FONTS.text, fontWeight: 600, textTransform: 'none', letterSpacing: 0, fontSize: 13 },
     },
     components: {
       MuiButton: {
         defaultProps: { disableElevation: true },
-        styleOverrides: { root: { borderRadius: 99, paddingInline: 18 } },
+        styleOverrides: { root: { borderRadius: 10, paddingInline: 16 } },
       },
       // Text fields need a 3:1 edge so people can find them (MUI's default is fainter).
       MuiOutlinedInput: { styleOverrides: { notchedOutline: { borderColor: c.field } } },
-      MuiCard: { defaultProps: { variant: 'outlined' } },
+      MuiCard: { defaultProps: { variant: 'outlined' }, styleOverrides: { root: solid ? {} : glass(mode) } },
+      // Menus and dialogs sit over text: frosted but nearly opaque.
+      MuiPopover: { styleOverrides: { paper: solid ? {} : glass(mode, true) } },
+      MuiDialog: { styleOverrides: { paper: solid ? {} : glass(mode, true) } },
       MuiTooltip: { defaultProps: { arrow: true } },
     },
   });
@@ -96,13 +112,15 @@ const GLOBAL = (theme) => ({
   '@media (prefers-reduced-motion: reduce)': { '*, *::before, *::after': { animation: 'none !important', transition: 'none !important' } },
 });
 
+// background={false}: a window that floats over the desktop (no wash, solid surfaces).
 export function Themed({ children, background }) {
   const dark = useDark();
-  const theme = useMemo(() => makeTheme(dark), [dark]);
+  const floating = background === false;
+  const theme = useMemo(() => makeTheme(dark, floating), [dark, floating]);
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <GlobalStyles styles={(t) => ({ ...GLOBAL(t), ...(background === false ? { 'html, body': { background: 'transparent !important' } } : {}) })} />
+      <GlobalStyles styles={(t) => ({ ...GLOBAL(t), ...(floating ? { 'html, body': { background: 'transparent !important' } } : { body: { background: WASH[t.palette.mode], backgroundAttachment: 'fixed' } }) })} />
       {children}
     </ThemeProvider>
   );
@@ -136,13 +154,25 @@ export function Inline({ text }) {
   if (last < text.length) out.push(text.slice(last));
   return <>{out}</>;
 }
+// A code block: its language and a Copy button above the code.
+function CodeBlock({ lang, code }) {
+  const [copied, setCopied] = useState(false);
+  const S = window.mg?.strings ?? {};
+  const copy = async () => { try { await navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard blocked */ } };
+  return (
+    <div className="code">
+      <div className="code-head"><span>{lang || 'code'}</span><button type="button" onClick={copy}>{copied ? (S.copied ?? 'Copied') : (S.copy ?? 'Copy')}</button></div>
+      <pre><code>{code}</code></pre>
+    </div>
+  );
+}
 export function Formatted({ text }) {
   const blocks = [];
   let list = null, code = null;
   text.split('\n').forEach((raw, i) => {
     if (/^\s*```/.test(raw)) { // opens or closes a code block
       list = null;
-      if (code) code = null; else blocks.push(code = { tag: 'pre', lines: [], key: i });
+      if (code) code = null; else blocks.push(code = { tag: 'pre', lines: [], key: i, lang: raw.trim().slice(3).trim().slice(0, 20) });
       return;
     }
     if (code) { code.lines.push(raw); return; }
@@ -165,7 +195,7 @@ export function Formatted({ text }) {
     <div>
       {blocks.map((b) => (b.items
         ? React.createElement(b.tag, { key: b.key, start: b.start }, b.items.map((t, j) => <li key={j}><Inline text={t} /></li>))
-        : b.lines ? <pre key={b.key}><code>{b.lines.join('\n')}</code></pre>
+        : b.lines ? <CodeBlock key={b.key} lang={b.lang} code={b.lines.join('\n')} />
           : b.tag === 'hr' ? <hr key={b.key} />
             : React.createElement(b.tag, { key: b.key }, <Inline text={b.text} />)))}
     </div>

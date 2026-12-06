@@ -272,7 +272,13 @@ async function mockServer(route) {
   await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Hello'));
   check('an older conversation opens with its answers whole, not typed again', (await page.locator('#thread .msg.assistant[aria-busy="true"]').count()) === 0);
   await page.click('#new');
-  check('the home question box has no suggestions; it sits at the bottom of the screen', !(await page.$('#options')) && await page.evaluate(() => innerHeight - document.getElementById('compose').getBoundingClientRect().bottom < 140));
+  check('home: the question bar sits in the middle, with four quick actions under it', await page.evaluate(() => {
+    const r = document.getElementById('compose').getBoundingClientRect();
+    return Math.abs((r.top + r.bottom) / 2 - innerHeight / 2) < innerHeight / 4 && document.querySelectorAll('#quick button').length === 4;
+  }));
+  await page.click('#quick button:has-text("Plan my day")');
+  check('a quick action fills the question box', /calendar today/.test(await page.inputValue('#question')));
+  await page.fill('#question', '');
   // ---------- usage and profile ----------
   await page.click('#usageRing');
   check('the rail\'s usage ring opens the usage page', await page.isVisible('#usageSection'));
