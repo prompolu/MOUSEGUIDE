@@ -32,6 +32,10 @@ const PROVIDER = Deno.env.get('AI_PROVIDER') ?? (GEMINI_KEY ? 'gemini' : 'claude
 const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL')
   ?? 'gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash-lite,gemini-flash-latest';
 const CLAUDE_MODEL = 'claude-opus-5-5';
+// Every token Claude read or wrote, cached input included: with caching on, input_tokens is only the uncached tail,
+// so leaving the cache out let an agent run spend far past its daily allowance.
+const claudeTokens = (u: Anthropic.Usage | Anthropic.Beta.BetaUsage) =>
+  u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + u.output_tokens;
 // Coding conversations go to NVIDIA Nemotron when this key is set (see nvidia.ts); without it they stay on Gemini.
 const NVIDIA_KEY = await secret('NVIDIA_API_KEY');
 
@@ -137,7 +141,7 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
       ],
     })),
   });
-  tokens = msg.usage.input_tokens + msg.usage.output_tokens;
+  tokens = claudeTokens(msg.usage);
   if (msg.stop_reason === 'refusal') return { reply: { kind: 'answer' as const, text: '' }, tokens };
   const use = msg.content.find((b) => b.type === 'tool_use' && b.name === 'offer_guide');
   const text = msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
@@ -158,7 +162,7 @@ async function askClaude(messages: any[], about: string) {
     tools: TOOLS,
     messages,
   });
-  return { content: msg.content, stop_reason: msg.stop_reason, tokens: msg.usage.input_tokens + msg.usage.output_tokens };
+  return { content: msg.content, stop_reason: msg.stop_reason, tokens: claudeTokens(msg.usage) };
 }
 
 // One step of the Coding agent: Claude with native tool calls when its key is set, else Nemotron writing them as text.
@@ -177,7 +181,7 @@ async function agentStep(messages: AgentMsg[], tools: ToolDef[], system: string)
       tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema as Anthropic.Beta.BetaTool.InputSchema })),
       messages: claudeMessages(messages),
     }, { timeout: 110_000, maxRetries: 0 });
-    return { message: claudeReply(msg.content, msg.stop_reason), tokens: msg.usage.input_tokens + msg.usage.output_tokens };
+    return { message: claudeReply(msg.content, msg.stop_reason), tokens: claudeTokens(msg.usage) };
   }
   const data = await postNemotron({
     model: NEMOTRON_MODEL, max_tokens: 16000, temperature: 0.6, stream: false, chat_template_kwargs: { enable_thinking: true },
