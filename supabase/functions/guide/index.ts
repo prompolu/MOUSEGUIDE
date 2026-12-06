@@ -229,7 +229,7 @@ Deno.serve(withCors(async (req) => {
   if (ownKey) await admin.rpc('note_own_key', { p_user: user.id }); // for the owner dashboard: their use isn't counted otherwise
   if (body?.mode !== 'agent' && !ownKey && (PROVIDER === 'gemini' ? !GEMINI_KEY : !anthropic)) return json({ error: 'ai_not_configured' }, 503);
   const useGemini = !!ownKey || PROVIDER === 'gemini';
-  const profile = (await admin.from('profiles').select('display_name, about').eq('id', user.id).maybeSingle()).data;
+  const profile = (await admin.from('profiles').select('display_name, about, plan').eq('id', user.id).maybeSingle()).data;
   const about = aboutUser(profile);
   // A user's own key spends their own Google quota, so it isn't counted against MouseGuide's allowance.
   const spend = (kind: 'chat' | 'guide', tokens: number) => (ownKey || !tokens ? null : admin.rpc('add_tokens', { p_user: user.id, p_kind: kind, p_tokens: tokens }));
@@ -237,6 +237,7 @@ Deno.serve(withCors(async (req) => {
   if (body?.mode === 'agent') {
     const badAgent = checkAgent(body);
     if (badAgent) return json({ error: badAgent }, 400);
+    if (profile?.plan !== 'pro') return json({ error: 'pro_only' }, 403); // Coding is part of Pro
     if (!anthropic && !NVIDIA_KEY) return json({ error: 'ai_not_configured' }, 503);
     // A message from the user counts as one chat; the steps that follow it only need tokens left today.
     const newTurn = body.messages[body.messages.length - 1].role === 'user';
@@ -264,6 +265,7 @@ Deno.serve(withCors(async (req) => {
   if (body?.mode === 'chat') {
     const badChat = checkChat(body);
     if (badChat) return json({ error: badChat }, 400);
+    if (body.coding === true && profile?.plan !== 'pro') return json({ error: 'pro_only' }, 403); // older apps' Coding chats
     // MouseGuide's own NVIDIA key, so it counts against the daily allowance even for someone with their own Gemini key.
     const nemotron = body.coding === true && !!NVIDIA_KEY && textOnly(body.messages);
     if (!ownKey || nemotron) {

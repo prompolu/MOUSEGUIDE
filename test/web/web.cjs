@@ -66,6 +66,7 @@ async function mockServer(route) {
   if (u.pathname === '/functions/v1/guide') {
     const body = JSON.parse(req.postData());
     if (body.mode === 'agent') {
+      if (profileRow.plan !== 'pro') return json(403, { error: 'pro_only' }); // as the server does
       // A scripted agent: read the file, fix it (an edit that needs approval), then say so.
       const last = body.messages[body.messages.length - 1];
       const done = last.role === 'tool' ? last.results[0].id : null;
@@ -169,8 +170,16 @@ async function mockServer(route) {
   check('full answers: code blocks and --- lines are drawn, never shown as raw marks', shape.code.startsWith('ls -la <img') && shape.hr && !shape.raw, JSON.stringify(shape));
 
   // ---------- Coding: an agent working on a folder opened in the browser ----------
+  check('the Coding button says it is part of Pro', /Pro/.test(await page.textContent('#codingNav')));
   await page.click('#codingNav');
   await page.waitForFunction(() => document.getElementById('listTitle').textContent === 'Coding' && !document.querySelector('#history .conv'));
+  check('on the free plan, Coding shows what it is and that it is part of Pro, with no message box', await page.isVisible('#codingPro') && await page.isHidden('#compose') && await page.isHidden('#codingBar') && /part of Pro/.test(await page.textContent('#codingPro')) && await page.isVisible('#codingProWeb'));
+  await page.waitForTimeout(900); // let entrance animations finish
+  await page.screenshot({ path: path.join(OUT, 'web-coding-pro.png') });
+  profileRow.plan = 'pro'; // upgraded (on the desktop app): Coding opens once the app sees the plan
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForSelector('#compose:not(.hidden)');
+  check('on Pro, Coding has its message box and the Pro label goes', await page.isHidden('#codingPro') && !/Pro/.test(await page.textContent('#codingNav')));
   check('Coding opens a fresh page with its own (empty) list and the agent\'s prompt', /project folder/.test(await page.textContent('#sub')) && /Type \/ for commands/.test(await page.getAttribute('#question', 'placeholder')));
   check('the website says what its agent can\'t do (commands, MCP)', /can't run commands/.test(await page.textContent('#webAgentNote')));
   check('chat-only buttons (attach, share) are hidden in Coding', await page.isHidden('#attach') && await page.isHidden('#share'));
@@ -196,6 +205,10 @@ async function mockServer(route) {
   await page.click('#undo');
   await page.waitForFunction(() => document.getElementById('thread').textContent.includes('undid your last changes'));
   check('undo puts the file back and tells the AI', (await page.evaluate(() => window.__readDemo())) === 'print("helo")\n');
+  profileRow.plan = 'free'; // back to free: the conversation can still be read, but not continued
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.waitForSelector('#codingPro');
+  check('back on free, an earlier Coding conversation stays readable without a message box', await page.isVisible('#thread .tool') && await page.isHidden('#compose'));
   await page.click('#chatNav');
   await page.waitForFunction(() => document.getElementById('listTitle').textContent === 'Chats');
   const chatRows = await page.$$eval('#history .conv .q', (q) => q.map((x) => x.textContent));

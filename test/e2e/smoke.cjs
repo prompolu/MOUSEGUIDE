@@ -22,6 +22,7 @@ const requests = [];
 const chats = [];
 const locates = [];
 const agentSteps = [];
+let plan = 'free'; // Coding is part of Pro: the run upgrades before it
 let tokenRequests = 0;
 let locateAnswer = async () => null; // set once the app runs: finds the green button in the crop the app sent
 let waiters = [];
@@ -50,7 +51,7 @@ const server = http.createServer((req, res) => {
         refresh_token: 'r', user: { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'test@example.com', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
       });
     }
-    if (req.url.startsWith('/rest/v1/profiles')) return send(200, []);
+    if (req.url.startsWith('/rest/v1/profiles')) return send(200, plan === 'pro' ? [{ plan: 'pro' }] : []);
     if (req.url.startsWith('/auth/v1/settings')) return send(200, { external: { google: false, apple: false } });
     if (req.url.startsWith('/functions/v1/guide')) {
       const parsed = JSON.parse(body);
@@ -322,6 +323,8 @@ const lastImage = (msg) => {
       :m.method==='tools/list'?{tools:[{name:'add',description:'Adds two numbers',inputSchema:{type:'object',properties:{a:{type:'number'},b:{type:'number'}}}}]}
       :{content:[{type:'text',text:String(m.params.arguments.a+m.params.arguments.b)}]};
     process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result:r})+'\\n');}});`);
+  plan = 'pro';
+  await main.evaluate(() => window.dispatchEvent(new Event('focus')));
   await main.click('#skillsNav');
   await main.fill('#mcpJson', JSON.stringify({ mcpServers: { calc: { command: process.execPath, args: [mcpScript] } } }));
   await main.click('#mcpSave');
@@ -331,6 +334,7 @@ const lastImage = (msg) => {
   log('mcp connected');
   await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, project);
   await main.click('#codingNav');
+  await main.waitForSelector('#compose:not(.hidden)');
   await main.click('#folder');
   await main.waitForFunction((name) => document.getElementById('folder').textContent.includes(name), path.basename(project));
   await main.fill('#question', 'Fix the greeting');

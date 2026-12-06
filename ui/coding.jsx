@@ -2,7 +2,7 @@
 // an edit, a command and its output), its plan, the approvals and questions it waits on, and the bar with the
 // project folder, the permission mode and undo. The agent itself runs in the app (src/agent.ts).
 import React, { useState } from 'react';
-import { Box, Button, ButtonBase, CircularProgress, InputBase, NativeSelect, Stack, Tooltip, Typography } from '@mui/material';
+import { Box, Button, ButtonBase, Chip, CircularProgress, InputBase, NativeSelect, Stack, Tooltip, Typography } from '@mui/material';
 import { ANSWER_SX, FONTS, Formatted, Logo, enter, glass, motion, shimmer } from './theme.jsx';
 import {
   AskIcon, CheckIcon, ChecklistIcon, ChevronRightIcon, EditFileIcon, ErrorIcon, EventIcon, FileIcon, FindIcon, FolderIcon, GlobeIcon, PlugIcon,
@@ -11,6 +11,21 @@ import {
 
 const mg = window.mg;
 const S = mg.strings;
+
+export const ProChip = () => <Chip label={S.proBadge} size="small" color="secondary" variant="outlined" sx={{ height: 18, fontSize: 10.5, ml: 1, '& .MuiChip-label': { px: 0.75 } }} />;
+// Coding for an account that isn't Pro: what it is, and the way to upgrade (the server refuses it anyway).
+export function ProGate({ billing }) {
+  return (
+    <Stack id="codingPro" role="region" aria-labelledby="codingProTitle" sx={(t) => ({ ...glass(t.palette.mode), borderRadius: '20px', p: 3, alignItems: 'center', textAlign: 'center', gap: 1.25, flex: 'none', ...enter(4, 'rise') })}>
+      <ShieldIcon sx={{ fontSize: 26, color: 'secondary.main' }} />
+      <Typography id="codingProTitle" component="h2" sx={{ fontWeight: 600, fontSize: 16 }}>{S.codingProTitle}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460 }}>{S.codingProText}</Typography>
+      {billing
+        ? <Button id="codingUpgrade" className="btn" variant="contained" color="secondary" sx={{ mt: 0.5 }} onClick={() => mg.invoke('billing:open')}>{S.upgrade}</Button>
+        : mg.platform === 'web' && <Typography id="codingProWeb" variant="body2" color="text.secondary">{S.codingProWeb}</Typography>}
+    </Stack>
+  );
+}
 const act = (c, what, value) => mg.invoke('agent:act', { id: c.id, what, value });
 const short = (s, n = 90) => (s.length > n ? `${s.slice(0, n)}…` : s);
 export const folderName = (f) => String(f ?? '').split(/[\\/]/).filter(Boolean).pop() ?? '';

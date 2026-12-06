@@ -9,7 +9,7 @@ import {
   ThemeProvider, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
-import { AgentThread, CodingBar, StopButton } from './coding.jsx';
+import { AgentThread, CodingBar, ProChip, ProGate, StopButton } from './coding.jsx';
 import { AddIcon, ArrowUpwardIcon, AttachFileIcon, ChatIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
 const mg = window.mg;
@@ -908,12 +908,12 @@ const NavRow = ({ id, Icon, label, on, onClick, children, slim }) => {
   );
   return slim ? <Tooltip title={label} placement="right">{row}</Tooltip> : row;
 };
-function SideNav({ view, cat, go, coding, section, newChat, slim }) {
+function SideNav({ view, cat, go, coding, section, newChat, slim, pro }) {
   return (
     <Glide component="nav" aria-label={S.menu} sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, mb: 2.5 }}>
       <NavRow id="new" Icon={NewChatIcon} label={S.newChat} onClick={newChat} slim={slim}><span id="newLabel">{S.newChat}</span></NavRow>
       <NavRow id="chatNav" Icon={ChatIcon} label={S.navChat} on={view === 'home' && !coding} onClick={() => section(false)} slim={slim} />
-      <NavRow id="codingNav" Icon={CodeIcon} label={S.navCoding} on={view === 'home' && coding} onClick={() => section(true)} slim={slim} />
+      <NavRow id="codingNav" Icon={CodeIcon} label={S.navCoding} on={view === 'home' && coding} onClick={() => section(true)} slim={slim}>{pro ? null : <>{S.navCoding}<ProChip /></>}</NavRow>
       <NavRow id="skillsNav" Icon={ExtensionIcon} label={S.skillsTitle} on={view === 'settings' && cat === 'skills'} onClick={() => go('settings', 'skills')} slim={slim} />
     </Glide>
   );
@@ -1287,6 +1287,7 @@ function App() {
 
   const chatting = !!thread && (thread.messages.length > 0 || thread.agent?.messages.length > 0 || thread.pending);
   const agentOn = coding && (!thread || !!thread.agent); // Coding with the agent (older Coding chats stay plain chats)
+  const locked = coding && state.plan !== 'pro'; // Coding is part of Pro: earlier conversations can still be read
   const name = state.profile?.display_name;
   const greet = name ? `${greeting()}, ${name}` : greeting();
   let typeFrom = Infinity; // messages from this index on arrived while you were looking: they are written out
@@ -1316,7 +1317,7 @@ function App() {
               </Tooltip>
             )}
           </Stack>
-          <SideNav view={view} cat={cat} go={(v, c) => go(v, c, true)} coding={coding} section={section} newChat={newChat} slim={slim} />
+          <SideNav view={view} cat={cat} go={(v, c) => go(v, c, true)} coding={coding} section={section} newChat={newChat} slim={slim} pro={state.plan === 'pro'} />
           {slim ? <Box sx={{ flex: 1 }} /> : view === 'settings'
             ? <CategoryList state={state} cat={cat} pick={(k) => { setCat(k); setMenuOpen(false); }} />
             : <ConvList state={state} current={current} chatOpen={chatting} openConv={openConv} newChat={newChat} coding={coding} />}
@@ -1351,7 +1352,8 @@ function App() {
           <Typography id="chatError" className={hide(!!thread?.error)} role="alert" color="error" variant="body2" sx={{ mb: 1 }}>
             <span id="chatErrorText">{thread?.error ?? ''}</span> <LinkButton id="retry" onClick={() => question.trim() && send()}>{S.retry}</LinkButton>
           </Typography>
-          <Box component="form" id="compose" onSubmit={send}
+          {locked && <ProGate billing={state.billingEnabled} />}
+          <Box component="form" id="compose" className={hide(!locked)} onSubmit={send}
             sx={{ borderRadius: '24px', ...glass(mode), bgcolor: COLORS[mode].box, flex: 'none', transition: 'border-color .2s, box-shadow .2s',
               '&:focus-within': { borderColor: 'secondary.main', boxShadow: `0 0 0 3px ${mode === 'dark' ? 'rgba(163,201,168,.18)' : 'rgba(63,107,74,.14)'}` }, ...enter(4, 'rise', 450) }}>
             <Stack direction="row" sx={{ alignItems: 'flex-end', gap: 0.5, p: '6px 6px 6px 18px' }}>
@@ -1368,10 +1370,10 @@ function App() {
               </IconButton>}
             </Stack>
           </Box>
-          {agentOn && <CodingBar c={thread} folder={folder} pickFolder={pickFolder} mode={agentMode} setMode={setAgentMode} busy={!!thread?.pending} />}
-          {web && agentOn && !chatting && <Typography id="webAgentNote" variant="body2" color="text.secondary" sx={{ m: '6px 6px 0', fontSize: 12.5 }}>{S.webAgentNote}</Typography>}
+          {agentOn && !locked && <CodingBar c={thread} folder={folder} pickFolder={pickFolder} mode={agentMode} setMode={setAgentMode} busy={!!thread?.pending} />}
+          {web && agentOn && !locked && !chatting && <Typography id="webAgentNote" variant="body2" color="text.secondary" sx={{ m: '6px 6px 0', fontSize: 12.5 }}>{S.webAgentNote}</Typography>}
           <Typography id="hint" className={hide(!!hint)} role="status" variant="body2" color="text.secondary" sx={{ m: '6px 6px 0', whiteSpace: 'pre-wrap' }}>{hint}</Typography>
-          {!chatting && (
+          {!chatting && !locked && (
             <Stack id="quick" direction="row" sx={{ justifyContent: 'center', flexWrap: 'wrap', gap: 1, mt: 2, ...enter(6, 'fade') }}>
               {(coding
                 ? [[ListIcon, S.qaInit, () => fill('/init')], [SearchIcon, S.qaReview, () => fill('/review')], [CodeIcon, S.qaExplain, () => fill(S.qaExplainText)]]
