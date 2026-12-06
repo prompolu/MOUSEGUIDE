@@ -1,3 +1,4 @@
+import { geminiCost } from './costs.ts';
 // Google Gemini as the guide's AI (free tier). The desktop app speaks one format (Claude-style messages with
 // computer actions), so this file turns that conversation into a Gemini request and Gemini's answer back
 // into the same blocks. No imports, so Node tests can load it.
@@ -156,9 +157,9 @@ export async function askGemini(messages: Any[], system: string, key: string, mo
   const data = await callGemini(req, key, models);
   const parts = data?.candidates?.[0]?.content?.parts ?? [];
   const call = parts.find((p: Any) => p.functionCall)?.functionCall;
-  const tokens = Number(data?.usageMetadata?.totalTokenCount) || 0; // counted against the user's daily allowance
-  if (!call) return { content: [{ type: 'text', text: '' }], stop_reason: data?.candidates?.[0]?.finishReason === 'SAFETY' ? 'refusal' : 'end_turn', tokens };
-  return { ...toBlocks(call, size), tokens };
+  const tokens = Number(data?.usageMetadata?.totalTokenCount) || 0, cost = geminiCost(data?.usageMetadata); // counted against the user's limits
+  if (!call) return { content: [{ type: 'text', text: '' }], stop_reason: data?.candidates?.[0]?.finishReason === 'SAFETY' ? 'refusal' : 'end_turn', tokens, cost };
+  return { ...toBlocks(call, size), tokens, cost };
 }
 
 // One generateContent call, trying each model in turn. On the free tier every model has its own daily quota, so

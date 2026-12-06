@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
   if (!change) return new Response('ignored');
   try {
     const subs = await stripe.subscriptions.list({ customer: change.customerId, status: 'all', limit: 20 });
-    const plan = planFor(subs.data.map((s) => s.status));
+    const plan = planFor(subs.data.map((s) => ({ status: s.status, prices: s.items.data.map((i) => i.price.id) })), Deno.env.get('STRIPE_PRICE_MAX'));
     const { error } = change.by === 'user'
       ? await admin.from('profiles').upsert({ id: change.userId, plan, stripe_customer_id: change.customerId })
       : await admin.from('profiles').update({ plan }).eq('stripe_customer_id', change.customerId);

@@ -38,6 +38,7 @@ export function serverTools(web: boolean, google: boolean): ToolDef[] {
 export const SERVER_TOOL_NAMES = new Set(serverTools(true, true).map((t) => t.name));
 
 // ---------- checks ----------
+const MAX_TOOLS_CHARS = 300_000;
 export function checkAgent(b: Any): string | null {
   const msgs = b?.messages;
   if (!Array.isArray(msgs) || !msgs.length || msgs.length > 3000 || msgs[0]?.role !== 'user') return 'bad_body';
@@ -54,6 +55,7 @@ export function checkAgent(b: Any): string | null {
   if (JSON.stringify(msgs).length > MAX_AGENT_CHARS) return 'too_long';
   const tools = b.tools;
   if (!Array.isArray(tools) || tools.length > 120) return 'bad_body';
+  if (JSON.stringify(tools).length > MAX_TOOLS_CHARS) return 'too_long'; // every step resends them: they count against the limits
   const names = new Set<string>();
   for (const t of tools) {
     if (!TOOL_NAME.test(t?.name ?? '') || !str(t.description, 4000) || !isObj(t.input_schema) || JSON.stringify(t.input_schema).length > 20_000) return 'bad_body';

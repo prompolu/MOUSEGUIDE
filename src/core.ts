@@ -369,7 +369,7 @@ export function skillsFor(text: string, skills: Skill[]): { name: string; instru
 
 // What the server gets: plain text turns, a how-to replayed as its steps (so the AI keeps context), at most
 // the last 59 messages and 40,000 characters (full answers are long; every question re-sends the history and
-// counts against the daily allowance), always starting with the user's.
+// counts against the usage limits), always starting with the user's.
 const HISTORY_CHARS = 40_000;
 export function apiWindow(messages: ChatMsg[]): { role: 'user' | 'assistant'; text: string; image?: string }[] {
   const api = messages.map((m) => ({

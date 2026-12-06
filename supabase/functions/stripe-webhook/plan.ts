@@ -22,6 +22,12 @@ export function planChange(event: Any): PlanChange | null {
   }
 }
 
-// The plan follows Stripe's current state, not the event, so late or out-of-order events can't grant Pro.
+// The plan follows Stripe's current state, not the event, so late or out-of-order events can't grant a plan. Max
+// when a live subscription has Max's price; any other live subscription is Pro.
 const ACTIVE = new Set(['active', 'trialing', 'past_due']); // past_due: Stripe is still retrying the card
-export const planFor = (statuses: string[]): 'free' | 'pro' => (statuses.some((s) => ACTIVE.has(s)) ? 'pro' : 'free');
+export type Sub = { status: string; prices: string[] };
+export function planFor(subs: Sub[], maxPrice?: string): 'free' | 'pro' | 'max' {
+  const live = subs.filter((s) => ACTIVE.has(s.status));
+  if (maxPrice && live.some((s) => s.prices.includes(maxPrice))) return 'max';
+  return live.length ? 'pro' : 'free';
+}

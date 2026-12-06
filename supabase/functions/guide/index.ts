@@ -7,7 +7,8 @@ import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoi
 import { withCors } from '../_shared/cors.ts';
 import { aboutUser, CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, Skill } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
-import { callCoding, CODING_SYSTEM, CodingBusy, codingReply, postCoding, textOnly } from './nvidia.ts';
+import { callCoding, CODING_SYSTEM, CodingBusy, codingCost, codingReply, postCoding, textOnly } from './nvidia.ts';
+import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens } from './costs.ts';
 import {
   AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, nemotronAgentMessages, parseToolCalls, Result, searchRequest,
   searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, toolPrompt, webFetch,
@@ -33,13 +34,19 @@ const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL')
   ?? 'gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash-lite,gemini-flash-latest';
 const CLAUDE_MODEL = 'claude-opus-5-5';
 // Every token Claude read or wrote, cached input included: with caching on, input_tokens is only the uncached tail,
-// so leaving the cache out let an agent run spend far past its daily allowance.
+// so leaving the cache out undercounted an agent run badly.
 const claudeTokens = (u: Anthropic.Usage | Anthropic.Beta.BetaUsage) =>
   u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + u.output_tokens;
 // Coding conversations go to NVIDIA Nemotron when this key is set (see nvidia.ts); without it or DeepSeek's they stay on Gemini.
 const NVIDIA_KEY = await secret('NVIDIA_API_KEY');
 // Coding moves to DeepSeek V4 Pro (paid) when NVIDIA's free credits run out, or NVIDIA is busy or down.
 const DEEPSEEK_KEY = await secret('DEEPSEEK_API_KEY');
+// Reservations (µ$) for calls whose cost can't be worked out from the request: one guide step or zoomed look (a
+// screenshot and a short answer) and one Claude chat or guide step. Settled to the real cost when the call ends.
+const GEMINI_ESTIMATE = 3_000;
+const CLAUDE_ESTIMATE = 100_000;
+const MAX_SERVER_CALLS = 5;      // web searches, calendar and Drive reads per agent step
+const SEARCH_ESTIMATE = 5_000;   // one web search's Gemini call
 const CODING_KEYS = { nvidia: NVIDIA_KEY, deepseek: DEEPSEEK_KEY };
 
 // Safety rules shared by both AIs.
@@ -105,9 +112,9 @@ const anthropic = ANTHROPIC_KEY ? new Anthropic({ apiKey: ANTHROPIC_KEY }) : nul
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-// Returns the reply and the tokens the AI used for it (every round), which count against the daily allowance.
+// Returns the reply, and the tokens and cost (µ$) of every round, which count against the user's limits.
 async function chatReply(messages: ChatMessage[], ownKey: string | null, skills: Skill[], userId: string, tz: string, about: string) {
-  let tokens = 0;
+  let tokens = 0, cost = 0;
   if (ownKey || PROVIDER === 'gemini') {
     const token = await googleToken(userId);
     const req = geminiChatRequest(messages, CHAT_SYSTEM(RULES, skills, !!token, tz) + about, !!token);
@@ -115,13 +122,14 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
     for (let round = 0; round < 5; round++) {
       const data = await callGemini(req, ownKey ?? GEMINI_KEY!, GEMINI_MODEL);
       tokens += Number(data?.usageMetadata?.totalTokenCount) || 0;
+      cost += geminiCost(data?.usageMetadata);
       const step = chatStep(data);
-      if ('reply' in step) return { reply: step.reply, tokens };
+      if ('reply' in step) return { reply: step.reply, tokens, cost };
       if (!token) break;
       const results = await Promise.all(step.calls.map(async (c) => ({ functionResponse: { name: c.name, response: await runTool(c.name, c.args, token) } })));
       req.contents.push(step.content, { role: 'user', parts: results });
     }
-    return { reply: { kind: 'answer' as const, text: '' }, tokens };
+    return { reply: { kind: 'answer' as const, text: '' }, tokens, cost };
   }
   const system = CHAT_SYSTEM(RULES, skills) + about;
   const msg = await anthropic!.messages.create({
@@ -145,10 +153,11 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
     })),
   });
   tokens = claudeTokens(msg.usage);
-  if (msg.stop_reason === 'refusal') return { reply: { kind: 'answer' as const, text: '' }, tokens };
+  cost = claudeCost(msg.usage);
+  if (msg.stop_reason === 'refusal') return { reply: { kind: 'answer' as const, text: '' }, tokens, cost };
   const use = msg.content.find((b) => b.type === 'tool_use' && b.name === 'offer_guide');
   const text = msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
-  return { reply: use && use.type === 'tool_use' ? howto(use.input, text) : { kind: 'answer' as const, text }, tokens };
+  return { reply: use && use.type === 'tool_use' ? howto(use.input, text) : { kind: 'answer' as const, text }, tokens, cost };
 }
 
 // deno-lint-ignore no-explicit-any
@@ -165,7 +174,7 @@ async function askClaude(messages: any[], about: string) {
     tools: TOOLS,
     messages,
   });
-  return { content: msg.content, stop_reason: msg.stop_reason, tokens: claudeTokens(msg.usage) };
+  return { content: msg.content, stop_reason: msg.stop_reason, tokens: claudeTokens(msg.usage), cost: claudeCost(msg.usage) };
 }
 
 // One step of the Coding agent: Nemotron 3 Ultra, then DeepSeek V4 Pro, writing tool calls as text; Claude with native
@@ -185,23 +194,28 @@ async function agentStep(messages: AgentMsg[], tools: ToolDef[], system: string)
       tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema as Anthropic.Beta.BetaTool.InputSchema })),
       messages: claudeMessages(messages),
     }, { timeout: 110_000, maxRetries: 0 });
-    return { message: claudeReply(msg.content, msg.stop_reason), tokens: claudeTokens(msg.usage) };
+    return { message: claudeReply(msg.content, msg.stop_reason), tokens: claudeTokens(msg.usage), cost: claudeCost(msg.usage) };
   }
-  const data = await postCoding([{ role: 'system', content: system + toolPrompt(tools) }, ...nemotronAgentMessages(messages)], CODING_KEYS);
-  const { text, tokens } = codingReply(data);
-  return { message: parseToolCalls(text, tools, () => `call_${crypto.randomUUID().slice(0, 8)}`), tokens };
+  const r = await postCoding([{ role: 'system', content: system + toolPrompt(tools) }, ...nemotronAgentMessages(messages)], CODING_KEYS);
+  const { text, tokens } = codingReply(r.data);
+  // Newest part: the user's message, or the last answer and its tool results. On the first step, all of it.
+  const fresh = messages.length > 1 ? inputTokens(JSON.stringify(messages.slice(-2))) : Infinity;
+  return { message: parseToolCalls(text, tools, () => `call_${crypto.randomUUID().slice(0, 8)}`), tokens, cost: codingCost(r, fresh) };
 }
 
 const resolveHost = async (host: string) =>
   (await Promise.all((['A', 'AAAA'] as const).map((t) => Deno.resolveDns(host, t).catch(() => [] as string[])))).flat();
 
-// The tools the server runs for the agent: the web, and the user's Google Calendar and Drive (read only).
-async function serverTool(c: Call, gtoken: string | null): Promise<Result> {
+// The tools the server runs for the agent: the web, and the user's Google Calendar and Drive (read only). Web
+// searches cost AI tokens too: they are added to `spent` (µ$).
+async function serverTool(c: Call, gtoken: string | null, spent: { cost: number }): Promise<Result> {
   try {
     if (c.name === 'WebSearch') {
       const q = String(c.input.query ?? '').trim().slice(0, 400);
       if (!q) throw new Error('Give a search query.');
-      return { id: c.id, output: searchResult(await callGemini(searchRequest(q), GEMINI_KEY!, GEMINI_MODEL)) };
+      const data = await callGemini(searchRequest(q), GEMINI_KEY!, GEMINI_MODEL);
+      spent.cost += geminiCost(data?.usageMetadata);
+      return { id: c.id, output: searchResult(data) };
     }
     if (c.name === 'WebFetch') return { id: c.id, output: await webFetch(String(c.input.url ?? ''), resolveHost) };
     if (!gtoken) throw new Error('Google isn\'t connected (Settings, Connectors).');
@@ -236,29 +250,47 @@ Deno.serve(withCors(async (req) => {
   const useGemini = !!ownKey || PROVIDER === 'gemini';
   const profile = (await admin.from('profiles').select('display_name, about, plan').eq('id', user.id).maybeSingle()).data;
   const about = aboutUser(profile);
-  // A user's own key spends their own Google quota, so it isn't counted against MouseGuide's allowance.
-  const spend = (kind: 'chat' | 'guide', tokens: number) => (ownKey || !tokens ? null : admin.rpc('add_tokens', { p_user: user.id, p_kind: kind, p_tokens: tokens }));
+  const paid = profile?.plan === 'pro' || profile?.plan === 'max';
+  // Every AI call MouseGuide pays for first reserves its worst-case cost against the user's 4-hour and weekly limits
+  // (see the plans migration), then records what it really cost. A Response means refused (or failed): send it.
+  // A user's own Gemini key spends their own Google quota, so those calls aren't counted.
+  const reserve = async (kind: 'chat' | 'guide', estimate: number, limitError: string, newChat = false): Promise<number | Response> => {
+    const { data, error } = await admin.rpc('reserve_usage', { p_user: user.id, p_kind: kind, p_estimate: estimate, p_new_chat: newChat });
+    if (error) { console.error('reserve_usage', error); return json({ error: 'server' }, 500); }
+    const id = Number(data);
+    return id > 0 ? id : json({ error: id === -3 ? 'limit_big' : limitError }, 429);
+  };
+  const settle = (id: number | null, cost: number, tokens = 0) =>
+    id === null ? null : admin.rpc('settle_usage', { p_id: id, p_cost: Math.ceil(cost), p_tokens: Math.round(tokens) });
+  // A call that timed out may still be billed: it keeps its reservation.
+  const failedCost = (e: unknown, estimate: number) =>
+    (e instanceof CodingBusy && e.timeout) || e instanceof Anthropic.APIConnectionTimeoutError ? estimate : 0;
   // The Coding agent: one step. MouseGuide's own Claude or NVIDIA key, so it counts even with the user's Gemini key.
   if (body?.mode === 'agent') {
     const badAgent = checkAgent(body);
     if (badAgent) return json({ error: badAgent }, 400);
-    if (profile?.plan !== 'pro') return json({ error: 'pro_only' }, 403); // Coding is part of Pro
+    if (!paid) return json({ error: 'pro_only' }, 403); // Coding is part of Pro and Max
     if (!anthropic && !NVIDIA_KEY && !DEEPSEEK_KEY) return json({ error: 'ai_not_configured' }, 503);
-    // A message from the user counts as one chat; the steps that follow it only need tokens left today.
-    const newTurn = body.messages[body.messages.length - 1].role === 'user';
-    const { data: ok, error } = newTurn
-      ? await admin.rpc('use_chat', { p_user: user.id })
-      : await admin.rpc('tokens_left', { p_user: user.id }).then((r) => ({ error: r.error, data: Number(r.data) > 0 }));
-    if (error) { console.error('agent allowance', error); return json({ error: 'server' }, 500); }
-    if (!ok) return json({ error: 'chat_limit' }, 429);
+    const newTurn = body.messages[body.messages.length - 1].role === 'user'; // counts as a chat message
     const gtoken = await googleToken(user.id);
     const tools: ToolDef[] = [...body.tools, ...serverTools(!!GEMINI_KEY, !!gtoken)];
+    const system = agentSystem(body.context, AGENT_RULES) + about;
+    const useClaude = !NVIDIA_KEY && !DEEPSEEK_KEY;
+    const estimate = codingEstimate(system + JSON.stringify(tools) + JSON.stringify(body.messages), useClaude)
+      + MAX_SERVER_CALLS * SEARCH_ESTIMATE;
+    const id = await reserve('chat', estimate, 'chat_limit', newTurn);
+    if (id instanceof Response) return id;
     try {
-      const step = await agentStep(body.messages, tools, agentSystem(body.context, AGENT_RULES) + about);
-      if (step.tokens) await admin.rpc('add_tokens', { p_user: user.id, p_kind: 'chat', p_tokens: step.tokens });
-      const results = await Promise.all(step.message.calls.filter((c) => SERVER_TOOL_NAMES.has(c.name)).map((c) => serverTool(c, gtoken)));
+      const step = await agentStep(body.messages, tools, system);
+      // At most MAX_SERVER_CALLS server tools per step, so a step can't cost more than it reserved; the rest are refused.
+      const spent = { cost: 0 };
+      let n = 0;
+      const results = await Promise.all(step.message.calls.filter((c) => SERVER_TOOL_NAMES.has(c.name)).map((c) =>
+        ++n > MAX_SERVER_CALLS ? { id: c.id, output: 'Too many tool calls in one step: call this again in the next step.', error: true } : serverTool(c, gtoken, spent)));
+      await settle(id, step.cost + spent.cost, step.tokens);
       return json({ message: step.message, results });
     } catch (e) {
+      await settle(id, failedCost(e, estimate));
       if (e instanceof GeminiBusy || e instanceof CodingBusy || e instanceof Anthropic.RateLimitError || e instanceof Anthropic.APIConnectionTimeoutError) return json({ error: 'busy' }, 503);
       if (e instanceof Anthropic.APIError) { console.error('agent claude', e.status, e.message); return json({ error: 'server' }, 502); }
       console.error('agent failed', e);
@@ -270,24 +302,23 @@ Deno.serve(withCors(async (req) => {
   if (body?.mode === 'chat') {
     const badChat = checkChat(body);
     if (badChat) return json({ error: badChat }, 400);
-    if (body.coding === true && profile?.plan !== 'pro') return json({ error: 'pro_only' }, 403); // older apps' Coding chats
-    // MouseGuide's own NVIDIA or DeepSeek key, so it counts against the daily allowance even for someone with their own Gemini key.
+    if (body.coding === true && !paid) return json({ error: 'pro_only' }, 403); // older apps' Coding chats
+    // MouseGuide's own NVIDIA or DeepSeek key, so it counts against the limits even for someone with their own Gemini key.
     const codingModel = body.coding === true && !!(NVIDIA_KEY || DEEPSEEK_KEY) && textOnly(body.messages);
-    if (!ownKey || codingModel) {
-      const { data: ok, error } = await admin.rpc('use_chat', { p_user: user.id });
-      if (error) { console.error('use_chat', error); return json({ error: 'server' }, 500); }
-      if (!ok) return json({ error: 'chat_limit' }, 429);
-    }
+    const estimate = codingModel ? codingEstimate(CODING_SYSTEM + about + JSON.stringify(body.messages)) : useGemini ? chatEstimate(body.messages, body.skills) : CLAUDE_ESTIMATE;
+    const id = !ownKey || codingModel ? await reserve('chat', estimate, 'chat_limit', true) : null;
+    if (id instanceof Response) return id;
     try {
       if (codingModel) {
-        const { text, tokens } = await callCoding(body.messages, CODING_SYSTEM + about, CODING_KEYS);
-        if (tokens) await admin.rpc('add_tokens', { p_user: user.id, p_kind: 'chat', p_tokens: tokens });
+        const { text, tokens, cost } = await callCoding(body.messages, CODING_SYSTEM + about, CODING_KEYS);
+        await settle(id, cost, tokens);
         return json({ reply: { kind: 'answer', text } });
       }
-      const { reply, tokens } = await chatReply(body.messages, ownKey, body.skills ?? [], user.id, body.tz ?? 'UTC', about);
-      await spend('chat', tokens);
+      const { reply, tokens, cost } = await chatReply(body.messages, ownKey, body.skills ?? [], user.id, body.tz ?? 'UTC', about);
+      await settle(id, cost, tokens);
       return json({ reply });
     } catch (e) {
+      await settle(id, failedCost(e, estimate));
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
       if (e instanceof GeminiBusy || e instanceof CodingBusy || e instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 503);
       console.error('chat failed', e);
@@ -296,7 +327,7 @@ Deno.serve(withCors(async (req) => {
   }
 
   // A second, zoomed look at a step's target (see locateRequest). Only inside one of the user's own live tasks, at
-  // most 40 per task, and counted against the daily allowance like the step itself. Only a point comes back.
+  // most 40 per task, and counted against the limits like the step itself. Only a point comes back.
   if (body?.mode === 'locate') {
     const badLocate = checkLocate(body);
     const size = badLocate ? null : jpegSize(body.image);
@@ -307,11 +338,14 @@ Deno.serve(withCors(async (req) => {
       if (error) { console.error('locate_task', error); return json({ error: 'server' }, 500); }
       if (!ok) return json({ error: 'task_over' }, 409);
     }
+    const id = ownKey ? null : await reserve('guide', GEMINI_ESTIMATE, 'daily_limit');
+    if (id instanceof Response) return id;
     try {
       const data = await callGemini(locateRequest(body.target, body.goal, body.image), ownKey ?? GEMINI_KEY!, GEMINI_MODEL);
-      await spend('guide', Number(data?.usageMetadata?.totalTokenCount) || 0);
+      await settle(id, geminiCost(data?.usageMetadata), Number(data?.usageMetadata?.totalTokenCount) || 0);
       return json({ point: locatedPoint(data) });
     } catch (e) {
+      await settle(id, 0);
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
       if (e instanceof GeminiBusy) return json({ error: 'busy' }, 503);
       console.error('locate failed', e);
@@ -324,28 +358,34 @@ Deno.serve(withCors(async (req) => {
 
   const isNew = body.task_id == null;
   let taskId: string = body.task_id ?? crypto.randomUUID();
-  if (ownKey) {
-    // their own quota: no task bookkeeping
-  } else if (isNew) {
-    const { data, error } = await admin.rpc('start_task', { p_user: user.id });
-    if (error) { console.error('start_task', error); return json({ error: 'server' }, 500); }
-    if (!data) return json({ error: 'daily_limit' }, 429);
-    taskId = data;
-  } else {
-    const { data, error } = await admin.rpc('step_task', { p_task: taskId, p_user: user.id });
-    if (error) { console.error('step_task', error); return json({ error: 'server' }, 500); }
-    if (!data) return json({ error: 'task_over' }, 409);
+  const estimate = useGemini ? GEMINI_ESTIMATE : CLAUDE_ESTIMATE;
+  let id: number | null = null;
+  if (!ownKey) { // their own quota: no task bookkeeping, nothing counted
+    if (!isNew) {
+      const { data, error } = await admin.rpc('step_task', { p_task: taskId, p_user: user.id });
+      if (error) { console.error('step_task', error); return json({ error: 'server' }, 500); }
+      if (!data) return json({ error: 'task_over' }, 409);
+    }
+    const r = await reserve('guide', estimate, 'daily_limit');
+    if (r instanceof Response) return r;
+    id = r;
+    if (isNew) {
+      const { data, error } = await admin.rpc('start_task', { p_user: user.id });
+      if (error) { console.error('start_task', error); await settle(id, 0); return json({ error: 'server' }, 500); }
+      taskId = data;
+    }
   }
 
   try {
-    const { tokens, ...message } = useGemini
+    const { tokens, cost, ...message } = useGemini
       ? await askGemini(body.messages, GEMINI_SYSTEM + about, ownKey ?? GEMINI_KEY!, GEMINI_MODEL)
       : await askClaude(body.messages, about);
-    await spend('guide', tokens);
+    await settle(id, cost, tokens);
     // Gemini only looks at the latest screenshot, so the app can stop re-sending the older ones.
     return json({ task_id: taskId, message, history: useGemini ? 'last-image' : 'full' });
   } catch (e) {
-    if (isNew && !ownKey) await admin.from('tasks').delete().eq('id', taskId); // don't charge a free task for our failure
+    await settle(id, failedCost(e, estimate));
+    if (isNew && !ownKey) await admin.from('tasks').delete().eq('id', taskId); // don't count a free task for our failure
     if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
     if (e instanceof GeminiBusy || e instanceof Anthropic.RateLimitError) { console.error('ai busy', (e as Error).message); return json({ error: 'busy' }, 503); }
     if (e instanceof Anthropic.APIError) { console.error('claude', e.status, e.message); return json({ error: 'server' }, 502); }

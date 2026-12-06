@@ -34,12 +34,12 @@ test('Coding uses Nemotron first and DeepSeek V4 Pro when NVIDIA refuses (credit
   const msgs = [{ role: 'user', content: 'hi' }];
   const both = { nvidia: 'n', deepseek: 'd' };
 
-  assert.deepEqual(await postCoding(msgs, both), { from: 'nemotron' });
+  assert.deepEqual(await postCoding(msgs, both), { provider: 'nemotron', data: { from: 'nemotron' } });
   assert.equal(calls.length, 1);
 
   for (nvidia of [403, 429, 500]) {
     calls.length = 0;
-    assert.deepEqual(await postCoding(msgs, both), { from: 'deepseek' });
+    assert.deepEqual(await postCoding(msgs, both), { provider: 'deepseek', data: { from: 'deepseek' } });
     assert.equal(calls[1].body.model, 'deepseek-v4-pro');
     assert.deepEqual(calls[1].body.messages, msgs);
     assert.equal(calls[1].body.chat_template_kwargs, undefined);
@@ -48,6 +48,6 @@ test('Coding uses Nemotron first and DeepSeek V4 Pro when NVIDIA refuses (credit
   nvidia = 429; // without a DeepSeek key the user is told to retry
   await assert.rejects(postCoding(msgs, { nvidia: 'n' }), CodingBusy);
   calls.length = 0;
-  assert.deepEqual(await postCoding(msgs, { deepseek: 'd' }), { from: 'deepseek' });
+  assert.equal((await postCoding(msgs, { deepseek: 'd' })).provider, 'deepseek');
   assert.equal(calls.length, 1);
 });

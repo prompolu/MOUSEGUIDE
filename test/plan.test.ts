@@ -19,8 +19,12 @@ test('subscription events trigger a re-check; others are ignored', () => {
 });
 
 test('plan comes from the current subscription statuses', () => {
-  assert.equal(planFor(['canceled', 'active']), 'pro');
-  assert.equal(planFor(['past_due']), 'pro');
-  assert.equal(planFor(['canceled', 'incomplete_expired']), 'free');
-  assert.equal(planFor([]), 'free');
+  const sub = (status: string, price = 'price_pro') => ({ status, prices: [price] });
+  assert.equal(planFor([sub('canceled'), sub('active')], 'price_max'), 'pro');
+  assert.equal(planFor([sub('past_due')], 'price_max'), 'pro');
+  assert.equal(planFor([sub('canceled'), sub('incomplete_expired')], 'price_max'), 'free');
+  assert.equal(planFor([], 'price_max'), 'free');
+  assert.equal(planFor([sub('active', 'price_max')], 'price_max'), 'max');
+  assert.equal(planFor([sub('canceled', 'price_max'), sub('active')], 'price_max'), 'pro'); // moved down from Max
+  assert.equal(planFor([sub('active', 'price_max')]), 'pro'); // Max not set up: no Max
 });

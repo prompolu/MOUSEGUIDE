@@ -117,15 +117,19 @@ test('dashboard stats: totals, daily usage, limit hits, own-key users, recent us
     insert into public.tasks (user_id) select '${ALICE}' from generate_series(1, 5);
     insert into public.own_key_usage (user_id) values ('${BOB}');
     insert into public.app_errors (user_id, version, os, kind, message) values ('${ALICE}', '0.2.0', 'win32', 'crash', 'boom');
-    select public.add_tokens('${ALICE}', 'chat', 25000); -- over the free 20,000, far under the old 300,000
+    insert into public.ai_usage (user_id, kind, cost, tokens) values ('${ALICE}', 'chat', 70000, 25000), ('${BOB}', 'chat', 2500000, 900000);
+    insert into public.profiles (id, plan) values ('${ALICE}', 'max') on conflict (id) do update set plan = 'max';
+    update public.profiles set plan = 'pro' where id = '${BOB}';
+    select public.reserve_usage('${BOB}', 'chat', 0); -- Pro's weekly limit is used up: refused, and counted
   `);
   const s = (await pg.query<{ s: any }>('select public.admin_stats(7) as s')).rows[0].s;
-  assert.deepEqual(s.totals, { users: 2, confirmed: 2, pro: 1, free: 1 });
+  assert.deepEqual(s.totals, { users: 2, confirmed: 2, pro: 1, max: 1, free: 0 });
   assert.equal(s.daily.length, 7);
   const today = s.daily[6];
   assert.equal(today.messages, 35);
   assert.equal(today.guides, 5);
-  assert.equal(today.tokens, 25_000);
+  assert.equal(today.tokens, 925_000);
+  assert.equal(today.cost, 2.57);
   assert.equal(today.limit_hit, 1);
   assert.equal(today.own_key, 1);
   assert.equal(today.active, 2);
@@ -138,45 +142,108 @@ test('dashboard stats: totals, daily usage, limit hits, own-key users, recent us
   assert.equal((await pg.query<{ d: boolean }>("select prosecdef as d from pg_proc where proname = 'admin_stats'")).rows[0].d, true);
 });
 
-const tokensLeft = async (pg: PGlite, u: string) => Number((await pg.query<{ n: string }>('select public.tokens_left($1) as n', [u])).rows[0].n);
+const reserve = async (pg: PGlite, u: string, est = 0, chat = false) =>
+  Number((await pg.query<{ r: string }>('select public.reserve_usage($1, $2, $3, $4) as r', [u, 'chat', est, chat])).rows[0].r);
+const settle = (pg: PGlite, id: number, cost: number, tokens = 0) => pg.query('select public.settle_usage($1, $2, $3)', [id, cost, tokens]);
+const setPlan = (pg: PGlite, u: string, plan: string) =>
+  pg.query('insert into public.profiles (id, plan) values ($1, $2) on conflict (id) do update set plan = excluded.plan', [u, plan]);
+const age = (pg: PGlite, interval: string) => pg.exec(`update public.ai_usage set at = at - interval '${interval}'`);
 
-test('one daily token allowance for chat and live guides: 20k free, 5M Pro, per user, resets each day', async () => {
+test('plans: Free, Pro and Max limits per 4 hours and per week, in µ$', async () => {
   const pg = await db();
-  const chat = async (u: string) => (await pg.query<{ ok: boolean }>('select public.use_chat($1) as ok', [u])).rows[0].ok;
-  assert.equal(await tokensLeft(pg, ALICE), 20_000);
-  assert.equal(await chat(ALICE), true);
-  await pg.query("select public.add_tokens($1, 'chat', 15000)", [ALICE]);
-  assert.equal(await tokensLeft(pg, ALICE), 5_000);
-  await pg.query("select public.add_tokens($1, 'guide', 5000)", [ALICE]);
-  assert.equal(await tokensLeft(pg, ALICE), 0);
-  assert.equal(await chat(ALICE), false);
-  assert.equal(await start(pg, ALICE), null); // the same allowance stops live guides
-  assert.equal(await chat(BOB), true);        // per user
-  assert.ok(await start(pg, BOB));
-  await pg.exec(`insert into public.profiles (id, plan) values ('${ALICE}', 'pro')`);
-  assert.equal(await tokensLeft(pg, ALICE), 4_980_000);
-  assert.ok(await start(pg, ALICE));
-  await pg.exec(`update public.token_usage set day = day - 1`); // yesterday's use doesn't count
-  assert.equal(await tokensLeft(pg, BOB), 20_000);
-  await pg.query("select public.add_tokens($1, 'chat', -50)", [BOB]); // nonsense amounts can't give tokens back
-  assert.equal(await tokensLeft(pg, BOB), 20_000);
-  for (const f of ['tokens_left(uuid)', 'add_tokens(uuid, text, integer)', 'use_chat(uuid)', 'start_task(uuid)']) {
-    assert.equal((await pg.query<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.${f}', 'execute') as ok`)).rows[0].ok, false, f);
-  }
+  const lim = async (p: string) => (await pg.query<any>('select window_cost::int as w, week_cost::int as k from public.plan_limits($1)', [p])).rows[0];
+  assert.deepEqual(await lim('free'), { w: 12_500, k: 62_500 });
+  assert.deepEqual(await lim('pro'), { w: 620_000, k: 1_230_000 });
+  assert.deepEqual(await lim('max'), { w: 2_480_000, k: 4_960_000 });
+  await assert.rejects(setPlan(pg, ALICE, 'ultra')); // only the three plans exist
 });
 
-test('my_usage shows only the signed-in user; profiles change only through update_my_profile', async () => {
+test('the 4-hour limit stops new calls once reached, and frees up as use rolls out of the window', async () => {
   const pg = await db();
-  await pg.query("select public.add_tokens($1, 'chat', 1200)", [ALICE]);
-  await pg.query("select public.add_tokens($1, 'chat', 999)", [BOB]);
+  const id = await reserve(pg, ALICE);
+  assert.ok(id > 0);
+  await settle(pg, id, 12_500, 4000);
+  assert.equal(await reserve(pg, ALICE), -1);
+  assert.ok(await reserve(pg, BOB) > 0); // per user
+  await age(pg, '4 hours 1 minute');
+  assert.ok(await reserve(pg, ALICE) > 0);
+});
+
+test('the weekly limit holds across 4-hour windows, rolls over 7 days, and follows the plan', async () => {
+  const pg = await db();
+  for (let i = 0; i < 5; i++) { await settle(pg, await reserve(pg, ALICE), 12_500); await age(pg, '5 hours'); }
+  assert.equal(await reserve(pg, ALICE), -2); // 62,500 used this week, though the 4-hour window is empty
+  await setPlan(pg, ALICE, 'pro');
+  assert.ok(await reserve(pg, ALICE) > 0);  // upgrading lifts it at once
+  await setPlan(pg, ALICE, 'free');
+  await age(pg, '7 days');
+  assert.ok(await reserve(pg, ALICE) > 0);  // a week later it has rolled out
+});
+
+test('reservations count before the AI answers: parallel calls cannot overspend the week by more than 10%', async () => {
+  const pg = await db();
+  await setPlan(pg, ALICE, 'pro');
+  // Twenty calls at once, each possibly costing $0.20: reserved one at a time under a lock.
+  const burst = () => Promise.all(Array.from({ length: 20 }, () => reserve(pg, ALICE, 200_000)));
+  let ids = await burst();
+  assert.equal(ids.filter((x) => x > 0).length, 4);              // the 4-hour $0.62 is reached after 4 (0.80)
+  assert.ok(ids.filter((x) => x < 0).every((x) => x === -1));
+  await age(pg, '4 hours 1 minute');
+  ids = await burst();
+  assert.equal(ids.filter((x) => x > 0).length, 2);              // the week: 0.80 + 2 x 0.20 = 1.20; a 3rd would pass 1.353
+  assert.ok(ids.filter((x) => x < 0).every((x) => x === -3));
+  const reserved = Number((await pg.query<{ n: string }>('select sum(cost) as n from public.ai_usage')).rows[0].n);
+  assert.ok(reserved <= 1_230_000 * 1.1);
+  await pg.exec('update public.ai_usage set cost = 20000');      // they really cost $0.02 each: the rest comes back
+  assert.ok(await reserve(pg, ALICE, 200_000) > 0);
+});
+
+test('a call that could cost more than the week has left is refused with its own reason, small ones still pass', async () => {
+  const pg = await db();
+  await setPlan(pg, ALICE, 'pro');
+  const id = await reserve(pg, ALICE);
+  await settle(pg, id, 1_100_000);
+  await age(pg, '5 hours');
+  assert.equal(await reserve(pg, ALICE, 300_000), -3); // 1.10 + 0.30 > 1.353
+  assert.ok(await reserve(pg, ALICE, 100_000) > 0);    // 1.10 + 0.10 fits
+});
+
+test('nonsense amounts cannot give budget back; refusals are recorded for the dashboard', async () => {
+  const pg = await db();
+  const id = await reserve(pg, ALICE, -500);
+  await settle(pg, id, -9_000_000, -5);
+  const row = (await pg.query<any>('select cost::int as c, tokens::int as t from public.ai_usage where id = $1', [id])).rows[0];
+  assert.deepEqual(row, { c: 0, t: 0 });
+  await settle(pg, await reserve(pg, ALICE), 20_000);
+  assert.equal(await reserve(pg, ALICE, 0, true), -1);
+  assert.equal((await pg.query<any>('select count(*)::int as n from public.limit_hits')).rows[0].n, 1);
+  assert.equal((await pg.query<any>('select sum(count)::int as n from public.chat_usage')).rows[0].n, 1); // chats still counted
+});
+
+test('only the server can reserve, record or start tasks; users cannot read usage rows', async () => {
+  const pg = await db();
+  for (const f of ['reserve_usage(uuid, text, bigint, boolean)', 'settle_usage(bigint, bigint, bigint)', 'start_task(uuid)', 'plan_limits(text)', 'usage_free_at(uuid, interval, bigint)', 'step_task(uuid, uuid)']) {
+    assert.equal((await pg.query<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.${f}', 'execute') as ok`)).rows[0].ok, false, f);
+  }
+  assert.equal((await pg.query<{ ok: boolean }>(`select has_function_privilege('service_role', 'public.reserve_usage(uuid, text, bigint, boolean)', 'execute') as ok`)).rows[0].ok, true);
+});
+
+test('my_usage shows only the signed-in user: plan, both windows with when they free up, 30 days of tokens', async () => {
+  const pg = await db();
+  await settle(pg, await reserve(pg, ALICE), 12_600, 1200);
+  await settle(pg, await reserve(pg, BOB), 999, 999);
   await pg.exec(`create or replace function auth.uid() returns uuid language sql as $$ select '${ALICE}'::uuid $$`);
   const u = (await pg.query<{ u: any }>('select public.my_usage() as u')).rows[0].u;
-  assert.equal(u.budget, 20000);
-  assert.deepEqual(u.today, { chat: 1200 });
+  assert.equal(u.plan, 'free');
+  assert.equal(u.window.used, 12_600);
+  assert.equal(u.window.limit, 12_500);
+  const freeAt = new Date(u.window.free_at).getTime() - Date.now();
+  assert.ok(freeAt > 3.9 * 3600e3 && freeAt <= 4 * 3600e3, String(freeAt)); // over the limit: frees up in ~4 hours
+  assert.deepEqual([u.week.used, u.week.limit, u.week.free_at], [12_600, 62_500, null]);
   assert.equal(u.days.length, 30);
   assert.equal(u.days[29].chat, 1200);
   const set = async (p: object) => (await pg.query<{ ok: boolean }>('select public.update_my_profile($1) as ok', [JSON.stringify(p)])).rows[0].ok;
-  assert.equal(await set({ display_name: ' Alex ', avatar_color: '#2f5da8', avatar_emoji: '🦊', about: 'Teacher, uses a Mac', plan: 'pro' }), true);
+  assert.equal(await set({ display_name: ' Alex ', avatar_color: '#2f5da8', avatar_emoji: '🦊', about: 'Teacher, uses a Mac', plan: 'max' }), true);
   const row = (await pg.query<any>('select plan, display_name, avatar_color, avatar_emoji, about from public.profiles where id = $1', [ALICE])).rows[0];
   assert.deepEqual(row, { plan: 'free', display_name: 'Alex', avatar_color: '#2f5da8', avatar_emoji: '🦊', about: 'Teacher, uses a Mac' });
   assert.equal(await set({ display_name: 'x'.repeat(51) }), false);
@@ -185,4 +252,5 @@ test('my_usage shows only the signed-in user; profiles change only through updat
   assert.equal(await set({ display_name: '' }), true);
   assert.equal((await pg.query<any>('select display_name from public.profiles where id = $1', [ALICE])).rows[0].display_name, null);
   assert.equal((await pg.query<{ ok: boolean }>(`select has_function_privilege('anon', 'public.update_my_profile(jsonb)', 'execute') as ok`)).rows[0].ok, false);
+  assert.equal((await pg.query<{ ok: boolean }>(`select has_function_privilege('anon', 'public.my_usage()', 'execute') as ok`)).rows[0].ok, false);
 });
