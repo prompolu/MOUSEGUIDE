@@ -29,7 +29,7 @@ const site = http.createServer((req, res) => {
 
 const XSS = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script> <a href="javascript:window.__xss=3">a</a>';
 const sent = [];
-let chatN = 0;
+let chatN = 0, emailConfirmed = true;
 let profileRow = { plan: 'free', display_name: null, avatar_color: null, avatar_emoji: null, about: null, has_photo: false }, photoBytes = null;
 const usageDays = Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(0, 10), chat: i * 1000, guide: i % 2 ? 2000 : 0 }));
 async function mockServer(route) {
@@ -40,6 +40,8 @@ async function mockServer(route) {
   sent.push({ path: u.pathname, body: req.postData() ?? '' });
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const token = `${b64({ alg: 'HS256' })}.${b64({ sub: 'u1', exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated', email: 'web@example.com' })}.sig`;
+  if (u.pathname === '/auth/v1/signup') return json(200, { id: 'u1', aud: 'authenticated', role: '', email: 'web@example.com', app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: {}, identities: [{ id: 'u1' }], created_at: new Date().toISOString() });
+  if (u.pathname === '/auth/v1/token' && !emailConfirmed) return json(400, { code: 400, error_code: 'email_not_confirmed', msg: 'Email not confirmed' });
   if (u.pathname === '/auth/v1/token') return json(200, { access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: 'r', user: { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'web@example.com', app_metadata: { provider: 'email', providers: ['email'] }, user_metadata: {}, created_at: new Date().toISOString() } });
   if (u.pathname === '/auth/v1/settings') return json(200, { external: {} });
   if (u.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
@@ -118,8 +120,17 @@ async function mockServer(route) {
   await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'web-signin.png') });
   await page.check('#agree');
+  // New account whose email carries a link instead of a code: the app signs in once the link has been clicked.
+  emailConfirmed = false;
   await page.fill('#passwordIn', 'correct-horse-battery9');
-  await page.click('#signIn');
+  await page.click('#create');
+  await page.waitForSelector('#codeForm:not(.hidden)');
+  check('creating an account opens the code screen, with an "I clicked the link" button', await page.isVisible('#linkClicked'));
+  await page.click('#linkClicked');
+  await page.waitForFunction(() => /not confirmed yet/.test(document.getElementById('authMsg').textContent));
+  check('before the link is clicked, the button says the email is not confirmed yet', true);
+  emailConfirmed = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus'))); // back from the browser where the link was clicked
   // On the web, signing in lands straight in the chat (no extra "Start" step).
   await page.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
   check('signed in', (await page.textContent('#email')) === 'web@example.com');
