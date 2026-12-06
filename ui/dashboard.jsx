@@ -187,7 +187,7 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
   const chips = [['good', 'Server up'], ai, ['good', 'Website up'], ...(gh ? [run(gh.build, 'Last build'), run(gh.site, 'Last website publish'), ...(gh.releases?.[0] ? [['good', `Latest release ${gh.releases[0].tag_name}`]] : [])] : [])];
   const tiles = [
     ['Users', s.totals.users, `${fmt(s.totals.confirmed)} confirmed · ${fmt(sum('signups'))} new in ${n} days`],
-    ['Pro users', s.totals.pro, `${fmt(s.totals.free)} on the free plan`],
+    ['Paying users', s.totals.pro + (s.totals.max ?? 0), `${fmt(s.totals.pro)} Pro · ${fmt(s.totals.max ?? 0)} Max · ${fmt(s.totals.free)} free`],
     ['Active today', today.active, `at most ${fmt(Math.max(...d.map((x) => x.active)))} a day in ${n} days`],
     ['Messages today', today.messages, `${fmt(sum('messages'))} in ${n} days`],
     ['Live guides today', today.guides, `${fmt(sum('guides'))} in ${n} days`],
@@ -198,8 +198,9 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
     { title: 'Active users', sub: 'People who chatted or ran a live guide', series: [['active', 'Active users']], line: true },
     { title: 'Chat messages', series: [['messages', 'Messages']] },
     { title: 'Live guides', series: [['guides', 'Live guides']] },
-    { title: 'AI tokens used', sub: 'Chat and live guides, free and Pro (own keys not counted)', series: [['tokens', 'Tokens']] },
-    { title: 'People who used up their daily allowance', series: [['limit_hit', 'People']], line: true },
+    { title: 'AI tokens used', sub: 'Chat, live guides and Coding, every plan (own keys not counted)', series: [['tokens', 'Tokens']] },
+    { title: 'AI cost ($)', sub: 'What those tokens cost, at list prices (Nemotron and free Gemini counted as if paid)', series: [['cost', 'Dollars']] },
+    { title: 'People who reached a usage limit', series: [['limit_hit', 'People']], line: true },
     { title: 'People using their own Gemini key', series: [['own_key', 'Own key']] },
     { title: 'Errors reported by the apps', series: [['errors', 'Errors']] },
   ];
@@ -239,7 +240,7 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
         {defs.map((def, i) => <Chart key={`${def.title}${days}`} def={def} d={d} setTip={setTip} i={i} />)}
       </Box>
       {[
-        ['Recent users', <Table id="users" head={['Email', 'Plan', 'Joined', 'Last active', 'Email confirmed']} rows={s.recent_users.map((u) => [u.email ?? '', <Chip key="p" size="small" className={u.plan === 'pro' ? 'badge pro' : 'badge'} color={u.plan === 'pro' ? 'secondary' : 'default'} label={u.plan === 'pro' ? 'Pro' : 'Free'} />, when(u.joined), u.last_active ? day(u.last_active) : 'never', u.confirmed ? 'yes' : 'not yet'])} />],
+        ['Recent users', <Table id="users" head={['Email', 'Plan', 'Joined', 'Last active', 'Email confirmed']} rows={s.recent_users.map((u) => [u.email ?? '', <Chip key="p" size="small" className={u.plan === 'free' ? 'badge' : 'badge pro'} color={u.plan === 'free' ? 'default' : 'secondary'} label={({ pro: 'Pro', max: 'Max' })[u.plan] ?? 'Free'} />, when(u.joined), u.last_active ? day(u.last_active) : 'never', u.confirmed ? 'yes' : 'not yet'])} />],
         ['Latest errors from the apps', <Table id="errors" head={['When', 'Version', 'System', 'Kind', 'Message']} empty="No errors reported." rows={s.recent_errors.map((e) => [when(e.created_at), e.version, e.os, e.kind, { msg: e.message }])} />],
         ['Downloads', <Table id="downloads" head={['Release', 'File', 'Downloads']} empty={gh && !dl ? "GitHub didn't answer (it allows 60 requests an hour). Try Refresh later." : ''}
           rows={dl ? [...dl.map(([tag, file, c]) => [tag, file, { num: fmt(c) }]), ['Total', '', { num: fmt(dl.reduce((t, r) => t + r[2], 0)) }]] : []} />],

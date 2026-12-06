@@ -4,7 +4,7 @@
 //
 //   MG_A_EMAIL=… MG_A_PASS=… MG_B_EMAIL=… MG_B_PASS=… node test/security/live-server.mjs
 //
-// Uses a few AI calls and burns B's free chat allowance for the day (the limit race test).
+// Uses a few AI calls and uses up B's free 4-hour limit (the limit race test).
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -117,16 +117,16 @@ const many = await fn('guide', A.token, { messages: [{ role: 'user', content: [{
 check('API4', '61 screenshots in one task refused', many.status === 400 && many.json?.error === 'too_large', `${many.status} ${many.json?.error}`);
 const chatImgs = await fn('guide', A.token, { mode: 'chat', messages: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ role: i % 2 ? 'assistant' : 'user', text: 'x', ...(i % 2 ? {} : { image: JPEG }) })) });
 check('API4', '4 shared screenshots in one chat refused', chatImgs.status === 400, `${chatImgs.status} ${chatImgs.json?.error}`);
-// Race: 34 messages at once from B, who already used 1 of 30 free messages today.
+// Race: 34 messages at once from B. Each reserves more than a free 4-hour limit, so only the first gets through.
 const race = await Promise.all(Array.from({ length: 34 }, () => fn('guide', B.token, chat('Reply with OK.'))));
 const ok = race.filter((r) => r.status === 200).length, limited = race.filter((r) => r.json?.error === 'chat_limit').length, busy = race.filter((r) => r.json?.error === 'busy').length;
-check('API4', 'daily chat limit holds under 34 parallel requests', ok + busy <= 29 && limited >= 5, `${ok} answered, ${busy} busy, ${limited} refused (limit 30, 1 used before)`);
+check('API4', 'usage limit holds under 34 parallel requests', ok + busy <= 1 && limited >= 33, `${ok} answered, ${busy} busy, ${limited} refused`);
 const reports = await Promise.all(Array.from({ length: 55 }, (_, i) => fn('report', A.token, { version: '0.0.0', os: 'test', kind: 'flood', message: `flood ${i}` })));
 check('API4', 'report flood accepted without errors (cap checked in SQL)', reports.every((r) => r.status === 200), `${reports.filter((r) => r.status === 200).length}/55 ok`);
 
 // ---------- API5: broken function level authorization ----------
 for (const [rpc, args] of [['app_secret', { p_name: 'GEMINI_API_KEY' }], ['start_task', { p_user: A.id }], ['step_task', { p_task: bTask.json?.task_id ?? A.id, p_user: A.id }],
-  ['use_chat', { p_user: B.id }], ['report_error', { p_user: B.id, p_version: '1', p_os: 'x', p_kind: 'x', p_message: 'x', p_stack: '' }]]) {
+  ['reserve_usage', { p_user: B.id, p_kind: 'chat', p_estimate: -1000000 }], ['settle_usage', { p_id: 1, p_cost: 0, p_tokens: 0 }], ['report_error', { p_user: B.id, p_version: '1', p_os: 'x', p_kind: 'x', p_message: 'x', p_stack: '' }]]) {
   const r = await http(`/rest/v1/rpc/${rpc}`, { token: A.token, body: args });
   const r2 = await http(`/rest/v1/rpc/${rpc}`, { body: args });
   check('API5', `private function ${rpc} can't be called by users or anonymously`, ![200, 204].includes(r.status) && ![200, 204].includes(r2.status) && !/AIza|AQ\./.test(r.text + r2.text), `user ${r.status}, anon ${r2.status}`);

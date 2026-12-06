@@ -13,7 +13,7 @@ const mg = window.mg;
 const S = mg.strings;
 
 export const ProChip = () => <Chip label={S.proBadge} size="small" color="secondary" variant="outlined" sx={{ height: 18, fontSize: 10.5, ml: 1, '& .MuiChip-label': { px: 0.75 } }} />;
-// Coding for an account that isn't Pro: what it is, and the way to upgrade (the server refuses it anyway).
+// Coding for a free account: what it is, and the way to upgrade to Pro or Max (the server refuses it anyway).
 export function ProGate({ billing }) {
   return (
     <Stack id="codingPro" role="region" aria-labelledby="codingProTitle" sx={(t) => ({ ...glass(t.palette.mode), borderRadius: '20px', p: 3, alignItems: 'center', textAlign: 'center', gap: 1.25, flex: 'none', ...enter(4, 'rise') })}>
@@ -21,7 +21,10 @@ export function ProGate({ billing }) {
       <Typography id="codingProTitle" component="h2" sx={{ fontWeight: 600, fontSize: 16 }}>{S.codingProTitle}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460 }}>{S.codingProText}</Typography>
       {billing
-        ? <Button id="codingUpgrade" className="btn" variant="contained" color="secondary" sx={{ mt: 0.5 }} onClick={() => mg.invoke('billing:open')}>{S.upgrade}</Button>
+        ? <Stack direction="row" sx={{ gap: 1, mt: 0.5, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <Button id="codingUpgrade" className="btn" variant="contained" color="secondary" onClick={() => mg.invoke('billing:open', { plan: 'pro' })}>{S.upgrade}</Button>
+          <Button id="codingUpgradeMax" className="btn secondary" variant="outlined" color="secondary" onClick={() => mg.invoke('billing:open', { plan: 'max' })}>{S.upgradeMax}</Button>
+        </Stack>
         : mg.platform === 'web' && <Typography id="codingProWeb" variant="body2" color="text.secondary">{S.codingProWeb}</Typography>}
     </Stack>
   );

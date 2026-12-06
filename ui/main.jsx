@@ -303,21 +303,37 @@ function UsageChart({ days }) {
     </Box>
   );
 }
-function Usage({ state }) {
-  const u = state.usage;
-  const used = u ? (u.today.chat ?? 0) + (u.today.guide ?? 0) : 0;
-  const pct = u ? Math.min(100, Math.round((used / u.budget) * 100)) : 0;
+const pctOf = (w) => (w?.limit ? Math.min(100, Math.round((w.used / w.limit) * 100)) : 0);
+// When a window frees up: a time today, or a day and time later in the week.
+const freeAt = (iso) => {
+  const d = new Date(iso);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return d.toLocaleString(undefined, sameDay ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+};
+// One limit (the last 4 hours, or the last 7 days): how much of it is used, and when it frees up once it's reached.
+function Meter({ id, label, w }) {
+  const pct = pctOf(w);
   const [bar, setBar] = useState(reduced() ? pct : 0);
   useEffect(() => { const t = setTimeout(() => setBar(pct), 60); return () => clearTimeout(t); }, [pct]);
+  return (
+    <Box id={id} sx={{ mb: 1.5 }}>
+      <Typography sx={{ fontWeight: 600 }}>{label}</Typography>
+      <LinearProgress className={`meter ${pct >= 100 ? 'full' : ''}`} variant="determinate" value={bar} color={pct >= 100 ? 'error' : 'secondary'}
+        aria-label={label} aria-valuenow={pct} sx={{ height: 10, borderRadius: 5, my: 1, '& .MuiLinearProgress-bar': { borderRadius: 5, transition: 'transform .9s cubic-bezier(.2,.8,.2,1)' } }} />
+      <Typography className="usageDetail" variant="body2" color="text.secondary">
+        {S.usageDetail.replace('{pct}', pct).replace('{when}', w.free_at ? S.usageFreeAt.replace('{time}', freeAt(w.free_at)) : '')}
+      </Typography>
+    </Box>
+  );
+}
+function Usage({ state }) {
+  const u = state.usage;
   if (!u) return <Card id="usageSection" className="hidden" />;
-  const resets = new Date(u.resets_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return (
     <Section id="usageSection" title={S.usageTitle} i={0}>
-      <div id="usageToday" className={hide(!state.ownKey)}>
-        <Typography id="usagePct" sx={{ fontSize: 20, fontWeight: 600 }}>{S.usagePct.replace('{pct}', pct)}</Typography>
-        <LinearProgress id="meter" className={pct >= 100 ? 'full' : ''} variant="determinate" value={bar} color={pct >= 100 ? 'error' : 'secondary'}
-          aria-label={S.usageTitle} aria-valuenow={pct} sx={{ height: 10, borderRadius: 5, my: 1.2, '& .MuiLinearProgress-bar': { borderRadius: 5, transition: 'transform .9s cubic-bezier(.2,.8,.2,1)' } }} />
-        <Typography id="usageDetail" variant="body2" color="text.secondary">{S.usageDetail.replace('{used}', num(used)).replace('{budget}', num(u.budget)).replace('{time}', resets)}</Typography>
+      <div id="usageLimits" className={hide(!(state.ownKey && state.plan === 'free'))}>
+        <Meter id="usageWindow" label={S.usageWindow} w={u.window} />
+        <Meter id="usageWeek" label={S.usageWeek} w={u.week} />
       </div>
       <Typography id="usageHelp" variant="body2" color="text.secondary" sx={{ mt: 1 }}>{state.ownKey ? S.usageOwnKey : S.usageHelp}</Typography>
       <div id="usageChart"><UsageChart days={u.days} /></div>
@@ -388,7 +404,9 @@ function AccountSection({ state, onSignedOut }) {
   const [open, setOpen] = useState(false);
   const [pw, setPw] = useState('');
   const [msg, setMsg] = useState('');
-  const planText = state.ownKey ? S.planOwnKey : state.plan === 'pro' ? S.planPro : S.planFree;
+  const planName = ({ pro: S.planPro, max: S.planMax })[state.plan] ?? S.planFree;
+  const planText = state.ownKey ? S.planOwnKey : planName;
+  const paid = state.plan === 'pro' || state.plan === 'max';
   const del = async (e) => {
     e.preventDefault();
     setMsg('…');
@@ -400,11 +418,16 @@ function AccountSection({ state, onSignedOut }) {
   };
   useEffect(() => { if (open) document.getElementById(state.passwordUser ? 'deletePassword' : 'deleteConfirm')?.focus(); }, [open, state.passwordUser]);
   return (
-    <Section title={<span id="accountTitle">{S.account}</span>} action={<Chip id="planBadge" label={state.ownKey ? S.planOwnKeyShort : state.plan === 'pro' ? S.planPro : S.planFree} color="secondary" size="small" />} i={0}>
+    <Section title={<span id="accountTitle">{S.account}</span>} action={<Chip id="planBadge" label={state.ownKey ? S.planOwnKeyShort : planName} color="secondary" size="small" />} i={0}>
       <Row>
         <Stack direction="row" sx={{ alignItems: "center", gap: 2 }}><UserAvatar profile={state.profile} email={state.email} size={44} /><div><div id="sEmail">{state.email ?? ''}</div><Typography id="sPlan" variant="body2" color="text.secondary">{planText}</Typography></div></Stack>
         <Stack direction="row" sx={{ gap: 1 }}>
-          <Button id="billing" className={`btn ${hide(state.billingEnabled)}`} variant="contained" color="secondary" onClick={() => mg.invoke('billing:open')}>{state.plan === 'pro' ? S.manage : S.upgrade}</Button>
+          {paid
+            ? <Button id="billing" className={`btn ${hide(state.billingEnabled)}`} variant="contained" color="secondary" onClick={() => mg.invoke('billing:open')}>{S.manage}</Button>
+            : <>
+              <Button id="billing" className={`btn ${hide(state.billingEnabled)}`} variant="contained" color="secondary" onClick={() => mg.invoke('billing:open', { plan: 'pro' })}>{S.upgrade}</Button>
+              <Button id="billingMax" className={`btn secondary ${hide(state.billingEnabled)}`} variant="outlined" color="secondary" onClick={() => mg.invoke('billing:open', { plan: 'max' })}>{S.upgradeMax}</Button>
+            </>}
           <Button id="signOut" className="btn secondary" variant="outlined" onClick={async () => { await mg.invoke('auth:signout'); onSignedOut(); }}>{S.signOut}</Button>
         </Stack>
       </Row>
@@ -881,7 +904,7 @@ const inlineLink = { background: 'none', border: 0, p: 0, font: 'inherit', color
 const usagePct = (state) => {
   const u = state.usage;
   if (!u || state.ownKey) return null;
-  return Math.min(100, Math.round((((u.today.chat ?? 0) + (u.today.guide ?? 0)) / u.budget) * 100));
+  return Math.max(pctOf(u.window), pctOf(u.week)); // the limit closest to being reached
 };
 function Ring({ pct, size = 40, color, track, text }) {
   return (
@@ -1287,7 +1310,8 @@ function App() {
 
   const chatting = !!thread && (thread.messages.length > 0 || thread.agent?.messages.length > 0 || thread.pending);
   const agentOn = coding && (!thread || !!thread.agent); // Coding with the agent (older Coding chats stay plain chats)
-  const locked = coding && state.plan !== 'pro'; // Coding is part of Pro: earlier conversations can still be read
+  const paid = state.plan === 'pro' || state.plan === 'max';
+  const locked = coding && !paid; // Coding is part of Pro and Max: earlier conversations can still be read
   const name = state.profile?.display_name;
   const greet = name ? `${greeting()}, ${name}` : greeting();
   let typeFrom = Infinity; // messages from this index on arrived while you were looking: they are written out
@@ -1317,7 +1341,7 @@ function App() {
               </Tooltip>
             )}
           </Stack>
-          <SideNav view={view} cat={cat} go={(v, c) => go(v, c, true)} coding={coding} section={section} newChat={newChat} slim={slim} pro={state.plan === 'pro'} />
+          <SideNav view={view} cat={cat} go={(v, c) => go(v, c, true)} coding={coding} section={section} newChat={newChat} slim={slim} pro={paid} />
           {slim ? <Box sx={{ flex: 1 }} /> : view === 'settings'
             ? <CategoryList state={state} cat={cat} pick={(k) => { setCat(k); setMenuOpen(false); }} />
             : <ConvList state={state} current={current} chatOpen={chatting} openConv={openConv} newChat={newChat} coding={coding} />}

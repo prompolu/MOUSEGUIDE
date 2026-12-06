@@ -159,7 +159,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         c.messages.pop(); // unanswered: the user can send it again
         c.pending = false;
         c.draft = text;
-        c.error = S[{ chat_limit: 'chatLimit', busy: 'busy', network: 'network', bad_key: 'badKey', pro_only: 'codingProOnly' }[code] ?? 'serverError'];
+        c.error = S[{ chat_limit: 'chatLimit', limit_big: 'limitBig', busy: 'busy', network: 'network', bad_key: 'badKey', pro_only: 'codingProOnly' }[code] ?? 'serverError'];
       });
     }
     changed(id);
@@ -232,7 +232,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       },
     };
   }
-  const agentError = (e) => S[{ chat_limit: 'chatLimit', busy: 'busy', network: 'network', too_long: 'agentTooLong', pro_only: 'codingProOnly' }[e instanceof GuideError ? e.code : 'network'] ?? 'serverError'];
+  const agentError = (e) => S[{ chat_limit: 'chatLimit', limit_big: 'limitBig', busy: 'busy', network: 'network', too_long: 'agentTooLong', pro_only: 'codingProOnly' }[e instanceof GuideError ? e.code : 'network'] ?? 'serverError'];
   // This browser's storage is small: long tool output and written files are shortened in the stored copy.
   const persist = (id) => { const l = lives.get(id); if (l) update(id, (c) => { c.agent = agent.storable(l.state, 2000, 4000); c.error = l.error; c.draft = l.draft; c.pending = false; }); };
   const timers = new Map();
@@ -347,7 +347,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       let plan = null, profile = null, usage = null;
       if (e) {
         const { data } = await sb.from('profiles').select('plan, display_name, avatar_color, avatar_emoji, about, has_photo').maybeSingle();
-        plan = data?.plan === 'pro' ? 'pro' : 'free';
+        plan = data?.plan === 'pro' || data?.plan === 'max' ? data.plan : 'free';
         profile = { display_name: data?.display_name ?? null, avatar_color: data?.avatar_color ?? null, avatar_emoji: data?.avatar_emoji ?? null, about: data?.about ?? null, photo: data?.has_photo ? await photo(session.user.id) : null };
         usage = (await sb.rpc('my_usage')).data ?? null;
       }

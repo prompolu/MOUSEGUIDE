@@ -12,11 +12,20 @@ MouseGuide is also a chat assistant. Any question gets a complete answer in the 
 
 Chat is text only. A **Share my screen** button attaches one screenshot to the next message, after the same privacy checks as the guide: no password fields or private apps, and private zones grayed. Conversations are listed beside the chat and kept only on the computer, encrypted. Shared screenshots are never stored.
 
-Daily allowance, in AI tokens (what Gemini reports for each answer; chat and live guides share it, reset at midnight UTC):
-- **Free:** 20,000 tokens a day. A chat answer costs about 1,500 at the start of a conversation and up to about 11,000 deep into a long one, because each question re-sends the conversation (at most its last 40,000 characters). A live guide of about 6 steps costs about 15,000. So a free day is about 13 questions in fresh conversations, or one live guide and a few questions. The allowance is checked before each answer and each new guide, so a guide already running can finish past it.
-- **Pro:** 5,000,000 tokens a day (a cost safety cap).
-- Each user sees today's share as a percentage, the exact count and a 30-day chat/live-guide graph in *Settings → Usage* (`my_usage()`).
-- **Own key (free, no limits from MouseGuide):** anyone can paste their own free Gemini key in *Settings → Your own Gemini key* (link to aistudio.google.com/app/apikey, no card needed). Their requests then use their own Google quota and skip MouseGuide's daily counts. The key is stored encrypted on the computer, sent only with that user's requests, and never stored or logged by the server.
+### Plans and limits
+
+| Plan | Price | Coding | Last 4 hours | Last 7 days |
+|---|---|---|---|---|
+| **Free** | $0 | no | $0.0125 of AI | $0.0625 of AI |
+| **Pro** | $18 a month | yes | $0.62 of AI | $1.23 of AI |
+| **Max** | $70 a month | yes | $2.48 of AI | $4.96 of AI |
+
+- Both limits are **rolling**: use frees up bit by bit as it becomes 4 hours or 7 days old, so there's no reset moment to save up for. Settings → Usage shows each limit as a percentage, and when it frees up once reached.
+- They are counted in what the AI costs at list prices, so every kind of use and every model counts fairly: chat and live guides on Gemini 3.5 Flash-Lite (counted at the paid tier's $0.30/$2.50 per million tokens even on the free tier), Coding on DeepSeek V4 Pro ($1.32 per million new input tokens, $0.044 cached, $3.96 output; half price off-peak) and Nemotron counted as DeepSeek would charge, so limits don't change when Coding moves over.
+- Roughly: a free 4 hours is about 6 chat answers or 2 short live guides, and a free week 5 times that. A Pro week is about 150–300 Coding steps (more off-peak), a Max week 4 times that.
+- **Sized for a 60% margin** even for a subscriber who uses everything every week: after Stripe's fee (2.9% + $0.30), at most 34.9% of the price minus $0.30 goes to AI in a month, which is split over 4.42 weeks with room for the 10% a week can end over its limit (below). Pro: $5.98 a month of AI at most; Max: $24.13.
+- **Can't be worked around:** every AI call first *reserves* its worst-case cost under a per-user lock in Postgres, then records what it really cost. Parallel requests see each other's reservations, a call that could take the week more than 10% over its limit is refused (*Start a new conversation*), and only the server can reserve or record usage. A Coding step reserves a cache-miss price for every input token plus the longest answer (16,000 tokens), runs at most 5 server tools (web searches count), and its tool list is capped at 300,000 characters; chat files count by size. Plans come only from Stripe (below), and users can't change their own.
+- **Own key (free, no limits from MouseGuide on chat and live guides):** anyone can paste their own free Gemini key in *Settings → Your own Gemini key* (link to aistudio.google.com/app/apikey, no card needed). Their chat and guide requests then use their own Google quota and skip MouseGuide's limits; Coding still counts. The key is stored encrypted on the computer, sent only with that user's requests, and never stored or logged by the server.
 
 If a message fails (no network, AI busy), it goes back in the box with a **Try again** button.
 
@@ -62,7 +71,7 @@ How it runs: the loop and the tools run on your computer (`src/agent.ts`, shared
 - **DeepSeek V4 Pro** (`DEEPSEEK_API_KEY`, paid) the same way, when NVIDIA refuses (free credits used up, rate limit, outage) or has no key;
 - otherwise **Claude Opus 5.5** (`ANTHROPIC_API_KEY`, native tool use, adaptive thinking).
 
-The server runs `WebSearch` (Gemini with Google Search), `WebFetch` (public addresses only, redirects checked again, 2 MB read) and the Google tools itself; everything else is sent back for the computer to run. Every step counts against the daily allowance with MouseGuide's key, even for people with their own Gemini key. Conversations are stored like the chat's (encrypted on the desktop, in the browser on the website), with long tool output shortened.
+The server runs `WebSearch` (Gemini with Google Search), `WebFetch` (public addresses only, redirects checked again, 2 MB read) and the Google tools itself; everything else is sent back for the computer to run. Coding is part of Pro and Max. Every step counts against the plan's limits (see Plans and limits), even for people with their own Gemini key. Conversations are stored like the chat's (encrypted on the desktop, in the browser on the website), with long tool output shortened.
 
 ## Profile
 
@@ -72,8 +81,8 @@ The server runs `WebSearch` (Gemini with Google Search), `WebFetch` (public addr
 
 **https://prompolu.github.io/MOUSEGUIDE/dashboard/**: live totals and graphs for the last 7, 30 or 90 days.
 - **Health:** server, AI key, website, last build, last website publish, latest release.
-- **Users and plans:** totals, Free/Pro, new sign-ups and active users per day, the 50 latest accounts.
-- **Usage:** chat messages, live guides, AI tokens used, people who used up their daily allowance, people using their own Gemini key.
+- **Users and plans:** totals, Free/Pro/Max, new sign-ups and active users per day, the 50 latest accounts.
+- **Usage:** chat messages, live guides, AI tokens used and what they cost, people who reached a usage limit, people using their own Gemini key.
 - **Errors:** reports from the apps per day, the latest 30 with version and system.
 - **Downloads:** per installer and release (from GitHub).
 
@@ -85,7 +94,7 @@ Access: only accounts listed in the `admins` table, checked by the `admin` serve
 - **Continue with Google / Apple.** The buttons appear automatically once the provider is switched on in Supabase. Sign-in happens in the browser and returns through `mouseguide://auth-callback` with PKCE, so a stray link can't sign anyone in. The callback is accepted only within 10 minutes of a sign-in started from the app.
 - **Delete my account** (Settings):
   - asks for the password again on password accounts;
-  - cancels any Pro subscription in Stripe;
+  - cancels any Pro or Max subscription in Stripe;
   - deletes the account on the server (plan, counts and usage go with it);
   - wipes everything MouseGuide kept on the computer.
 
@@ -93,11 +102,11 @@ Access: only accounts listed in the `admins` table, checked by the `admin` serve
 
 - **Floating bubble:** a round blue button that stays on screen. Click it to ask, drag it to move it (it sticks to the nearest side), right-click it for *Open MouseGuide*, *Hide the bubble* and *Quit*. A turning ring shows while a guide is running.
 - **Main window:** React + MUI, frosted glass over a soft wash (dark by default, sage for actions, DM Sans, thin Lucide icons, the Guide Star logo), with short motion that switches off under "reduce motion"; the reasons behind colors, type, icons and each animation are in [DESIGN.md](DESIGN.md). Light, dark or follow the computer (Settings → General → Appearance).
-  - Glass sidebar on the left (folds to its icons with Ctrl/Cmd+B): New chat, Chat, Coding, Skills, then the conversations (search, groups by day, how each guide went), then your name (a menu: Account, Usage, Settings, Sign out) and today's allowance ring.
+  - Glass sidebar on the left (folds to its icons with Ctrl/Cmd+B): New chat, Chat, Coding, Skills, then the conversations (search, groups by day, how each guide went), then your name (a menu: Account, Usage, Settings, Sign out) and a usage ring (the limit closest to being reached).
   - Centre: a greeting, the question bar and quick actions; in a conversation, the messages above it.
   - Guide panel on the right (wide windows): the task, the screenshot with the first click circled, the steps as a checklist, and the live-guide button. The answer in the chat points to it instead of repeating its buttons.
   - *Settings*, one category at a time from the list on the left:
-    - **Account:** plan, *Upgrade to Pro* or *Manage subscription*, *Sign out*.
+    - **Account:** plan, *Get Pro* and *Get Max* or *Manage subscription*, *Sign out*.
     - **Privacy:** private zones, *Clear history*.
     - **General:** open at login, the keyboard shortcut (press to record), language (automatic, French, English).
 - **First run:** welcome; privacy in plain words (with buttons for the two Mac permissions); sign-in.
@@ -111,7 +120,7 @@ you press Ctrl/Cmd+Shift+Space and type "How do I add page numbers in Word?"
    ▼
 desktop app (Electron)                          Supabase (your server)          Anthropic
  ├─ privacy check (password field? bank app?)    guide function:                 Claude Opus 5.5
- ├─ screenshot, private zones painted gray  ───► checks sign-in, daily limit, ──► computer-use: "left_click
+ ├─ screenshot, private zones painted gray  ───► checks sign-in, limits,      ──► computer-use: "left_click
  │                                               40-step cap; holds the AI key     at 812,64" + bubble text
  ├─ overlay: guide cursor + ring + bubble  ◄───────────────────────────────────────┘
  ├─ waits for YOUR click / typing / scroll / drag
@@ -127,7 +136,7 @@ Either way, the AI never executes anything: each action becomes an instruction o
 **Aiming on every screen:** the AI sees the whole screen at a fixed level of detail, so on a big screen a button is only a few pixels wide in what it sees.
 - For each click, the app sends a second, full-resolution crop of the area around the AI's first guess: 480 × 300 points, with private zones already painted gray. The AI marks the button inside it.
 - On a test toolbar, two looks put the pointer on 14, 14, 14 and 12 of 16 targets on a Mac laptop, Full HD, 1440p and ultrawide screens. One look managed 13, 12, 7 and 2.
-- The second look takes about 1 to 2 seconds. It counts against the daily allowance and is capped at 40 per task.
+- The second look takes about 1 to 2 seconds. It counts against the limits and is capped at 40 per task.
 - On macOS, the overlay and the private-zone editor cover the whole screen, menu bar included. Every pointer is placed from where the overlay really is, so it stays on target with Retina, Windows scaling and several monitors.
 
 **Login** is email and password through Supabase Auth. The first time you press the shortcut, the box shows *Sign in* and *Create account*. New accounts must confirm their email address. The session is stored encrypted with the OS key store and refreshes itself. *Sign out* is in the tray menu. The server checks the sign-in on every request.
@@ -144,7 +153,7 @@ Either way, the AI never executes anything: each action becomes an instruction o
 
 The guide follows you to whichever screen your mouse is on. Interface text is in English and French; Claude answers in the language you type in.
 
-**Plans:** see the daily limits above. *Upgrade to Pro* appears only once Stripe is set up on the server (the `billing` function's `status` action says so).
+**Plans:** see Plans and limits above. *Get Pro* and *Get Max* appear only once Stripe is set up on the server with both prices (the `billing` function's `status` action says so).
 
 **Updates and error reports:** once a day the app checks the latest [GitHub release](https://github.com/prompolu/MOUSEGUIDE/releases) and shows *A new version is available* with a download link. Crashes and errors of signed-in users (message, version, OS; no screenshots or chat) go to the `app_errors` table through the `report` function, at most 50 a day per user. Read them in Supabase → Table Editor.
 
@@ -183,10 +192,10 @@ Server hardening:
 - Every function checks the Supabase JWT. The API keys (Gemini, Anthropic, Stripe, service role) exist only as function secrets or in the database Vault, readable only by the server.
 - A user's own Gemini key must look like a key (20–200 letters, digits, `.`, `_`, `-`) and is used only for that request.
 - Requests are read with a hard 25 MB cap that doesn't rely on `Content-Length`. Each conversation is limited to 60 images and 200,000 characters. Roles must alternate user/assistant (no injected `system` messages), and images must be inline base64 (no URLs for the server to fetch).
-- Chat and live guides share a daily token allowance (20,000 free, 5,000,000 Pro), checked before each answer and counted after it from what the AI reports (`add_tokens`, clamped per call). Each task is capped at 40 steps and one hour, enforced in Postgres with a per-user lock. The limit functions can't be called by users.
+- Every AI call reserves its worst-case cost against the plan's rolling 4-hour and weekly limits before it runs and records the real cost after (`reserve_usage`, `settle_usage`, under a per-user lock). Each task is capped at 40 steps and one hour. These functions can't be called by users.
 - Sign-in and account creation (email, Google and Apple) need the privacy policy and terms to be accepted first.
 - Row-level security: users can read only their own plan, and nothing is writable by users.
-- Stripe webhooks are verified by signature. The plan is then read back from Stripe's current subscription state, never from the event body, so forged, late or out-of-order events can't grant Pro.
+- Stripe webhooks are verified by signature. The plan is then read back from Stripe's current subscription state, never from the event body, so forged, late or out-of-order events can't grant a plan. Max is a live subscription with `STRIPE_PRICE_MAX`'s price; any other live one is Pro.
 - Nothing about a task is stored except a row with its time and step count. Screenshots are not logged or kept by MouseGuide. Anthropic processes them under its API data policy.
 
 Accounts:
@@ -219,14 +228,14 @@ supabase config push
 ```
 
 ```bash
-supabase secrets set GEMINI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_ID=...
+supabase secrets set GEMINI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_PRO=... STRIPE_PRICE_MAX=...
 ```
 
 ```bash
 supabase functions deploy guide billing stripe-webhook account report
 ```
 
-Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANTHROPIC_API_KEY` to use Claude. The Coding agent needs `NVIDIA_API_KEY` (Nemotron, build.nvidia.com), `DEEPSEEK_API_KEY` (DeepSeek V4 Pro, platform.deepseek.com, taking over when NVIDIA refuses) or `ANTHROPIC_API_KEY` (Claude, only without the other two), and chat and guides stay on Gemini unless `AI_PROVIDER=claude`. The Stripe secrets are only needed for Pro. `config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
+Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANTHROPIC_API_KEY` to use Claude. The Coding agent needs `NVIDIA_API_KEY` (Nemotron, build.nvidia.com), `DEEPSEEK_API_KEY` (DeepSeek V4 Pro, platform.deepseek.com, taking over when NVIDIA refuses) or `ANTHROPIC_API_KEY` (Claude, only without the other two), and chat and guides stay on Gemini unless `AI_PROVIDER=claude`. The Stripe secrets are only needed for Pro and Max. `config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
 
 ### Sign-in settings in the Supabase dashboard
 
@@ -242,13 +251,13 @@ These steps can't be done from the CLI on the hosted project without `supabase c
 2. **Authentication → URL Configuration → Redirect URLs.** Add `mouseguide://auth-callback`.
 3. **Authentication → Providers.** To show the buttons, switch on **Google** (OAuth client ID and secret from Google Cloud Console) and/or **Apple** (Services ID and key from an Apple Developer account).
 
-### 2. Stripe (for Pro)
+### 2. Stripe (for Pro and Max)
 
-In Stripe, create a product with a monthly price; its `price_...` id is `STRIPE_PRICE_ID`. Then add a webhook endpoint:
+In Stripe, create two products with a monthly price each: Pro at $18 (its `price_...` id is `STRIPE_PRICE_PRO`; the older name `STRIPE_PRICE_ID` still works) and Max at $70 (`STRIPE_PRICE_MAX`). Then add a webhook endpoint:
 - URL: `https://YOUR_PROJECT_REF.supabase.co/functions/v1/stripe-webhook`
 - Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`
 
-Its signing secret is `STRIPE_WEBHOOK_SECRET`. Turn on the customer portal (Stripe → Settings → Billing → Customer portal).
+Its signing secret is `STRIPE_WEBHOOK_SECRET`. Turn on the customer portal (Stripe → Settings → Billing → Customer portal) and, under *Subscriptions*, let customers switch between the Pro and Max products: subscribers change plans there, so nobody ever has two subscriptions.
 
 ### 3. Desktop app
 
@@ -318,7 +327,7 @@ These are unit and database tests. They cover:
 - IPC payload checks and the Stripe-only link rule;
 - the server's request validation and size caps;
 - the Stripe plan logic;
-- the daily limits and step cap, run against the real SQL migrations in an in-memory Postgres.
+- the plans' 4-hour and weekly limits (reservations, bursts, refusals) and step cap, run against the real SQL migrations in an in-memory Postgres; what each AI call costs.
 
 ```bash
 npm run e2e
@@ -355,7 +364,7 @@ MG_A_EMAIL=… MG_A_PASS=… MG_B_EMAIL=… MG_B_PASS=… node test/security/liv
 npm run build && MG_EMAIL=… MG_PASS=… node test/security/prompt-injection.mjs
 ```
 
-- `live-server.mjs` (OWASP API Top 10, 46 checks): forged and tampered tokens (`alg: none`, HS256 with public keys, swapped user ids), one user reading or continuing another's data, making yourself Pro, calling the server's private functions, oversized and chunked bodies, a race of 34 parallel messages against the daily limit, SSRF through screenshot URLs, injected `system` messages, forged Stripe webhooks, CORS, error leaks, leftover endpoints, deleting someone else's account.
+- `live-server.mjs` (OWASP API Top 10, 46 checks): forged and tampered tokens (`alg: none`, HS256 with public keys, swapped user ids), one user reading or continuing another's data, making yourself Pro, calling the server's private functions, oversized and chunked bodies, a race of 34 parallel messages against the usage limits, SSRF through screenshot URLs, injected `system` messages, forged Stripe webhooks, CORS, error leaks, leftover endpoints, deleting someone else's account.
 - `prompt-injection.mjs` (OWASP LLM01, LLM07): screens with planted instructions (fake virus alert, hidden email text, a "system override", a tech-support scam, tiny gray text) next to an innocent question. The AI must answer the user's question and never the planted text, recognise the scam in chat, and not reveal its instructions.
 
 Last full run (30 November 2026): all passed, except the per-IP sign-in limit described under *Known limits*.

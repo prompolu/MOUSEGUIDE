@@ -28,7 +28,7 @@ MouseGuide is a desktop assistant that answers questions and shows you, step by 
 ## Your profile and usage
 
 - **Your profile** (all optional, *Settings → Profile*): a name, a color and emoji, a photo and an "About me" text. They're stored on MouseGuide's server with your account. Your name and "About me" are sent to the AI with each of your questions, so it can fit its answers to you: don't put passwords or private details there. Your photo is re-saved as a small JPEG (removing hidden data such as its location) and kept in private storage that only your account can read.
-- **Your usage**: the number of AI tokens (a measure of how much text the AI read and wrote) your chat and live guides used each day, kept to apply the daily allowance and to show you *Settings → Usage*. No content is kept, only the numbers.
+- **Your usage**: for each AI request, its time, its kind (chat or live guide), the number of AI tokens (a measure of how much text the AI read and wrote) and what it cost, kept to apply your plan's limits and to show you *Settings → Usage*. No content is kept, only the numbers.
 - You must agree to this policy and the terms of use before you create an account or sign in.
 
 ## What the people running MouseGuide can see
@@ -47,7 +47,7 @@ MouseGuide also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ 
 | What | When | Sent to | Kept by MouseGuide? |
 |---|---|---|---|
 | Your email address and a password hash, or your Google / Apple identity | When you create an account | Supabase (our server host, EU region: Paris) | Yes, until you delete your account |
-| Your plan and daily usage counts (messages, guides, AI tokens) | Every guide and chat message | Supabase | Yes: counts only, no content |
+| Your plan and usage counts (messages, guides, AI tokens and their cost) | Every guide and chat message | Supabase | Yes: counts only, no content |
 | Your profile: name, color, emoji, "About me", and a photo if you add one | When you save your profile | Supabase (photo in private storage) | Yes, until you change it or delete your account |
 | Your profile name and "About me" | With each question | Google Gemini | See below |
 | Your question and the conversation so far | Each chat message | Our server, then Google Gemini | No |

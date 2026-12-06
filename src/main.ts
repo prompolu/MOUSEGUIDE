@@ -262,10 +262,11 @@ const coderUi: coder.CoderUi = {
 
 // ---------- account, settings, permissions ----------
 
-async function openBilling() {
+// Checkout for the plan asked for (Pro or Max); a subscriber gets the portal, to switch plans or cancel there.
+async function openBilling(want: unknown) {
   try {
     const plan = await backend.plan();
-    const url = await backend.billingUrl(plan === 'pro' ? 'portal' : 'checkout');
+    const url = await backend.billingUrl(plan === 'free' ? 'checkout' : 'portal', want === 'max' ? 'max' : 'pro');
     if (!isStripeUrl(url)) throw new Error(`refusing to open ${url}`);
     await shell.openExternal(url);
   } catch (e) {
@@ -553,7 +554,7 @@ ipcMain.handle('connector:disconnect', async (e) => {
   await backend.disconnectGoogle().catch(() => undefined);
 });
 ipcMain.handle('history:clear', async (e) => { if (from(e, mainWin)) { coder.stopAll(); await chat.clear(); await store.set('history', undefined); } });
-ipcMain.handle('billing:open', (e) => (from(e, mainWin) ? openBilling() : undefined));
+ipcMain.handle('billing:open', (e, d) => (from(e, mainWin) ? openBilling(d?.plan) : undefined));
 ipcMain.handle('zones:open', (e) => { if (from(e, mainWin)) openZones(); });
 ipcMain.handle('settings:set', (e, d) => (from(e, mainWin) && d ? setSetting(d.key, d.value) : { ok: false }));
 ipcMain.handle('link:open', async (e, url) => {

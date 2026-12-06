@@ -46,7 +46,7 @@ async function mockServer(route) {
   if (u.pathname === '/auth/v1/settings') return json(200, { external: {} });
   if (u.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
   if (u.pathname.startsWith('/rest/v1/profiles')) return json(200, profileRow);
-  if (u.pathname === '/rest/v1/rpc/my_usage') return json(200, { budget: 300000, today: { chat: 90000, guide: 30000 }, days: usageDays, resets_at: new Date(Date.now() + 36e5).toISOString() });
+  if (u.pathname === '/rest/v1/rpc/my_usage') return json(200, { plan: 'free', window: { used: 12500, limit: 12500, free_at: new Date(Date.now() + 36e5).toISOString() }, week: { used: 25000, limit: 62500, free_at: null }, days: usageDays });
   if (u.pathname === '/rest/v1/rpc/update_my_profile') {
     const { p } = JSON.parse(req.postData());
     for (const k of Object.keys(p)) profileRow[k] = p[k] === '' ? null : p[k];
@@ -337,8 +337,10 @@ async function mockServer(route) {
   // ---------- usage and profile ----------
   await page.click('#usageRing');
   check('the rail\'s usage ring opens the usage page', await page.isVisible('#usageSection'));
-  check('usage: today\'s share of the allowance', (await page.textContent('#usagePct')).startsWith('40%') && (await page.getAttribute('#meter', 'aria-valuenow')) === '40'
-    && /120,000 of 300,000 tokens/.test(await page.textContent('#usageDetail')), await page.textContent('#usageDetail'));
+  const win = await page.textContent('#usageWindow .usageDetail'), week = await page.textContent('#usageWeek .usageDetail');
+  check('usage: the 4-hour limit is reached and says when it frees up; the week is 40% used', win.startsWith('100% used · frees up at')
+    && (await page.getAttribute('#usageWindow .meter', 'aria-valuenow')) === '100' && week === '40% used' && (await page.getAttribute('#usageWeek .meter', 'aria-valuenow')) === '40', `${win} | ${week}`);
+  check('the rail ring shows the limit closest to being reached', (await page.getAttribute('#usageRing', 'aria-label')).startsWith('100%'));
   const bars = await page.$$eval('#usageChart svg rect', (r) => ({ chat: r.filter((x) => x.classList.contains('s1')).length, guide: r.filter((x) => x.classList.contains('s2')).length }));
   check('usage: 30 days of chat and live-guide bars, numbers in a table', bars.chat === 29 && bars.guide === 15 && (await page.locator('#usageChart tbody tr').count()) === 29, JSON.stringify(bars));
   await page.click('[data-cat="profile"]');
