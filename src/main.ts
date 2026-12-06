@@ -499,7 +499,7 @@ ipcMain.handle('chat:send', (e, d) => {
   if (!from(e, mainWin) || !text) return null;
   const files = cleanAttachments(d.files);
   if (!files) return null;
-  return chat.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, d.share === true, chatUi, files);
+  return chat.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, d.share === true, chatUi, files, d.coding === true);
 });
 ipcMain.handle('chat:choose', (e, d) => {
   if (!from(e, mainWin) || !Number.isInteger(d?.index) || (d.choice !== 'live' && d.choice !== 'written')) return;

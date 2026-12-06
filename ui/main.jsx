@@ -12,6 +12,7 @@ import AddIcon from '@mui/icons-material/Add';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import ChatIcon from '@mui/icons-material/ChatOutlined';
+import CodeIcon from '@mui/icons-material/Code';
 import CheckIcon from '@mui/icons-material/Check';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import CloseIcon from '@mui/icons-material/Close';
@@ -883,14 +884,15 @@ const RailItem = ({ id, Icon, label, on, onClick }) => (
     <Icon sx={{ transition: 'transform .2s', ...(on ? { transform: 'scale(1.08)' } : {}) }} />{label}
   </ButtonBase>
 );
-function Rail({ state, view, cat, go }) {
+function Rail({ state, view, cat, go, coding, section }) {
   const pct = usagePct(state);
   const who = state.profile?.display_name || state.email || '';
   const mode = useTheme().palette.mode;
   return (
     <Stack component="nav" aria-label={S.menu} sx={{ width: 76, flex: 'none', bgcolor: COLORS[mode].rail, alignItems: 'center', gap: 1, pt: `${TOP + 19}px`, pb: 2 }}>
       <Logo size={34} sx={{ marginBottom: 6 }} />
-      <RailItem id="chatNav" Icon={ChatIcon} label={S.navChat} on={view === 'home'} onClick={() => go('home')} />
+      <RailItem id="chatNav" Icon={ChatIcon} label={S.navChat} on={view === 'home' && !coding} onClick={() => section(false)} />
+      <RailItem id="codingNav" Icon={CodeIcon} label={S.navCoding} on={view === 'home' && coding} onClick={() => section(true)} />
       <RailItem id="skillsNav" Icon={ExtensionIcon} label={S.skillsTitle} on={view === 'settings' && cat === 'skills'} onClick={() => go('settings', 'skills')} />
       <RailItem id="settingsNav" Icon={SettingsIcon} label={S.settings} on={view === 'settings' && cat !== 'skills'} onClick={() => go('settings', cat === 'skills' ? 'account' : cat)} />
       <Box sx={{ flex: 1 }} />
@@ -930,16 +932,17 @@ const rowSx = (on) => ({
 const groupSx = { display: 'block', fontSize: 12, fontWeight: 600, color: 'text.secondary', pt: 1.5, pb: 0.5 };
 const pill = { '& .MuiOutlinedInput-root': { borderRadius: 99, bgcolor: 'background.paper' } };
 
-function ConvList({ state, current, chatOpen, openConv, newChat }) {
+function ConvList({ state, current, chatOpen, openConv, newChat, coding }) {
   const [q, setQ] = useState('');
   const words = q.trim().toLowerCase();
-  const rows = state.conversations.filter((c) => !words || c.title.toLowerCase().includes(words));
+  const mine = state.conversations.filter((c) => !!c.coding === coding); // Chat and Coding each list their own
+  const rows = mine.filter((c) => !words || c.title.toLowerCase().includes(words));
   const groups = ['groupToday', 'groupYesterday', 'groupWeek', 'groupOlder'].map((g) => [g, rows.filter((c) => groupOf(c.updated) === g)]).filter(([, l]) => l.length);
   let n = 0;
   return (
     <>
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: 40, pb: 1.5 }}>
-        <Typography variant="h4" component="h2" sx={{ fontSize: 26, lineHeight: 1 }}>{S.chatsTitle}</Typography>
+        <Typography id="listTitle" variant="h4" component="h2" sx={{ fontSize: 26, lineHeight: 1 }}>{coding ? S.codingTitle : S.chatsTitle}</Typography>
         <Button id="new" className="btn" variant="contained" color="secondary" size="small" startIcon={<AddIcon />} onClick={newChat}><span id="newLabel">{S.newChat}</span></Button>
       </Stack>
       <Box sx={{ pb: 1 }}>
@@ -962,7 +965,7 @@ function ConvList({ state, current, chatOpen, openConv, newChat }) {
             );
           }),
         ])}
-        {!rows.length && <Typography component="li" className="empty" variant="body2" color="text.secondary" sx={{ py: 1 }}>{state.conversations.length ? S.noMatch : S.noHistory}</Typography>}
+        {!rows.length && <Typography component="li" className="empty" variant="body2" color="text.secondary" sx={{ py: 1 }}>{mine.length ? S.noMatch : S.noHistory}</Typography>}
       </List>
     </>
   );
@@ -1048,6 +1051,7 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [question, setQuestion] = useState('');
   const [share, setShare] = useState(false);
+  const [coding, setCoding] = useState(false); // the Coding section: its conversations go to the coding model
   const [attachments, setAttachments] = useState([]);
   const [attachMsg, setAttachMsg] = useState('');
   const [startStep, setStartStep] = useState(1);
@@ -1113,7 +1117,7 @@ function App() {
     const sh = share;
     setShare(false);
     if (!currentRef.current) seen.current = { id: null, n: 0, fresh: true };
-    open(await mg.invoke('chat:send', { id: currentRef.current, text: q, share: sh, files }));
+    open(await mg.invoke('chat:send', { id: currentRef.current, text: q, share: sh, files, coding }));
     refresh();
   };
   const pickFiles = async (files) => {
@@ -1126,8 +1130,10 @@ function App() {
     setAttachments(next); setAttachMsg(msg);
     document.getElementById('question')?.focus();
   };
-  const openConv = async (id) => { setMenuOpen(false); seen.current = { id: null, n: 0 }; open(id); setQuestion(''); await refresh(); go('home'); };
+  const openConv = async (id) => { setCoding(!!state.conversations.find((c) => c.id === id)?.coding); setMenuOpen(false); seen.current = { id: null, n: 0 }; open(id); setQuestion(''); await refresh(); go('home'); };
   const newChat = () => { open(null); setThread(null); setQuestion(''); setShare(false); refresh(); go('home'); };
+  // Switching between Chat and Coding starts a fresh page in that section; the same button again keeps the open one.
+  const section = (code) => { if (code !== coding) { setCoding(code); open(null); setThread(null); setQuestion(''); setShare(false); } go('home', null, true); };
 
   const chatting = !!thread && (thread.messages.length > 0 || thread.pending);
   const name = state.profile?.display_name;
@@ -1149,11 +1155,11 @@ function App() {
         // On phones the menu slides over the chat: nearly opaque there, so no message shows through it.
         '@media (max-width: 899.95px)': { bgcolor: mode === 'dark' ? 'rgba(8,12,10,.96)' : 'rgba(250,251,249,.97)', position: 'fixed', top: 0, bottom: 0, left: 0, width: 'min(372px, 92vw)', transform: menuOpen ? 'none' : 'translateX(-102%)', transition: 'transform .25s cubic-bezier(.2,.8,.2,1)', boxShadow: 8 },
       }}>
-        <Rail state={state} view={view} cat={cat} go={(v, c) => go(v, c, true)} />
+        <Rail state={state} view={view} cat={cat} go={(v, c) => go(v, c, true)} coding={coding} section={section} />
         <Stack sx={{ width: { md: 272, lg: 288 }, flex: { xs: 1, md: 'none' }, minWidth: 0, pt: `${TOP + 16}px`, px: 2, pb: 1 }}>
           {view === 'settings'
             ? <CategoryList state={state} cat={cat} pick={(k) => { setCat(k); setMenuOpen(false); }} />
-            : <ConvList state={state} current={current} chatOpen={chatting} openConv={openConv} newChat={newChat} />}
+            : <ConvList state={state} current={current} chatOpen={chatting} openConv={openConv} newChat={newChat} coding={coding} />}
           <UpdateBox update={state.update} />
         </Stack>
       </Box>
@@ -1176,7 +1182,7 @@ function App() {
             <Typography id="greet" variant="h1" aria-label={greet} sx={{ fontSize: { xs: 36, sm: 48, lg: 60 }, lineHeight: 1, mb: 1.25 }}>
               {greet.split(' ').map((w, i, all) => <Box component="span" aria-hidden="true" key={`${w}${i}`} sx={{ display: 'inline-block', whiteSpace: 'pre', ...enter(i, 'rise', 500) }}>{w}{i < all.length - 1 ? ' ' : ''}</Box>)}
             </Typography>
-            <Typography component="label" htmlFor="question" id="sub" color="text.secondary" sx={{ display: 'block', fontSize: 16, ...enter(3) }}>{S.homeSub}</Typography>
+            <Typography component="label" htmlFor="question" id="sub" color="text.secondary" sx={{ display: 'block', fontSize: 16, ...enter(3) }}>{coding ? S.codingSub : S.homeSub}</Typography>
           </Box>
           {chatting && (
             <Box sx={{ minHeight: 40, display: 'flex', alignItems: 'center', pb: 1, borderBottom: 1, borderColor: 'divider', flex: 'none' }}>
@@ -1195,7 +1201,7 @@ function App() {
               boxShadow: mode === 'dark' ? 'inset 0 1px 0 rgba(255,255,255,.06), 0 18px 40px rgba(0,0,0,.45)' : '0 14px 36px rgba(26,31,28,.08)',
               '&:focus-within, &:hover': { borderColor: 'secondary.main' }, ...enter(4, 'rise', 450) }}>
             <Box sx={{ p: '12px 12px 10px 18px' }}>
-              <InputBase id="question" fullWidth multiline minRows={chatting ? 1 : 2} maxRows={7} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={S.homePlaceholder}
+              <InputBase id="question" fullWidth multiline minRows={chatting ? 1 : 2} maxRows={7} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={coding ? S.codingPlaceholder : S.homePlaceholder}
                 inputProps={{ 'aria-label': S.homeSub }} sx={{ fontSize: 16, '& textarea::placeholder': { color: mode === 'dark' ? '#cdd4cf' : 'text.secondary', opacity: 1 } }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
               <Stack direction="row" sx={{ alignItems: "center", gap: 1, mt: 0.5 }}>
                 <Tooltip title={S.attach}><IconButton id="attach" aria-label={S.attach} onClick={() => { const i = document.getElementById('attachFile'); i.value = ''; i.click(); }}><AttachFileIcon /></IconButton></Tooltip>

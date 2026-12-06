@@ -18,6 +18,7 @@ export interface Conversation {
   pending?: boolean; // waiting for the AI's reply
   error?: string;    // why the last message wasn't answered
   draft?: string;    // that unanswered message, put back in the box
+  coding?: boolean;  // started in Coding: answered by the coding model
 }
 
 const KEY = 'conversations';
@@ -54,9 +55,9 @@ export interface ChatUi {
   back(): void;                            // show it again
 }
 
-export async function send(id: string | null, text: string, share: boolean, ui: ChatUi, files: Attachment[] = []): Promise<string> {
+export async function send(id: string | null, text: string, share: boolean, ui: ChatUi, files: Attachment[] = [], coding = false): Promise<string> {
   if (!id || !(await get(id))) {
-    const c: Conversation = { id: randomUUID(), title: text.slice(0, 80), updated: '', messages: [] };
+    const c: Conversation = { id: randomUUID(), title: text.slice(0, 80), updated: '', messages: [], ...(coding ? { coding } : {}) };
     await store.set(KEY, [c, ...(await list())].slice(0, MAX_CONVERSATIONS));
     id = c.id;
   }
@@ -94,7 +95,7 @@ export async function send(id: string | null, text: string, share: boolean, ui: 
     const api = apiWindow(c.messages);
     if (image) api[api.length - 1].image = image;
     if (files.length) Object.assign(api[api.length - 1], { files });
-    const reply = await backend.chat(api, skillsFor(text, (await store.get<Skill[]>('skills')) ?? []));
+    const reply = await backend.chat(api, skillsFor(text, (await store.get<Skill[]>('skills')) ?? []), c.coding);
     await update(cid, (c) => {
       c.messages.push(reply.kind === 'howto'
         ? { role: 'assistant', text: reply.text, howto: { task: reply.task, steps: reply.steps } }

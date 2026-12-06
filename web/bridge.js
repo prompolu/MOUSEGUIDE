@@ -125,7 +125,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     let id = typeof d.id === 'string' && conversations().some((c) => c.id === d.id) ? d.id : null;
     if (!id) {
       id = crypto.randomUUID();
-      saveAll([{ id, title: text.slice(0, 80), updated: '', messages: [] }, ...conversations()]);
+      saveAll([{ id, title: text.slice(0, 80), updated: '', messages: [], ...(d.coding === true ? { coding: true } : {}) }, ...conversations()]);
     }
     const shot = d.share === true ? picked : null;
     picked = null;
@@ -141,7 +141,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       if (shot) api[api.length - 1].image = shot.data;
       if (files.length) api[api.length - 1].files = files;
       const skills = core.skillsFor(text, core.cleanSkills(ls.get('skills', [])) ?? []);
-      const { reply } = await call('guide', withOwnKey({ mode: 'chat', messages: api, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }));
+      const { reply } = await call('guide', withOwnKey({ mode: 'chat', messages: api, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(c.coding ? { coding: true } : {}) }));
       const p = reply.point;
       const point = p && [p.x, p.y].every((n) => typeof n === 'number' && n >= 0 && n <= 1000) ? { x: p.x, y: p.y } : null;
       update(id, (c) => {

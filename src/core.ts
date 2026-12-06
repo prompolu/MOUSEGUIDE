@@ -306,11 +306,11 @@ export interface ChatMsg {
 
 // One row of the conversation list: a guide (and how it went) or a plain chat. Shared with the website.
 export type ConversationStatus = 'running' | 'done' | 'stopped' | 'failed' | 'written' | 'steps';
-export function conversationSummary(c: { id: string; title: string; updated: string; messages: ChatMsg[] }) {
+export function conversationSummary(c: { id: string; title: string; updated: string; messages: ChatMsg[]; coding?: boolean }) {
   const g = [...c.messages].reverse().find((m) => m.howto);
   const status: ConversationStatus | undefined = !g ? undefined
     : g.choice === 'live' ? (g.guide ?? 'stopped') : g.choice === 'written' ? 'written' : 'steps';
-  return { id: c.id, title: c.title, updated: c.updated, kind: g ? 'guide' as const : 'chat' as const, ...(status ? { status } : {}) };
+  return { id: c.id, title: c.title, updated: c.updated, kind: g ? 'guide' as const : 'chat' as const, ...(status ? { status } : {}), ...(c.coding ? { coding: true } : {}) };
 }
 
 export interface CalendarEvent { summary: string; start: string; end: string; location?: string; description?: string }

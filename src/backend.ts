@@ -119,8 +119,8 @@ export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task
   | { kind: 'event'; text: string; event: { summary: string; start: string; end: string; location?: string; description?: string } };
 
 // One chat answer; the conversation so far goes up (the server checks it and counts it against the daily limit).
-export const chat = async (messages: { role: string; text: string; image?: string; files?: unknown[] }[], skills: { name: string; instructions: string }[] = []) =>
-  (await call<{ reply: ChatReply }>('guide', await withOwnKey({ mode: 'chat', messages, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }))).reply;
+export const chat = async (messages: { role: string; text: string; image?: string; files?: unknown[] }[], skills: { name: string; instructions: string }[] = [], coding = false) =>
+  (await call<{ reply: ChatReply }>('guide', await withOwnKey({ mode: 'chat', messages, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(coding ? { coding } : {}) }))).reply;
 
 // ---------- profile and usage ----------
 export interface Profile { display_name: string | null; avatar_color: string | null; avatar_emoji: string | null; about: string | null; photo: string | null }

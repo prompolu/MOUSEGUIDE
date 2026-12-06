@@ -64,6 +64,7 @@ async function mockServer(route) {
     if (b.action === 'create_event') return json(200, { ok: true, link: 'https://www.google.com/calendar/event?eid=abc' });
   }
   if (u.pathname === '/functions/v1/guide') {
+    if (JSON.parse(req.postData()).coding === true) return json(200, { reply: { kind: 'answer', text: 'Here is the script:\n```python\nprint("hi")\n```' } });
     chatN++;
     if (chatN === 1) return json(200, { reply: { kind: 'answer', text: `Hello ${XSS}\n- item ${XSS}\n---\n\`\`\`\nls -la ${XSS}\n\`\`\`` } });
     if (chatN === 3) return json(200, { reply: { kind: 'answer', text: 'Your PDF says hello.' } });
@@ -150,6 +151,24 @@ async function mockServer(route) {
   check('injected HTML/JS in answers and titles never runs', dom.xss === undefined && dom.bad === 0 && dom.js === 0, JSON.stringify(dom));
   const shape = await page.$eval('#thread .msg.assistant', (a) => ({ code: a.querySelector('pre code')?.textContent ?? '', hr: !!a.querySelector('hr'), raw: /```|^---$/m.test(a.innerText) }));
   check('full answers: code blocks and --- lines are drawn, never shown as raw marks', shape.code.startsWith('ls -la <img') && shape.hr && !shape.raw, JSON.stringify(shape));
+
+  // ---------- Coding: its own section, list and model ----------
+  await page.click('#codingNav');
+  await page.waitForFunction(() => document.getElementById('listTitle').textContent === 'Coding' && !document.querySelector('#history .conv'));
+  check('Coding opens a fresh page with its own (empty) list and its own prompt', /complex tasks/.test(await page.textContent('#sub')) && /Python script/.test(await page.getAttribute('#question', 'placeholder')));
+  await page.fill('#question', 'Write a script that prints hi');
+  await page.press('#question', 'Enter');
+  await page.waitForFunction(() => document.querySelector('#thread .msg.assistant pre code')?.textContent.includes('print("hi")'));
+  const codeReq = JSON.parse(sent.filter((x) => x.path === '/functions/v1/guide').pop().body);
+  check('a Coding message is sent as a coding request, with the code drawn as a block', codeReq.coding === true && codeReq.mode === 'chat');
+  check('the coding conversation is listed under Coding', (await page.$$eval('#history .conv .q', (q) => q.map((x) => x.textContent))).join('|') === 'Write a script that prints hi');
+  await page.click('#chatNav');
+  await page.waitForFunction(() => document.getElementById('listTitle').textContent === 'Chats');
+  const chatRows = await page.$$eval('#history .conv .q', (q) => q.map((x) => x.textContent));
+  check('Chat lists only chat conversations', chatRows.length === 1 && chatRows[0].startsWith('Hi '), JSON.stringify(chatRows));
+  await page.click('#history .conv');
+  await page.waitForSelector('#thread .msg.assistant');
+  check('back in Chat, an earlier chat conversation opens with the Chat prompt', (await page.textContent('#chatTitle')).startsWith('Hi ') && /How do I add page numbers/.test(await page.getAttribute('#question', 'placeholder')));
 
   // ---------- a shared screenshot, with the first click circled ----------
   const shot = path.join(OUT, 'shared.png');
