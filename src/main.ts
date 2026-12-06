@@ -5,7 +5,7 @@ import {
 import path from 'node:path';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, conversationSummary, cleanProfile, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe } from './core';
+import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -350,11 +350,9 @@ async function setSetting(key: unknown, value: unknown): Promise<{ ok: boolean; 
 // ---------- tray ----------
 
 function buildTray() {
-  // A small filled circle drawn in code, so the app ships without image files.
+  // The Guide Star drawn in code, so the app ships without image files: sage, premultiplied B,G,R,A.
   const size = 32, bmp = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    if (Math.hypot(x - 15.5, y - 15.5) <= 13) bmp.writeUInt32LE(0xff4c7a56, (y * size + x) * 4); // bytes B,G,R,A = #4c7a56 (sage)
-  }
+  guideStarMask(size).forEach((a, i) => bmp.set([0x56, 0x7a, 0x4c].map((c) => Math.round((c * a) / 255)).concat(a), i * 4));
   const icon = nativeImage.createFromBitmap(bmp, { width: size, height: size }).resize({ width: 16, height: 16 });
   if (mac) icon.setTemplateImage(true);
   tray = new Tray(icon);

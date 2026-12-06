@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList, cleanProfile, isProfilePhoto, conversationSummary } from '../src/core.ts';
+import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList, cleanProfile, isProfilePhoto, conversationSummary, guideStarMask } from '../src/core.ts';
 
 test('fitSize keeps aspect and limits', () => {
   assert.deepEqual(fitSize(1920, 1080), { width: 1280, height: 720 });
@@ -263,4 +263,12 @@ test('conversation list rows say what kind of conversation it was', () => {
   // the newest guide wins, and messages themselves never leave
   const r = conversationSummary({ ...base, messages: [{ role: 'assistant', text: '', howto, choice: 'written' }, { role: 'assistant', text: '', howto, choice: 'live', guide: 'running' }] });
   assert.equal(r.status, 'running'); assert.equal('messages' in r, false);
+});
+
+test('guideStarMask draws the Guide Star: solid petals, empty corners, the same after a quarter turn', () => {
+  const n = 32, m = guideStarMask(n), at = (x: number, y: number) => m[y * n + x];
+  assert.equal(at(0, 0), 0);
+  assert.equal(at(n - 1, n - 1), 0);
+  assert.equal(at(19, 8), 255); // inside the top petal
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) assert.ok(Math.abs(at(x, y) - at(n - 1 - y, x)) <= 16, `${x},${y}`);
 });

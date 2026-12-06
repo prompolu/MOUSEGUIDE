@@ -2,8 +2,8 @@
 // surfaces over a soft colour wash, MouseGuide's sage as the one accent, DM Sans throughout (sentence-case headings),
 // thin line icons (icons.jsx), few lines, dark by default or light, with short motion that switches off when the
 // computer asks for reduced motion. Reasons are in DESIGN.md.
-import React, { useEffect, useId, useMemo, useState } from 'react';
-import { createTheme, CssBaseline, GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createTheme, CssBaseline, GlobalStyles, ThemeProvider, useMediaQuery, useTheme } from '@mui/material';
 import { keyframes } from '@mui/system';
 import '@fontsource/dm-sans/400.css';
 import '@fontsource/dm-sans/500.css';
@@ -155,16 +155,18 @@ export function Themed({ children, background }) {
   );
 }
 
-// The pointer-in-a-circle logo in sage, lit from the top left like the app icon.
-// Each logo gets its own gradient id: a shared id would point at a copy inside a hidden screen, which draws nothing.
-export const Logo = ({ size = 30, sx }) => {
-  const id = `mg-logo-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+// The Guide Star: four mouse pointers turning around one still point, the click (its story is in DESIGN.md).
+// Sage on light, soft sage on dark; color overrides it (white on the app icon, soft sage on a dark panel).
+const PETAL = 'M12.4 1.5 L12.4 10.9 L14.9 8.9 L18.9 8.6 Z';
+export const Logo = ({ size = 30, sx, color }) => {
+  const dark = useTheme().palette.mode === 'dark';
+  const c = color ?? (dark ? COLORS.dark.secondary : COLORS.light.ring);
   return (
-  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: 'none', ...sx }}>
-    <defs><radialGradient id={id} cx="35%" cy="30%"><stop offset="0" stopColor="#a3c9a8" /><stop offset=".7" stopColor="#5f8a68" /></radialGradient></defs>
-    <circle cx="12" cy="12" r="11" fill={`url(#${id})`} />
-    <path d="M8 6l4.6 11.5 1.7-4.8 4.7-1.8z" fill="#fff" />
-  </svg>
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: 'none', ...sx }}>
+      <g fill={c} stroke={c} strokeWidth="1.3" strokeLinejoin="round">
+        {[0, 90, 180, 270].map((a) => <path key={a} transform={`rotate(${a} 12 12)`} d={PETAL} />)}
+      </g>
+    </svg>
   );
 };
 

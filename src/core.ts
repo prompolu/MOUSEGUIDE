@@ -399,3 +399,29 @@ export function dropOlderImages(messages: any[]): void {
     });
   }
 }
+
+// The Guide Star logo as an alpha mask (0-255, size x size), for the tray icon, which is drawn in code: the four petals
+// of ui/theme.jsx's Logo, with their rounded 1.3 stroke, sampled 4 x 4 per pixel for smooth edges.
+const PETAL: [number, number][] = [[12.4, 1.5], [12.4, 10.9], [14.9, 8.9], [18.9, 8.6]];
+const PETALS = [0, 1, 2, 3].map((k) => PETAL.map(([x, y]) => { for (let i = 0; i < k; i++) [x, y] = [24 - y, x]; return [x, y]; })); // turned 90° each
+function inPetal(px: number, py: number, poly: number[][]) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+    const dx = xj - xi, dy = yj - yi, t = Math.max(0, Math.min(1, ((px - xi) * dx + (py - yi) * dy) / (dx * dx + dy * dy)));
+    if (Math.hypot(px - xi - t * dx, py - yi - t * dy) <= 0.65) return true; // under half the stroke
+  }
+  return inside;
+}
+export function guideStarMask(size: number): Uint8Array {
+  const out = new Uint8Array(size * size), n = 4;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    let hit = 0;
+    for (let sy = 0; sy < n; sy++) for (let sx = 0; sx < n; sx++) {
+      if (PETALS.some((p) => inPetal(((x + (sx + 0.5) / n) / size) * 24, ((y + (sy + 0.5) / n) / size) * 24, p))) hit++;
+    }
+    out[y * size + x] = Math.round((hit / (n * n)) * 255);
+  }
+  return out;
+}

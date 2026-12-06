@@ -30,12 +30,20 @@ On 30 November 2026 the owner chose the look in four steps:
 | Soft sage `#a3c9a8` for actions on dark; deep sage `#3f6b4a` on light | Sage marks what to press: buttons, the send button, the current step, the current place in the rail. It is calm, natural and easy on tired eyes. Statuses ("Done", "Stopped") are grey, so sage always means "press this". There is no blue anywhere. |
 | DM Sans everywhere, sentence-case headings, 13-14 px text, greeting 26 px | The owner found the earlier big capitals and thick icons too loud. The font ships with the app. |
 | Few lines | Sections are told apart by space and glass, not dividers. Lines stay only between rows of a list or table. |
-| The logo: a white pointer in a sage circle lit from the top left | The same pointer moves on screen during a live guide. The app icon, tray icon, bubble and website icon use the same sage. |
+| The logo: the Guide Star, four mouse pointers turning around one point (story below) | Chosen by the owner on 6 December 2026 from three concepts. Sage on light, soft sage on dark, white on the sage app icon. The app icon, tray icon (drawn in code), website icon and every in-app logo use it. While the AI thinks, the star turns. |
 | The next-click ring is always `#4c7a56` with a white edge | It sits on the user's own screenshot, whatever colors that has. It is 4.2:1 on light screens, and the white edge carries it on dark ones. |
 | Field edges at 3:1 or better (text fields, outlined buttons, step circles) | So people can find the controls. The question bar and search box are found by their glass, icon and placeholder instead; the question bar gets a sage ring while you type. |
 | Floating panels with 20 px corners (sidebar, guide panel, sign-in side), cards 18 px, question bar 24 px, fields 10 px, quick actions as pills | Soft, even shapes that read as glass laid over the wash. |
 | Mid-grey and sage bars for chat and live guides | They differ in lightness, so they can be told apart without color vision. Every chart also has its numbers in a table. |
 | Every control at least 44 px on touch screens | Fingers are bigger than mouse pointers. Desktops keep denser sizes. |
+
+## The logo: the Guide Star
+
+Four mouse pointers turn around one still point, like a compass rose.
+
+**The story.** Sailors crossed the sea by one star. MouseGuide is that star for your screen: wherever you are, its four pointers turn you toward the one place to click, and the still point in the middle is the click itself, the one you make yourself.
+
+**Why this shape.** The owner asked for a mark inspired by Claude and ChatGPT. Both are one bold glyph with radial or turning symmetry, simple enough to work at 16 px. The Guide Star keeps those qualities, but every petal is a mouse pointer, MouseGuide's own, and it copies neither mark. Drawn in `ui/theme.jsx` (`Logo`), `build/icon.svg` (app icon) and `src/core.ts` (`guideStarMask`, the tray).
 
 ## Layout (blueprint, since 6 December 2026)
 

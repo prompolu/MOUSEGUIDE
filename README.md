@@ -74,10 +74,9 @@ Access: only accounts listed in the `admins` table, checked by the `admin` serve
 ## Interface
 
 - **Floating bubble:** a round blue button that stays on screen. Click it to ask, drag it to move it (it sticks to the nearest side), right-click it for *Open MouseGuide*, *Hide the bubble* and *Quit*. A turning ring shows while a guide is running.
-- **Main window:** React + MUI in Sage & Charcoal (dark by default, soft sage for actions; Anton titles, DM Sans text), with short motion that switches off under "reduce motion"; the reasons behind colors, type, icons and each animation are in [DESIGN.md](DESIGN.md). Light, dark or follow the computer (Settings → General → Appearance).
-  - Charcoal rail on the left: Chat, Skills, Settings, today's allowance ring and the account.
-  - Conversation list: search, groups by day, and how each guide went.
-  - Centre: the logo and a greeting, with the question box at the bottom of the screen under one soft light; in a conversation, the messages above it.
+- **Main window:** React + MUI, frosted glass over a soft wash (dark by default, sage for actions, DM Sans, thin Lucide icons, the Guide Star logo), with short motion that switches off under "reduce motion"; the reasons behind colors, type, icons and each animation are in [DESIGN.md](DESIGN.md). Light, dark or follow the computer (Settings → General → Appearance).
+  - Glass sidebar on the left (folds to its icons with Ctrl/Cmd+B): New chat, Chat, Coding, Skills, then the conversations (search, groups by day, how each guide went), then your name (a menu: Account, Usage, Settings, Sign out) and today's allowance ring.
+  - Centre: a greeting, the question bar and quick actions; in a conversation, the messages above it.
   - Guide panel on the right (wide windows): the task, the screenshot with the first click circled, the steps as a checklist, and the live-guide button. The answer in the chat points to it instead of repeating its buttons.
   - *Settings*, one category at a time from the list on the left:
     - **Account:** plan, *Upgrade to Pro* or *Manage subscription*, *Sign out*.

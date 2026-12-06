@@ -748,7 +748,7 @@ function Onboarding({ state, open, refresh, startStep }) {
   return (
     <Box id="onboarding" component="section" className={hide(open)} sx={(t) => ({ position: 'fixed', inset: 0, background: WASH[t.palette.mode], display: 'flex', zIndex: 1300, overflowY: 'auto' })}>
       <Box aria-hidden="true" sx={{ display: { xs: 'none', md: 'flex' }, flexDirection: 'column', width: '44%', flex: 'none', bgcolor: COLORS.light.panel, backdropFilter: 'blur(24px)', color: '#fff', m: 1.25, borderRadius: '24px', border: `1px solid ${COLORS.dark.edge}`, p: `${TOP + 28}px 56px 56px` }}>
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}><Logo size={28} /><Typography sx={{ fontWeight: 700, fontSize: 17, letterSpacing: '-0.01em' }}>MouseGuide</Typography></Stack>
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}><Logo size={28} color={COLORS.dark.secondary} /><Typography sx={{ fontWeight: 700, fontSize: 17, letterSpacing: '-0.01em' }}>MouseGuide</Typography></Stack>
         <Box sx={{ flex: 1 }} />
         <Typography variant="overline" sx={{ color: COLORS.dark.secondary, mb: 2 }}>{S.obEyebrow}</Typography>
         <Typography sx={{ fontWeight: 600, letterSpacing: '-0.02em', fontSize: { md: 30, lg: 34 }, lineHeight: 1.15, mb: 4 }}>{S.obHeadline}</Typography>
@@ -1257,7 +1257,7 @@ function App() {
           )}
           <Box id="thread" ref={(el) => edges(el)} onScroll={(e) => edges(e.currentTarget)} className={hide(chatting)} aria-live="polite" sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2.5, py: 2, px: 0.3, ...fadeSx }}>
             {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} inPanel={panel === 'guide' && i === guideAt} typeIt={i >= typeFrom} />)}
-            {thread?.pending && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}><Logo size={26} /><Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.thinkingChat}</Box></Box>}
+            {thread?.pending && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}><Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} /></Box><Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.thinkingChat}</Box></Box>}
           </Box>
           <Typography id="chatError" className={hide(!!thread?.error)} role="alert" color="error" variant="body2" sx={{ mb: 1 }}>
             <span id="chatErrorText">{thread?.error ?? ''}</span> <LinkButton id="retry" onClick={() => question.trim() && send()}>{S.retry}</LinkButton>
