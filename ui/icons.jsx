@@ -5,9 +5,10 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import {
-  ArrowUp, CalendarDays, ChartColumn, Check, ChevronsUpDown, CircleAlert, CircleCheck, CirclePlay, CircleX, Clock, Code, Copy, Eye,
-  EyeOff, Link, ListOrdered, Lock, LogOut, MapPin, Menu, MessageSquare, Monitor, MousePointerClick, PanelLeft, Paperclip, Plus, Puzzle,
-  RefreshCw, Search, Settings, SquarePen, TriangleAlert, User, X,
+  ArrowUp, CalendarDays, ChartColumn, Check, ChevronRight, ChevronsUpDown, Circle, CircleAlert, CircleCheck, CircleDot, CircleHelp, CirclePlay, CircleStop, CircleX,
+  Clock, Code, Copy, Eye, EyeOff, FilePen, FileSearch, FileText, FolderOpen, Globe, Link, ListChecks, ListOrdered, Lock, LogOut, MapPin, Menu,
+  MessageSquare, Monitor, MousePointerClick, PanelLeft, Paperclip, Plug, Plus, Puzzle, RefreshCw, Search, Settings, ShieldCheck, Sparkles, SquarePen,
+  SquareTerminal, TriangleAlert, Undo2, User, X,
 } from 'lucide-react';
 
 const SIZES = { small: 18, medium: 20, large: 26, inherit: '1em' };
@@ -19,6 +20,8 @@ const thin = (Glyph, move) => function ThinIcon({ sx, fontSize = 'medium', ...pr
 export const AddIcon = thin(Plus, 'turn');
 export const ArrowUpwardIcon = thin(ArrowUp, 'lift');
 export const AttachFileIcon = thin(Paperclip, 'wiggle');
+export const AskIcon = thin(CircleHelp);
+export const ChevronRightIcon = thin(ChevronRight);
 export const ChatIcon = thin(MessageSquare, 'pop');
 export const CheckCircleIcon = thin(CircleCheck);
 export const CheckIcon = thin(Check);
@@ -28,11 +31,17 @@ export const CodeIcon = thin(Code, 'nudge');
 export const CopyIcon = thin(Copy, 'nudge');
 export const DesktopIcon = thin(Monitor, 'lift');
 export const ErrorIcon = thin(CircleAlert);
+export const EditFileIcon = thin(FilePen);
 export const EventIcon = thin(CalendarDays, 'wiggle');
 export const ExtensionIcon = thin(Puzzle, 'wiggle');
+export const FileIcon = thin(FileText);
+export const FindIcon = thin(FileSearch);
+export const FolderIcon = thin(FolderOpen, 'lift');
+export const GlobeIcon = thin(Globe);
 export const HighlightOffIcon = thin(CircleX);
 export const LinkIcon = thin(Link, 'wiggle');
 export const ListIcon = thin(ListOrdered);
+export const ChecklistIcon = thin(ListChecks);
 export const LockIcon = thin(Lock);
 export const LogoutIcon = thin(LogOut, 'nudge');
 export const MenuIcon = thin(Menu);
@@ -41,11 +50,19 @@ export const PanelIcon = thin(PanelLeft);
 export const PersonIcon = thin(User, 'pop');
 export const PlaceIcon = thin(MapPin, 'lift');
 export const PlayIcon = thin(CirclePlay, 'pop');
+export const PlugIcon = thin(Plug, 'wiggle');
 export const PointerIcon = thin(MousePointerClick, 'nudge');
 export const RefreshIcon = thin(RefreshCw, 'spin');
 export const ScheduleIcon = thin(Clock);
 export const SearchIcon = thin(Search);
 export const SettingsIcon = thin(Settings, 'spin');
+export const ShieldIcon = thin(ShieldCheck);
+export const SkillIcon = thin(Sparkles, 'pop');
+export const StopIcon = thin(CircleStop, 'pop');
+export const TerminalIcon = thin(SquareTerminal);
+export const TodoIcon = thin(Circle);
+export const TodoNowIcon = thin(CircleDot);
+export const UndoIcon = thin(Undo2, 'turn');
 export const UsageIcon = thin(ChartColumn, 'pop');
 export const VisibilityIcon = thin(Eye);
 export const VisibilityOffIcon = thin(EyeOff);

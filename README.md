@@ -26,10 +26,11 @@ The same chat runs in the browser at **https://prompolu.github.io/MOUSEGUIDE/**,
 - **No live guide:** a browser can't draw over other apps or see clicks outside its tab. "Live guide" offers the desktop app download instead; written steps work as usual.
 - **Share a screenshot:** the browser's own picker (screen, window or tab), or a photo on phones. Under a how-to answer, the screenshot appears with the **first click circled**.
 - **Settings:** account, history, own Gemini key, language. No private zones, shortcut or start at login.
+- **Coding:** the agent works on a folder you open (Chrome and Edge), without a terminal or MCP servers (see [Coding agent](#coding-agent)).
 
 Security: everything is served from the site (no third-party scripts) with a strict CSP (connections only to the Supabase project and the breach check), it refuses to run inside another site's frame, and the server functions answer CORS requests from `https://prompolu.github.io` only (`supabase/functions/_shared/cors.ts`; `WEB_ORIGINS` overrides).
 
-`.github/workflows/pages.yml` builds it (`node web/build.mjs` → `site/`), tests it in a real browser on computer and phone sizes (`test/web/web.cjs`, 24 checks), and publishes it to GitHub Pages. For Google or Apple sign-in on the website, also add `https://prompolu.github.io/MOUSEGUIDE/` under Supabase → Authentication → URL Configuration → Redirect URLs.
+`.github/workflows/pages.yml` builds it (`node web/build.mjs` → `site/`), tests it in a real browser on computer and phone sizes (`test/web/web.cjs`), and publishes it to GitHub Pages. For Google or Apple sign-in on the website, also add `https://prompolu.github.io/MOUSEGUIDE/` under Supabase → Authentication → URL Configuration → Redirect URLs.
 
 ## Attachments, skills, plugins and connectors
 
@@ -45,6 +46,22 @@ Security: everything is served from the site (no third-party scripts) with a str
 4. In Supabase → **Edge Functions → Secrets**, add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 
 Until then, Settings shows Google as not available. A public launch needs Google's verification (Drive read access requires a paid security assessment).
+
+## Coding agent
+
+The **Coding** section is a coding agent that works on a project folder, with the same tools and controls as Claude Code and Codex:
+- **Tools:** `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash` (the desktop app only: your login shell, or PowerShell on Windows; stopped after its timeout or when you press Stop), `TodoWrite` (a live checklist), `AskUserQuestion` (questions with choices), `Skill`, `WebSearch`, `WebFetch`, and Google Calendar and Drive when connected. Edits are shown as diffs.
+- **Permission modes** (the menu under the message box, or `/ask`, `/edits`, `/plan`, `/auto`): *Ask before changes* (the default: reads run, edits and commands wait for **Allow once**, **Always allow** or **Deny**), *Auto-accept edits*, *Plan only* (no edits) and *Auto* (no questions). Destructive commands (`rm -rf /`, `sudo`, `git push --force`, `curl … | sh`, …) are asked about in every mode and are never "always allowed".
+- **Slash commands:** `/init` (writes an AGENTS.md), `/review` (reviews the uncommitted changes), `/compact`, `/undo` (puts back the files the last turn changed), `/clear`, `/mcp`, `/help`, and `/your-skill`.
+- **Project instructions and skills:** `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md` at the top of the folder are followed; skills (`SKILL.md` with a name and description) are found in `.claude/skills`, `.agents/skills` and `.codex/skills` of the project and of your home folder, beside the skills saved in Settings. The AI loads one when it fits the task.
+- **MCP servers** (Settings → Skills → MCP servers, desktop app only): the same JSON as Claude Code's `.mcp.json`. A local server is a `command` with `args` and `env`; a remote one a `url` (HTTPS, or `http://localhost`) with optional `headers` for a token. *Check servers* connects them and shows which answered. Their tools appear to the AI as `mcp__server__tool` and are asked about like commands.
+- **On the website:** *Open folder* uses the browser's folder access (Chrome and Edge on a computer). The agent reads and edits that folder; there is no terminal or MCP. The browser asks again after the page reloads.
+
+How it runs: the loop and the tools run on your computer (`src/agent.ts`, shared with the website as `window.mgAgent`; `src/coder.ts` on the desktop, `web/bridge.js` on the website). Each step goes to the `guide` function (`mode: 'agent'`, `supabase/functions/guide/agent.ts`), which picks the model:
+- **Claude Opus 5.5** when `ANTHROPIC_API_KEY` is set (native tool use, adaptive thinking);
+- otherwise **NVIDIA Nemotron** (`NVIDIA_API_KEY`), with the tools described in its instructions and its tool calls read back from the text.
+
+The server runs `WebSearch` (Gemini with Google Search), `WebFetch` (public addresses only, redirects checked again, 2 MB read) and the Google tools itself; everything else is sent back for the computer to run. Every step counts against the daily allowance with MouseGuide's key, even for people with their own Gemini key. Conversations are stored like the chat's (encrypted on the desktop, in the browser on the website), with long tool output shortened.
 
 ## Profile
 
@@ -208,7 +225,7 @@ supabase secrets set GEMINI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SEC
 supabase functions deploy guide billing stripe-webhook account report
 ```
 
-Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANTHROPIC_API_KEY` to use Claude. The Stripe secrets are only needed for Pro. `config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
+Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANTHROPIC_API_KEY` to use Claude. The Coding agent needs `ANTHROPIC_API_KEY` (Claude) or `NVIDIA_API_KEY` (Nemotron, build.nvidia.com); with both, it uses Claude, and chat and guides stay on Gemini unless `AI_PROVIDER=claude`. The Stripe secrets are only needed for Pro. `config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
 
 ### Sign-in settings in the Supabase dashboard
 
@@ -312,7 +329,8 @@ This runs the real Electron app on a virtual screen (Linux with Xvfb and Playwri
 - the guide cursor and ring landing on the target button;
 - the red warning on a planted PowerShell command;
 - step completion from simulated clicks and typing;
-- the final message.
+- the final message;
+- the Coding agent: an MCP server saved in Settings and connected, then a real command, an edit and an MCP tool in a real folder, each approved by the user, and undo.
 
 ## Security tests
 
@@ -352,11 +370,14 @@ Last full run (30 November 2026): all passed, except the per-IP sign-in limit de
 | `src/privacy.ts` | password-field and foreground-app checks per OS |
 | `src/input.ts` | global mouse/keyboard hook (active only during a task) |
 | `src/backend.ts` | Supabase sign-in, guide steps and billing |
+| `src/agent.ts` | the Coding agent, shared with the website: tools, permission modes, file tools, the loop, undo |
+| `src/coder.ts` | the Coding agent on the desktop: the folder on disk, the terminal, skills, MCP servers |
+| `src/mcp.ts` | a small MCP client (local commands over stdio, remote servers over HTTP) |
 | `src/store.ts` | encrypted settings file |
 | `src/i18n.ts` | English and French interface text |
 | `ui/` | every screen, in React + MUI: main window, ask box, bubble, on-screen guide, private zones, owner dashboard; `ui/build.mjs` bundles them into `renderer/ui/` (part of `npm run build`) |
 | `renderer/` | the page shells Electron and the website load (strict Content-Security-Policy, local files only) |
-| `supabase/functions/` | `guide` (AI chat and steps), `billing` (Stripe pages), `stripe-webhook` (plan updates), `account` (delete account), `report` (error reports) |
+| `supabase/functions/` | `guide` (AI chat and steps; `agent.ts`: the Coding agent's steps and server tools), `billing` (Stripe pages), `stripe-webhook` (plan updates), `account` (delete account), `report` (error reports) |
 | `supabase/migrations/` | tables, limits, billing columns, Vault secrets, error reports, locked table grants |
 | `test/security/` | attack tests: desktop app, live server, AI prompt injection |
 | `web/` | website version: the bridge that replaces the desktop app, and the build script |

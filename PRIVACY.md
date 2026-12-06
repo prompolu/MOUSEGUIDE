@@ -17,6 +17,14 @@ MouseGuide is a desktop assistant that answers questions and shows you, step by 
 - **Skills** you write stay on your device and are sent with the messages they apply to.
 - **Google Calendar and Drive** (only if you connect them in Settings): MouseGuide's server keeps an encrypted Google access key for your account, readable only by the server, so it can read your calendar and Drive when you ask about them, and add an event only after you press "Add". What it reads goes to Google Gemini with your question and isn't kept. Disconnecting in Settings, or deleting your account, deletes that key and revokes MouseGuide's access at Google.
 
+## The Coding agent
+
+- It works only on the project folder you open, and only while you use it. What it **reads** there (files, search results, the output of commands you allow) goes through our server to the AI so it can do the task: Anthropic (Claude) or NVIDIA (Nemotron), depending on how MouseGuide is set up. Neither MouseGuide nor the AI provider keeps it beyond answering, under their API terms. Don't open folders holding passwords or keys you wouldn't want an AI to read.
+- Changes to files and commands run on your computer, and by default only after you allow them.
+- **Web searches** go to Google (Gemini with Google Search); **web pages** the agent opens are fetched by our server.
+- **MCP servers** you add in Settings run on your computer and receive what the agent sends them; their settings, tokens included, stay encrypted on your computer.
+- Coding conversations are kept like your chats: on your device, with long outputs shortened.
+
 ## Your profile and usage
 
 - **Your profile** (all optional, *Settings → Profile*): a name, a color and emoji, a photo and an "About me" text. They're stored on MouseGuide's server with your account. Your name and "About me" are sent to the AI with each of your questions, so it can fit its answers to you: don't put passwords or private details there. Your photo is re-saved as a small JPEG (removing hidden data such as its location) and kept in private storage that only your account can read.
@@ -43,6 +51,7 @@ MouseGuide also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ 
 | Your profile: name, color, emoji, "About me", and a photo if you add one | When you save your profile | Supabase (photo in private storage) | Yes, until you change it or delete your account |
 | Your profile name and "About me" | With each question | Google Gemini | See below |
 | Your question and the conversation so far | Each chat message | Our server, then Google Gemini | No |
+| In Coding: your message, and the files, search results and command output the agent reads | Each step of the Coding agent | Our server, then Anthropic or NVIDIA (web searches: Google) | No |
 | A screenshot of your screen | During a live guide, and when you press "Share my screen" | Our server, then Google Gemini | No |
 | Error reports (error message, app version, operating system; no content) | When the app hits an error | Supabase | Yes, for fixing bugs |
 | An encrypted Google access key, and the Google email it belongs to | When you connect Google Calendar & Drive | Supabase | Yes, until you disconnect or delete your account |

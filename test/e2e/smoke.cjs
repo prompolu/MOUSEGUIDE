@@ -1,7 +1,8 @@
 // End-to-end run of the real Electron app against a stand-in Supabase server, on a virtual screen.
 // Linux only. Run with: npm run e2e   (needs Xvfb; see package.json)
 // Checks: sign-in, screenshot upload with a private zone painted gray, the guide cursor and bubble for a click (moved onto the button by the zoomed second look),
-// the red caution on a dangerous "type" step, step completion from (simulated) user input, and the final message.
+// the red caution on a dangerous "type" step, step completion from (simulated) user input, and the final message;
+// then the Coding agent: an MCP server saved in Settings, a command, an edit and an MCP tool in a real folder, and undo.
 const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -20,6 +21,7 @@ const log = (m) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1)}s] ${m}
 const requests = [];
 const chats = [];
 const locates = [];
+const agentSteps = [];
 let tokenRequests = 0;
 let locateAnswer = async () => null; // set once the app runs: finds the green button in the crop the app sent
 let waiters = [];
@@ -56,6 +58,16 @@ const server = http.createServer((req, res) => {
       if (parsed.mode === 'chat') {
         chats.push(parsed);
         return send(200, { reply: { kind: 'howto', task: 'Insert a heading', steps: ['Click **Insert**', 'Click Heading'], text: 'Sure, here is how.' } });
+      }
+      if (parsed.mode === 'agent') {
+        // A scripted coding agent: a command, an edit, an MCP tool, each approved by the user, then done.
+        agentSteps.push(parsed);
+        const last = parsed.messages[parsed.messages.length - 1];
+        const done = last.role === 'tool' ? last.results[0].id : null;
+        const next = { null: { id: 'b1', name: 'Bash', input: { command: 'echo hi from $((1+1))' } },
+          b1: { id: 'e1', name: 'Edit', input: { path: 'hello.py', old_string: 'helo', new_string: 'hello' } },
+          e1: { id: 'm1', name: 'mcp__calc__add', input: { a: 2, b: 3 } } }[String(done)];
+        return send(200, { message: next ? { text: '', calls: [next] } : { text: 'All done.' } });
       }
       if (parsed.mode === 'locate') {
         locates.push(parsed);
@@ -300,6 +312,49 @@ const lastImage = (msg) => {
   await main.waitForSelector('#settings:not(.hidden)');
   await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-settings.png') });
+
+  // ---------- Coding: an MCP server from Settings, then the agent in a real folder, with approvals ----------
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'mg-project-'));
+  fs.writeFileSync(path.join(project, 'hello.py'), 'print("helo")\n');
+  const mcpScript = path.join(project, 'calc-mcp.cjs');
+  fs.writeFileSync(mcpScript, `let b='';process.stdin.on('data',d=>{b+=d;let i;while((i=b.indexOf('\\n'))>=0){const m=JSON.parse(b.slice(0,i));b=b.slice(i+1);if(m.id===undefined)continue;
+    const r=m.method==='initialize'?{protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'calc',version:'1'}}
+      :m.method==='tools/list'?{tools:[{name:'add',description:'Adds two numbers',inputSchema:{type:'object',properties:{a:{type:'number'},b:{type:'number'}}}}]}
+      :{content:[{type:'text',text:String(m.params.arguments.a+m.params.arguments.b)}]};
+    process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result:r})+'\\n');}});`);
+  await main.click('#skillsNav');
+  await main.fill('#mcpJson', JSON.stringify({ mcpServers: { calc: { command: process.execPath, args: [mcpScript] } } }));
+  await main.click('#mcpSave');
+  await main.waitForFunction(() => document.getElementById('mcpMsg').textContent === 'Saved.');
+  await main.click('#mcpCheck');
+  await main.waitForFunction(() => /Connected: calc/.test(document.getElementById('mcpStatus')?.textContent ?? ''), null, { timeout: 40000 });
+  log('mcp connected');
+  await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, project);
+  await main.click('#codingNav');
+  await main.click('#folder');
+  await main.waitForFunction((name) => document.getElementById('folder').textContent.includes(name), path.basename(project));
+  await main.fill('#question', 'Fix the greeting');
+  await main.press('#question', 'Enter');
+  for (const tool of ['Bash', 'Edit', 'mcp__calc__add']) {
+    await main.waitForSelector(`#thread .tool[data-tool="${tool}"] .approval #allowOnce`);
+    if (tool === 'Edit') assert.equal(fs.readFileSync(path.join(project, 'hello.py'), 'utf8'), 'print("helo")\n', 'nothing is edited before approval');
+    await main.click('#thread .approval #allowOnce');
+  }
+  await main.waitForFunction(() => document.getElementById('thread').textContent.includes('All done.'));
+  const results = Object.fromEntries(agentSteps.flatMap((r) => r.messages).filter((m) => m.role === 'tool').flatMap((m) => m.results).map((r) => [r.id, r.output]));
+  assert.match(results.b1, /hi from 2\n\[exit code 0\]/, 'the command ran in a shell, in the folder');
+  assert.equal(results.m1, '5', 'the MCP tool answered');
+  assert.equal(fs.readFileSync(path.join(project, 'hello.py'), 'utf8'), 'print("hello")\n');
+  const tools = agentSteps[0].tools.map((t) => t.name);
+  assert.ok(tools.includes('Bash') && tools.includes('mcp__calc__add'), `desktop tools: ${tools}`);
+  assert.equal(agentSteps[0].context.folder, project);
+  assert.deepEqual(agentSteps[0].context.mcp, ['calc']);
+  await main.waitForTimeout(900); // let entrance animations finish
+  await main.screenshot({ path: path.join(OUT, 'ui-coding.png') });
+  await main.click('#undo');
+  await main.waitForFunction(() => document.getElementById('thread').textContent.includes('undid your last changes'));
+  assert.equal(fs.readFileSync(path.join(project, 'hello.py'), 'utf8'), 'print("helo")\n', 'undo puts the file back');
+  log('coding ok');
 
   // Settings on disk never hold the session in a form other apps could lift as plain JSON, when the OS can encrypt.
   const stored = fs.readFileSync(path.join(userData, 'mouseguide.json'), 'utf8');

@@ -64,7 +64,15 @@ async function mockServer(route) {
     if (b.action === 'create_event') return json(200, { ok: true, link: 'https://www.google.com/calendar/event?eid=abc' });
   }
   if (u.pathname === '/functions/v1/guide') {
-    if (JSON.parse(req.postData()).coding === true) return json(200, { reply: { kind: 'answer', text: 'Here is the script:\n```python\nprint("hi")\n```' } });
+    const body = JSON.parse(req.postData());
+    if (body.mode === 'agent') {
+      // A scripted agent: read the file, fix it (an edit that needs approval), then say so.
+      const last = body.messages[body.messages.length - 1];
+      const done = last.role === 'tool' ? last.results[0].id : null;
+      if (!done) return json(200, { message: { text: 'Let me look.', calls: [{ id: 'c1', name: 'Read', input: { path: 'hello.py' } }] } });
+      if (done === 'c1') return json(200, { message: { text: '', calls: [{ id: 'c2', name: 'Edit', input: { path: 'hello.py', old_string: 'print("helo")', new_string: `print("hello") ${XSS}` } }] } });
+      return json(200, { message: { text: 'Fixed the typo in **hello.py**.' } });
+    }
     chatN++;
     if (chatN === 1) return json(200, { reply: { kind: 'answer', text: `Hello ${XSS}\n- item ${XSS}\n---\n\`\`\`\nls -la ${XSS}\n\`\`\`` } });
     if (chatN === 3) return json(200, { reply: { kind: 'answer', text: 'Your PDF says hello.' } });
@@ -85,6 +93,14 @@ async function mockServer(route) {
     window.__opened = [];
     window.open = (u) => { window.__opened.push(u); return null; };
     if (navigator.mediaDevices) navigator.mediaDevices.getDisplayMedia = undefined;
+    // "Open folder" gives a real folder, in the browser's private file system, with one file in it.
+    window.showDirectoryPicker = async () => {
+      const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('demo', { create: true });
+      const w = await (await d.getFileHandle('hello.py', { create: true })).createWritable();
+      await w.write('print("helo")\n'); await w.close();
+      return d;
+    };
+    window.__readDemo = async () => (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('demo')).getFileHandle('hello.py')).getFile()).text();
   });
   await ctx.route(`${cfg.supabaseUrl}/**`, mockServer);
   await ctx.route('https://api.pwnedpasswords.com/**', (r) => r.fulfill({ status: 200, body: '00000000000000000000000000000000000:0' }));
@@ -152,16 +168,34 @@ async function mockServer(route) {
   const shape = await page.$eval('#thread .msg.assistant', (a) => ({ code: a.querySelector('pre code')?.textContent ?? '', hr: !!a.querySelector('hr'), raw: /```|^---$/m.test(a.innerText) }));
   check('full answers: code blocks and --- lines are drawn, never shown as raw marks', shape.code.startsWith('ls -la <img') && shape.hr && !shape.raw, JSON.stringify(shape));
 
-  // ---------- Coding: its own section, list and model ----------
+  // ---------- Coding: an agent working on a folder opened in the browser ----------
   await page.click('#codingNav');
   await page.waitForFunction(() => document.getElementById('listTitle').textContent === 'Coding' && !document.querySelector('#history .conv'));
-  check('Coding opens a fresh page with its own (empty) list and its own prompt', /complex tasks/.test(await page.textContent('#sub')) && /Python script/.test(await page.getAttribute('#question', 'placeholder')));
-  await page.fill('#question', 'Write a script that prints hi');
+  check('Coding opens a fresh page with its own (empty) list and the agent\'s prompt', /project folder/.test(await page.textContent('#sub')) && /Type \/ for commands/.test(await page.getAttribute('#question', 'placeholder')));
+  check('the website says what its agent can\'t do (commands, MCP)', /can't run commands/.test(await page.textContent('#webAgentNote')));
+  check('chat-only buttons (attach, share) are hidden in Coding', await page.isHidden('#attach') && await page.isHidden('#share'));
+  await page.click('#folder');
+  await page.waitForFunction(() => document.getElementById('folder').textContent.includes('demo'));
+  await page.fill('#question', 'Fix the greeting');
   await page.press('#question', 'Enter');
-  await page.waitForFunction(() => document.querySelector('#thread .msg.assistant pre code')?.textContent.includes('print("hi")'));
-  const codeReq = JSON.parse(sent.filter((x) => x.path === '/functions/v1/guide').pop().body);
-  check('a Coding message is sent as a coding request, with the code drawn as a block', codeReq.coding === true && codeReq.mode === 'chat');
-  check('the coding conversation is listed under Coding', (await page.$$eval('#history .conv .q', (q) => q.map((x) => x.textContent))).join('|') === 'Write a script that prints hi');
+  await page.waitForSelector('#thread .approval #allowOnce');
+  const diff = await page.textContent('#thread .tool[data-tool="Edit"] .diff');
+  check('an edit waits for approval, showing its change', diff.includes('- print("helo")') && diff.includes('+ print("hello")') && (await page.evaluate(() => window.__readDemo())) === 'print("helo")\n');
+  const agentReq = JSON.parse(sent.filter((x) => x.path === '/functions/v1/guide').pop().body);
+  const toolNames = agentReq.tools.map((t) => t.name);
+  check('the agent gets the file tools but no terminal on the website', agentReq.mode === 'agent' && toolNames.includes('Edit') && toolNames.includes('Grep') && !toolNames.includes('Bash') && agentReq.context.shell === false && agentReq.context.folder === 'demo',
+    `${toolNames.join(',')} ${JSON.stringify(agentReq.context)}`);
+  check('the file it read went to the AI', agentReq.messages.some((m) => m.role === 'tool' && m.results[0].output.includes('print("helo")')));
+  await page.click('#allowOnce');
+  await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Fixed the typo'));
+  check('approved, the edit is made in the opened folder', (await page.evaluate(() => window.__readDemo())).startsWith('print("hello") <img'));
+  check('tool cards and HTML in edits stay text', (await page.locator('#thread .tool').count()) === 2 && await page.evaluate(() => window.__xss === undefined && !document.querySelector('#thread img, #thread script')));
+  check('the coding conversation is listed under Coding', (await page.$$eval('#history .conv .q', (q) => q.map((x) => x.textContent))).join('|') === 'Fix the greeting');
+  await page.waitForTimeout(900); // let entrance animations finish
+  await page.screenshot({ path: path.join(OUT, 'web-coding.png') });
+  await page.click('#undo');
+  await page.waitForFunction(() => document.getElementById('thread').textContent.includes('undid your last changes'));
+  check('undo puts the file back and tells the AI', (await page.evaluate(() => window.__readDemo())) === 'print("helo")\n');
   await page.click('#chatNav');
   await page.waitForFunction(() => document.getElementById('listTitle').textContent === 'Chats');
   const chatRows = await page.$$eval('#history .conv .q', (q) => q.map((x) => x.textContent));

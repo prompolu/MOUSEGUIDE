@@ -172,6 +172,13 @@ export const Logo = ({ size = 30, sx, color }) => {
 
 // AI answers, built as React elements (text only, never parsed as HTML): paragraphs, headings, lists, **bold**, `code`,
 // ``` code blocks and --- lines.
+// How an answer's Markdown looks: paragraphs, lists, inline code and code blocks with a Copy button.
+export const ANSWER_SX = { fontSize: 14, lineHeight: 1.65, overflowWrap: 'anywhere', '& p': { m: '0 0 8px' }, '& h3': { fontSize: 16, m: '10px 0 6px' }, '& ul, & ol': { m: '0 0 8px', pl: 3 }, '& code': { fontFamily: FONTS.mono, fontSize: 13, bgcolor: 'action.hover', borderRadius: 1, px: 0.6 },
+      '& .code': { m: '4px 0 12px', border: 1, borderColor: 'divider', borderRadius: '12px', overflow: 'hidden', bgcolor: 'background.paper' },
+      '& .code-head': { display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 1.5, py: 0.5, fontFamily: FONTS.mono, fontSize: 12, color: 'text.secondary', borderBottom: 1, borderColor: 'divider',
+        '& button': { font: 'inherit', fontFamily: FONTS.text, fontWeight: 600, color: 'inherit', bgcolor: 'transparent', border: 0, cursor: 'pointer', borderRadius: '6px', px: 1, py: 0.25, '&:hover': { color: 'text.primary', bgcolor: 'action.hover' } } },
+      '& pre': { m: 0, p: 1.5, overflowX: 'auto', whiteSpace: 'pre', '& code': { bgcolor: 'transparent', p: 0, overflowWrap: 'normal' } }, '& hr': { border: 0, borderTop: '1px solid', borderColor: 'divider', my: 1.5 } };
+
 export function Inline({ text }) {
   const out = [];
   const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;

@@ -31,7 +31,7 @@ const swap = (from, to) => {
 };
 swap(/<meta http-equiv="Content-Security-Policy" content="[^"]*">/, `<meta http-equiv="Content-Security-Policy" content="${csp}">`);
 swap('<title>MouseGuide</title>', '<title>MouseGuide</title>\n<meta name="description" content="Ask anything, or how to do something on your computer.">\n<link rel="icon" href="icon.svg">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<meta name="apple-mobile-web-app-title" content="MouseGuide">');
-swap('<script src="ui/main.js"></script>', ['config.js', 'supabase.js', 'core.js', 'bridge.js', 'ui/main.js'].map((s) => `<script src="${s}"></script>`).join('\n  '));
+swap('<script src="ui/main.js"></script>', ['config.js', 'supabase.js', 'core.js', 'agent.js', 'bridge.js', 'ui/main.js'].map((s) => `<script src="${s}"></script>`).join('\n  '));
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);
@@ -39,6 +39,8 @@ writeFileSync(`${out}index.html`, html);
 writeFileSync(`${out}config.js`, `window.MG_CONFIG = ${JSON.stringify({ url: cfg.supabaseUrl, key: cfg.supabaseAnonKey, strings: { en, fr } })};\n`);
 // The app's pure logic, compiled as CommonJS: give it its own `exports` and publish it as window.mgCore.
 writeFileSync(`${out}core.js`, `window.mgCore = (function () { var exports = {};\n${read('dist/core.js')}\nreturn Object.freeze(exports); })();\n`);
+// The Coding agent's loop and file tools (src/agent.ts), the same way: window.mgAgent.
+writeFileSync(`${out}agent.js`, `window.mgAgent = (function () { var exports = {};\n${read('dist/agent.js')}\nreturn Object.freeze(exports); })();\n`);
 copyFileSync(`${root}node_modules/@supabase/supabase-js/dist/umd/supabase.js`, `${out}supabase.js`);
 // The React + MUI screens, bundled by ui/build.mjs (npm run build): the app's main window and the dashboard.
 cpSync(`${root}renderer/ui`, `${out}ui`, { recursive: true, filter: (f) => !/[/\\](ask|bubble|overlay|zones)\.(js|css)$/.test(f) });

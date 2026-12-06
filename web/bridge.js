@@ -169,7 +169,124 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   function get(id) {
     const c = conversations().find((x) => x.id === id);
     if (!c) return null;
-    return { ...c, messages: c.messages.map((m, i) => (previews.has(`${id}:${i}`) ? { ...m, preview: previews.get(`${id}:${i}`) } : m)) };
+    const l = lives.get(id); // a Coding conversation as it is now, not its stored copy
+    return {
+      ...c, messages: c.messages.map((m, i) => (previews.has(`${id}:${i}`) ? { ...m, preview: previews.get(`${id}:${i}`) } : m)),
+      ...(l ? { agent: l.state, pending: l.running, error: l.error, draft: l.draft } : {}),
+      ...(c.agent && !folders.has(id) ? { folderMissing: true } : {}),
+    };
+  }
+
+  // ---------- Coding: the agent works on a folder this page opened (File System Access: Chrome and Edge) ----------
+  // The loop and the file tools are the desktop app's (src/agent.ts, window.mgAgent); there is no terminal or MCP here.
+  // shortcut: the folder's permission lasts while the page is open; after a reload the user opens it again.
+  const agent = window.mgAgent;
+  const folders = new Map(); // conversation id -> its folder handle
+  let nextFolder = null;    // the folder for the next new Coding conversation
+  const lives = new Map();
+  const agentListeners = [];
+  const agentChanged = (id) => agentListeners.forEach((fn) => fn(id));
+  const named = (e, n) => e?.name === n;
+  function webFs(top) {
+    const parts = (rel) => rel.split('/').filter(Boolean);
+    const dir = async (ps, create) => { let d = top; for (const p of ps) d = await d.getDirectoryHandle(p, { create }); return d; };
+    const file = async (rel, create) => {
+      const ps = parts(rel);
+      if (!ps.length) throw new Error('That is a folder, not a file.');
+      try { return await (await dir(ps.slice(0, -1), create)).getFileHandle(ps[ps.length - 1], { create }); } catch (e) {
+        if (named(e, 'TypeMismatchError')) throw new Error(`${rel} is a folder, not a file.`);
+        if (named(e, 'NotFoundError')) throw new Error(`${rel} does not exist.`);
+        throw e;
+      }
+    };
+    return {
+      async read(rel) {
+        const f = await (await file(rel, false)).getFile();
+        if (f.size > 5_000_000) throw new Error('This file is over 5 MB: it can\'t be read here.');
+        return f.text();
+      },
+      async write(rel, text) { const w = await (await file(rel, true)).createWritable(); await w.write(text); await w.close(); },
+      async remove(rel) { const ps = parts(rel); try { await (await dir(ps.slice(0, -1), false)).removeEntry(ps[ps.length - 1]); } catch (e) { if (!named(e, 'NotFoundError')) throw e; } },
+      async list(rel) { const out = []; for await (const [name, h] of (await dir(parts(rel), false)).entries()) out.push({ name, dir: h.kind === 'directory' }); return out; },
+    };
+  }
+  function workspace(handle) {
+    const fs = webFs(handle);
+    return {
+      root: handle.name, os: `a web browser (${/Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'macOS' : 'Linux'})`, fs,
+      instructions: async () => (await Promise.all(['AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'].map(async (f) => {
+        const t = (await fs.read(f).catch(() => '')).trim();
+        return t ? `# ${f}\n${t}` : '';
+      }))).filter(Boolean).join('\n\n'),
+      // The project's skills, where Claude Code and Codex keep them.
+      async skills() {
+        const out = [];
+        for (const d of ['.claude/skills', '.agents/skills', '.codex/skills']) {
+          for (const e of (await fs.list(d).catch(() => [])).filter((x) => x.dir).slice(0, 100)) {
+            const text = await fs.read(`${d}/${e.name}/SKILL.md`).catch(() => '');
+            const k = text && agent.parseSkill(text.slice(0, 60_000), e.name);
+            if (k && !out.some((x) => x.name === k.name)) out.push({ ...k, dir: `${d}/${e.name}` });
+          }
+        }
+        return out.slice(0, 100);
+      },
+    };
+  }
+  const agentError = (e) => S[{ chat_limit: 'chatLimit', busy: 'busy', network: 'network', too_long: 'agentTooLong' }[e instanceof GuideError ? e.code : 'network'] ?? 'serverError'];
+  // This browser's storage is small: long tool output and written files are shortened in the stored copy.
+  const persist = (id) => { const l = lives.get(id); if (l) update(id, (c) => { c.agent = agent.storable(l.state, 2000, 4000); c.error = l.error; c.draft = l.draft; c.pending = false; }); };
+  const timers = new Map();
+  const deps = (id) => ({
+    ws: workspace(folders.get(id)),
+    step: (messages, tools, context) => call('guide', { mode: 'agent', messages, tools, context }),
+    userSkills: core.cleanSkills(ls.get('skills', [])) ?? [],
+    errorText: agentError,
+    save: () => {
+      agentChanged(id);
+      if (!timers.has(id)) timers.set(id, setTimeout(() => { timers.delete(id); persist(id); }, 1000));
+    },
+  });
+  function liveFor(id) {
+    const c = conversations().find((x) => x.id === id);
+    if (!c?.agent) return null;
+    if (!lives.has(id)) lives.set(id, agent.newLive({ ...c.agent, pending: undefined }));
+    return lives.get(id);
+  }
+  async function pickFolder(d) {
+    if (typeof window.showDirectoryPicker !== 'function') return null;
+    let h;
+    try { h = await window.showDirectoryPicker({ id: 'mouseguide-coding', mode: 'readwrite' }); } catch { return null; } // cancelled
+    const id = str(d?.id, 64);
+    if (id && conversations().some((c) => c.id === id && c.agent)) { folders.set(id, h); update(id, (c) => { c.folder = h.name; }); } else nextFolder = h;
+    return h.name;
+  }
+  function agentSend(d) {
+    const text = str(d?.text, 20_000).trim();
+    if (!text) return null;
+    let id = str(d?.id, 64);
+    if (!id || !conversations().find((c) => c.id === id)?.agent) {
+      if (!nextFolder) return null;
+      id = crypto.randomUUID();
+      saveAll([{ id, title: text.slice(0, 80), updated: '', messages: [], coding: true, folder: nextFolder.name, agent: agent.newState(agent.MODES.includes(d.mode) ? d.mode : 'ask') }, ...conversations()]);
+      folders.set(id, nextFolder);
+    }
+    const l = liveFor(id);
+    if (!folders.has(id)) { if (l) l.error = S.needFolder; agentChanged(id); return id; } // after a reload: open the folder again
+    if (l.running) return id;
+    agent.userTurn(l, text, deps(id)).then(() => persist(id)).catch((e) => console.error('agent turn', e)).finally(() => changed());
+    return id;
+  }
+  async function agentAct(d) {
+    const id = str(d?.id, 64), l = liveFor(id);
+    if (!l) return;
+    if (d.what === 'answer' && typeof d.value === 'string') agent.answer(l, d.value.slice(0, 4000));
+    else if (d.what === 'stop') agent.stop(l);
+    else if (d.what === 'mode' && agent.MODES.includes(d.value)) l.state.mode = d.value;
+    else if (d.what === 'undo' && folders.has(id)) await agent.undo(l, webFs(folders.get(id)));
+    else if (d.what === 'compact' && folders.has(id)) await agent.compactNow(l, deps(id));
+    else return;
+    persist(id);
+    agentChanged(id);
   }
 
   // ---------- links: the same fixed list as the desktop app ----------
@@ -237,8 +354,9 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       return {
         email: e, plan, profile, usage,
         onboarded: ls.get('onboarded', false) === true || !!e,
-        conversations: conversations().filter((c) => c.messages.length || c.error).map(mgCore.conversationSummary),
+        conversations: conversations().filter((c) => c.messages.length || c.error || c.agent?.messages.length).map(mgCore.conversationSummary),
         settings: { openAtLogin: false, shortcut: 'CommandOrControl+Shift+Space', language: ls.get('language', 'auto'), theme: theme() },
+        mcpServers: {},
         perms: { screen: true, input: true },
         providers: await loadProviders(),
         billingEnabled: false,
@@ -254,6 +372,10 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     },
     'chat:get': (id) => get(str(id, 64)),
     'chat:send': send,
+    'agent:folder': pickFolder,
+    'agent:send': agentSend,
+    'agent:act': agentAct,
+    'mcp:status': () => ({ connected: [], failed: {} }),
     'chat:choose': (d) => {
       if (!d || !Number.isInteger(d.index)) return;
       if (d.choice === 'live') return open(RELEASES); // the live guide needs the desktop app
@@ -281,7 +403,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       } catch (e) { return { message: e.code === 'not_configured' ? S.connectorUnavailable : S.serverError }; }
     },
     'connector:disconnect': () => call('connectors', { action: 'disconnect' }).catch(() => {}),
-    'history:clear': () => { ls.set('conversations', []); previews.clear(); },
+    'history:clear': () => { for (const l of lives.values()) agent.stop(l); ls.set('conversations', []); previews.clear(); lives.clear(); folders.clear(); },
     'onboarding:done': () => ls.set('onboarded', true),
     'link:open': open,
     'settings:set': (d) => {
@@ -327,6 +449,8 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       await sb.auth.signOut({ scope: 'local' });
       for (const k of ['conversations', 'geminiKey', 'onboarded', 'language', 'skills', 'sidebar']) ls.set(k, undefined); // nothing of the account stays here
       previews.clear();
+      for (const l of lives.values()) agent.stop(l);
+      lives.clear(); folders.clear(); nextFolder = null;
       return { ok: true };
     },
     'billing:open': () => {}, 'zones:open': () => {}, 'app:relaunch': () => {},
@@ -339,7 +463,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       platform: 'web',
       send() {},
       invoke: (channel, data) => (Object.hasOwn(handlers, channel) ? Promise.resolve().then(() => handlers[channel](data)) : Promise.reject(new Error('unknown channel'))),
-      on: (channel, fn) => { if (channel === 'state:changed') listeners.push(fn); },
+      on: (channel, fn) => { if (channel === 'state:changed') listeners.push(fn); else if (channel === 'agent:changed') agentListeners.push(fn); },
       beforeShare: async () => { try { picked = await grab(); } catch { picked = null; } return !!picked; },
     }),
   });

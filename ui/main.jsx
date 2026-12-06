@@ -8,7 +8,8 @@ import {
   InputBase, LinearProgress, List, ListItemButton, ListItemIcon, Menu, MenuItem, NativeSelect, Paper, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup,
   ThemeProvider, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
-import { COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
+import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
+import { AgentThread, CodingBar, StopButton } from './coding.jsx';
 import { AddIcon, ArrowUpwardIcon, AttachFileIcon, ChatIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
 const mg = window.mg;
@@ -240,11 +241,7 @@ function Answer({ c, m, i, inPanel, typeIt }) {
   const [shown, done] = useTyping(m.text ?? '', typeIt);
   return (
     // aria-busy: screen readers read the answer once, when it is complete.
-    <Box className="msg assistant" aria-busy={!done} sx={{ fontSize: 14, lineHeight: 1.65, overflowWrap: 'anywhere', ...enter(0), '& p': { m: '0 0 8px' }, '& h3': { fontSize: 16, m: '10px 0 6px' }, '& ul, & ol': { m: '0 0 8px', pl: 3 }, '& code': { fontFamily: FONTS.mono, fontSize: 13, bgcolor: 'action.hover', borderRadius: 1, px: 0.6 },
-      '& .code': { m: '4px 0 12px', border: 1, borderColor: 'divider', borderRadius: '12px', overflow: 'hidden', bgcolor: 'background.paper' },
-      '& .code-head': { display: 'flex', justifyContent: 'space-between', alignItems: 'center', px: 1.5, py: 0.5, fontFamily: FONTS.mono, fontSize: 12, color: 'text.secondary', borderBottom: 1, borderColor: 'divider',
-        '& button': { font: 'inherit', fontFamily: FONTS.text, fontWeight: 600, color: 'inherit', bgcolor: 'transparent', border: 0, cursor: 'pointer', borderRadius: '6px', px: 1, py: 0.25, '&:hover': { color: 'text.primary', bgcolor: 'action.hover' } } },
-      '& pre': { m: 0, p: 1.5, overflowX: 'auto', whiteSpace: 'pre', '& code': { bgcolor: 'transparent', p: 0, overflowWrap: 'normal' } }, '& hr': { border: 0, borderTop: '1px solid', borderColor: 'divider', my: 1.5 } }}>
+    <Box className="msg assistant" aria-busy={!done} sx={{ ...ANSWER_SX, ...enter(0) }}>
       {m.text && <Formatted text={shown} />}
       {done && <>
         {m.preview && m.howto?.point && !inPanel && <Marker src={m.preview} p={m.howto.point} />}
@@ -534,6 +531,47 @@ function PluginsSection({ state, saveSkills }) {
   );
 }
 
+// MCP servers for the Coding agent, written as in Claude Code's .mcp.json. They run in the desktop app only.
+const MCP_EXAMPLE = '{\n  "mcpServers": {\n    "files": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] },\n    "docs": { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer YOUR_TOKEN" } }\n  }\n}';
+function McpSection({ state, refresh }) {
+  const servers = state.mcpServers ?? {};
+  const [text, setText] = useState(() => (Object.keys(servers).length ? JSON.stringify({ mcpServers: servers }, null, 2) : ''));
+  const [msg, setMsg] = useState(''), [status, setStatus] = useState(null), [checking, setChecking] = useState(false);
+  const save = async (e) => {
+    e.preventDefault();
+    let value;
+    try { value = text.trim() ? JSON.parse(text) : {}; } catch { return setMsg(S.mcpInvalid); }
+    const r = await mg.invoke('settings:set', { key: 'mcpServers', value });
+    setMsg(r?.ok ? S.mcpSaved : S.mcpInvalid);
+    setStatus(null);
+    if (r?.ok) refresh();
+  };
+  const check = async () => { setChecking(true); try { setStatus(await mg.invoke('mcp:status')); } finally { setChecking(false); } };
+  return (
+    <Section id="mcpSection" title={S.mcpTitle} i={2}>
+      <Typography id="mcpHelp" variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{mg.platform === 'web' ? S.mcpWeb : S.mcpHelp}</Typography>
+      {mg.platform !== 'web' && (
+        <Stack component="form" id="mcpForm" onSubmit={save} sx={{ gap: 1.5 }}>
+          <TextField id="mcpJson" multiline minRows={6} maxRows={18} value={text} onChange={(e) => { setText(e.target.value); setMsg(''); }} placeholder={MCP_EXAMPLE}
+            slotProps={{ htmlInput: { spellCheck: false, autoComplete: 'off', 'aria-label': S.mcpTitle, maxLength: 100_000, style: { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 12.5 } } }} />
+          <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Button id="mcpSave" className="btn" type="submit" variant="contained" color="secondary">{S.mcpSave}</Button>
+            <Button id="mcpCheck" className="btn secondary" variant="outlined" color="inherit" disabled={checking || !Object.keys(servers).length} onClick={check}>{S.mcpCheck}</Button>
+            <Typography id="mcpMsg" role="status" variant="body2" color={msg === S.mcpSaved ? 'text.secondary' : 'error'}>{msg}</Typography>
+          </Stack>
+          {!Object.keys(servers).length && <Typography variant="body2" color="text.secondary">{S.mcpNone}</Typography>}
+          {status && (
+            <Box id="mcpStatus" role="status" sx={{ fontSize: 13.5 }}>
+              {!!status.connected.length && <Typography variant="body2" sx={{ color: 'success.main' }}>{S.mcpConnected.replace('{names}', status.connected.join(', '))}</Typography>}
+              {Object.entries(status.failed).map(([name, error]) => <Typography key={name} variant="body2" color="error">{S.mcpFailed.replace('{name}', name).replace('{error}', error)}</Typography>)}
+            </Box>
+          )}
+        </Stack>
+      )}
+    </Section>
+  );
+}
+
 function PermButtons({ perms, setPerms, kind }) {
   return (
     <Button data-perm={kind} className={`btn secondary ${perms[kind] ? 'granted' : ''}`} variant="outlined" disabled={perms[kind]} startIcon={perms[kind] ? <CheckIcon /> : null}
@@ -616,7 +654,7 @@ function Settings({ state, refresh, onSignedOut, setPerms, saveSkills, shown, ca
         </Section>
       </div>
       <div className={only('connections')}>{state.email ? <ConnectorsSection state={state} refresh={refresh} /> : <div id="connectorsSection" className="hidden" />}</div>
-      <div className={only('skills')}><SkillsSection state={state} saveSkills={saveSkills} /><PluginsSection state={state} saveSkills={saveSkills} /></div>
+      <div className={only('skills')}><SkillsSection state={state} saveSkills={saveSkills} /><PluginsSection state={state} saveSkills={saveSkills} /><McpSection state={state} refresh={refresh} /></div>
       <div className={only('key')}><KeySection state={state} refresh={refresh} /></div>
       <Box id="permsSection" className={hide(mg.platform === 'darwin' && cat === 'perms')}>
         <Section title={<span id="permsSettingsTitle">{S.permsSettingsTitle}</span>}>
@@ -1102,7 +1140,10 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [question, setQuestion] = useState('');
   const [share, setShare] = useState(false);
-  const [coding, setCoding] = useState(false); // the Coding section: its conversations go to the coding model
+  const [coding, setCoding] = useState(false); // the Coding section: its conversations go to the coding agent
+  const [folder, setFolder] = useState(() => (web ? null : localStorage.getItem('mg.codingFolder'))); // for the next Coding conversation
+  const [agentMode, setAgentMode] = useState('ask'); // the permission mode for the next Coding conversation
+  const [hint, setHint] = useState('');
   const [attachments, setAttachments] = useState([]);
   const [attachMsg, setAttachMsg] = useState('');
   const [startStep, setStartStep] = useState(1);
@@ -1136,6 +1177,15 @@ function App() {
   const open = (id) => { currentRef.current = id; setCurrent(id); };
   useEffect(() => {
     mg.on('state:changed', (d) => { if (d?.open) open(d.open); refresh(); });
+    // While the agent works, only the open conversation is fetched again, one fetch at a time.
+    let pulling = false, again = false;
+    mg.on('agent:changed', async (id) => {
+      if (id !== currentRef.current) return;
+      if (pulling) { again = true; return; }
+      pulling = true;
+      do { again = false; const t = await mg.invoke('chat:get', id); if (t?.id === currentRef.current) setThread(t); } while (again);
+      pulling = false;
+    });
     addEventListener('focus', refresh);
     refresh();
     const esc = (e) => { if (e.key === 'Escape') setMenuOpen(false); };
@@ -1144,7 +1194,13 @@ function App() {
   }, [refresh]);
   // A draft kept with the conversation comes back into the box.
   useEffect(() => { if (thread?.draft) setQuestion((q) => q || thread.draft); }, [thread?.draft]);
-  useEffect(() => { const t = document.getElementById('thread'); if (t) t.scrollTop = t.scrollHeight; }, [thread]);
+  // Follow the newest message, unless you scrolled up to read (the agent adds to a conversation many times).
+  const lastId = useRef(null);
+  useEffect(() => {
+    const t = document.getElementById('thread');
+    if (t && (lastId.current !== thread?.id || t.scrollHeight - t.scrollTop - t.clientHeight < 240)) t.scrollTop = t.scrollHeight;
+    lastId.current = thread?.id ?? null;
+  }, [thread]);
   useEffect(() => { if (thread) seen.current = { id: thread.id, n: thread.messages.length }; }, [thread]);
 
   const saveSkills = useCallback(async (skills) => { const r = await mg.invoke('settings:set', { key: 'skills', value: skills }); await refresh(); return r; }, [refresh]);
@@ -1168,10 +1224,41 @@ function App() {
     if (c) setCat(c);
     if (v === 'home') setTimeout(() => document.getElementById('question')?.focus(), 30);
   };
+  const pickFolder = async () => {
+    if (web && typeof window.showDirectoryPicker !== 'function') { setHint(S.webNoFolder); return; }
+    const f = await mg.invoke('agent:folder', thread?.agent ? { id: thread.id } : undefined);
+    if (!f) return;
+    setHint('');
+    if (thread?.agent) { refresh(); return; } // the website: the same folder opened again for this conversation
+    setFolder(f);
+    if (!web) localStorage.setItem('mg.codingFolder', f);
+  };
+  // Coding: slash commands that act here; the rest (and /init, /review, your skills) go to the agent.
+  const sendAgent = async (q) => {
+    const cmd = q.match(/^\/([a-z]+)\s*$/)?.[1];
+    const id = thread?.agent ? thread.id : null;
+    if (cmd === 'clear') { newChat(); return true; }
+    if (cmd === 'help') { setHint(S.slashHelp); return true; }
+    if (cmd === 'mcp') { go('settings', 'skills'); return true; }
+    if (['ask', 'edits', 'plan', 'auto'].includes(cmd)) { if (id) await mg.invoke('agent:act', { id, what: 'mode', value: cmd }); else setAgentMode(cmd); return true; }
+    if (cmd === 'compact' || cmd === 'undo') { if (id) await mg.invoke('agent:act', { id, what: cmd }); return true; }
+    if (thread?.agent?.pending) { await mg.invoke('agent:act', { id, what: 'answer', value: q }); return true; } // typed instead of a button
+    if (thread?.pending) return false;
+    if ((!id && !folder) || thread?.folderMissing) { setHint(S.needFolder); pickFolder(); return false; }
+    if (!currentRef.current) seen.current = { id: null, n: 0, fresh: true };
+    const opened = await mg.invoke('agent:send', { id, text: q, folder, mode: agentMode });
+    if (opened) open(opened);
+    return true;
+  };
   const send = async (e, text) => {
     e?.preventDefault();
     const q = (text ?? question).trim();
     if (!q) return;
+    if (coding && (thread?.agent || !thread)) {
+      setHint('');
+      if (await sendAgent(q)) { setQuestion(''); refresh(); }
+      return;
+    }
     setQuestion('');
     const files = attachments;
     setAttachments([]); setAttachMsg('');
@@ -1198,7 +1285,8 @@ function App() {
   // Switching between Chat and Coding starts a fresh page in that section; the same button again keeps the open one.
   const section = (code) => { if (code !== coding) { setCoding(code); open(null); setThread(null); setQuestion(''); setShare(false); } go('home', null, true); };
 
-  const chatting = !!thread && (thread.messages.length > 0 || thread.pending);
+  const chatting = !!thread && (thread.messages.length > 0 || thread.agent?.messages.length > 0 || thread.pending);
+  const agentOn = coding && (!thread || !!thread.agent); // Coding with the agent (older Coding chats stay plain chats)
   const name = state.profile?.display_name;
   const greet = name ? `${greeting()}, ${name}` : greeting();
   let typeFrom = Infinity; // messages from this index on arrived while you were looking: they are written out
@@ -1256,8 +1344,9 @@ function App() {
             </Box>
           )}
           <Box id="thread" ref={(el) => edges(el)} onScroll={(e) => edges(e.currentTarget)} className={hide(chatting)} aria-live="polite" sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2.5, py: 2, px: 0.3, ...fadeSx }}>
+            {thread?.agent && <AgentThread c={thread} />}
             {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} inPanel={panel === 'guide' && i === guideAt} typeIt={i >= typeFrom} />)}
-            {thread?.pending && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}><Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} /></Box><Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.thinkingChat}</Box></Box>}
+            {thread?.pending && !thread.agent && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}><Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} /></Box><Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.thinkingChat}</Box></Box>}
           </Box>
           <Typography id="chatError" className={hide(!!thread?.error)} role="alert" color="error" variant="body2" sx={{ mb: 1 }}>
             <span id="chatErrorText">{thread?.error ?? ''}</span> <LinkButton id="retry" onClick={() => question.trim() && send()}>{S.retry}</LinkButton>
@@ -1268,20 +1357,25 @@ function App() {
             <Stack direction="row" sx={{ alignItems: 'flex-end', gap: 0.5, p: '6px 6px 6px 18px' }}>
               <InputBase id="question" multiline maxRows={7} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={coding ? S.codingPlaceholder : S.homePlaceholder}
                 inputProps={{ 'aria-label': S.homeSub }} sx={{ flex: 1, fontSize: { xs: 16, md: 14.5 }, py: '8px', '& textarea::placeholder': { color: 'text.secondary', opacity: 1 } }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
-              <Tooltip title={S.attach}><IconButton id="attach" aria-label={S.attach} sx={{ color: 'text.secondary' }} onClick={() => { const i = document.getElementById('attachFile'); i.value = ''; i.click(); }}>{<AttachFileIcon sx={{ fontSize: 18 }} />}</IconButton></Tooltip>
+              {!agentOn && <><Tooltip title={S.attach}><IconButton id="attach" aria-label={S.attach} sx={{ color: 'text.secondary' }} onClick={() => { const i = document.getElementById('attachFile'); i.value = ''; i.click(); }}>{<AttachFileIcon sx={{ fontSize: 18 }} />}</IconButton></Tooltip>
               <Tooltip title={S.shareScreen}>
                 <IconButton id="share" aria-label={S.shareScreen} aria-pressed={share} onClick={shareClick}
                   sx={share ? { bgcolor: 'secondary.main', color: 'secondary.contrastText', '&:hover': { bgcolor: 'secondary.dark' } } : { color: 'text.secondary' }}>{<DesktopIcon sx={{ fontSize: 18 }} />}</IconButton>
-              </Tooltip>
-              <IconButton id="send" type="submit" aria-label={S.go}
+              </Tooltip></>}
+              {agentOn && thread?.pending && !thread.agent?.pending ? <StopButton c={thread} /> : <IconButton id="send" type="submit" aria-label={S.go}
                 sx={{ width: 34, height: 34, ml: 0.5, color: 'secondary.contrastText', bgcolor: 'secondary.main', transition: 'transform .15s, background-color .15s', '&:hover': { bgcolor: 'secondary.dark', transform: 'scale(1.06)' }, '&:active': { transform: 'scale(.95)' } }}>
                 {<ArrowUpwardIcon sx={{ fontSize: 18 }} />}
-              </IconButton>
+              </IconButton>}
             </Stack>
           </Box>
+          {agentOn && <CodingBar c={thread} folder={folder} pickFolder={pickFolder} mode={agentMode} setMode={setAgentMode} busy={!!thread?.pending} />}
+          {web && agentOn && !chatting && <Typography id="webAgentNote" variant="body2" color="text.secondary" sx={{ m: '6px 6px 0', fontSize: 12.5 }}>{S.webAgentNote}</Typography>}
+          <Typography id="hint" className={hide(!!hint)} role="status" variant="body2" color="text.secondary" sx={{ m: '6px 6px 0', whiteSpace: 'pre-wrap' }}>{hint}</Typography>
           {!chatting && (
             <Stack id="quick" direction="row" sx={{ justifyContent: 'center', flexWrap: 'wrap', gap: 1, mt: 2, ...enter(6, 'fade') }}>
-              {[[PointerIcon, S.qaGuide, () => fill(S.qaGuideText)], [DesktopIcon, S.qaShare, shareClick], ...(coding ? [] : [[CodeIcon, S.qaCode, () => section(true)]]), [EventIcon, S.qaPlan, () => fill(S.qaPlanText)]].map(([Icon, label, act]) => (
+              {(coding
+                ? [[ListIcon, S.qaInit, () => fill('/init')], [SearchIcon, S.qaReview, () => fill('/review')], [CodeIcon, S.qaExplain, () => fill(S.qaExplainText)]]
+                : [[PointerIcon, S.qaGuide, () => fill(S.qaGuideText)], [DesktopIcon, S.qaShare, shareClick], [CodeIcon, S.qaCode, () => section(true)], [EventIcon, S.qaPlan, () => fill(S.qaPlanText)]]).map(([Icon, label, act]) => (
                 <Button key={label} variant="outlined" color="inherit" size="small" startIcon={<Icon sx={{ fontSize: 15 }} />} onClick={act}
                   sx={{ ...glass(mode), boxShadow: 'none', borderRadius: 99, color: 'text.secondary', fontWeight: 400, fontSize: 12.5, px: 1.5, py: 0.4, '&:hover': { borderColor: COLORS[mode].edge, color: 'text.primary', bgcolor: COLORS[mode].box } }}>{label}</Button>
               ))}

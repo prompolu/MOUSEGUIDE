@@ -327,7 +327,7 @@ async function runCall(s: AgentState, host: Host, c: Call): Promise<Result> {
     const a = await host.ask(s.pending);
     s.pending = undefined;
     if (a === 'always') remember(s.allow, c);
-    else if (a !== 'once') return out(host.stopped() ? NOTE.stopped : NOTE.declined, true);
+    else if (a !== 'once') return out(host.stopped() ? NOTE.stopped : a && a !== 'deny' ? `${NOTE.declined} They said: ${a}` : NOTE.declined, true); // typed instead of a button
   }
   if (c.name === 'TodoWrite') {
     const list = Array.isArray(c.input.todos) ? c.input.todos : [];
@@ -479,7 +479,9 @@ export async function undo(live: Live, fs: Fs): Promise<string[]> {
 }
 
 // What is stored: long tool output and Claude's raw blocks are left out (the conversation still continues after a restart).
-export function storable(s: AgentState): AgentState {
-  return { ...s, messages: s.messages.map((m) => m.role === 'tool' ? { role: 'tool', results: m.results.map((r) => ({ ...r, output: cap(r.output, 4000) })) }
-    : m.role === 'assistant' && m.raw ? { role: 'assistant', text: m.text, ...(m.calls ? { calls: m.calls } : {}) } : m) };
+// The website's storage is small, so there long tool inputs (a whole file written) are shortened too.
+export function storable(s: AgentState, output = 4000, input = Infinity): AgentState {
+  const short = (c: Call): Call => ({ ...c, input: Object.fromEntries(Object.entries(c.input).map(([k, v]) => [k, typeof v === 'string' ? cap(v, input) : v])) });
+  return { ...s, messages: s.messages.map((m) => m.role === 'tool' ? { role: 'tool', results: m.results.map((r) => ({ ...r, output: cap(r.output, output) })) }
+    : m.role === 'assistant' ? { role: 'assistant', text: m.text, ...(m.calls ? { calls: input < Infinity ? m.calls.map(short) : m.calls } : {}) } : m) };
 }

@@ -1,0 +1,192 @@
+// The Coding agent's conversation: what it says, each tool it uses (a card that opens on the details: the diff of
+// an edit, a command and its output), its plan, the approvals and questions it waits on, and the bar with the
+// project folder, the permission mode and undo. The agent itself runs in the app (src/agent.ts).
+import React, { useState } from 'react';
+import { Box, Button, ButtonBase, CircularProgress, InputBase, NativeSelect, Stack, Tooltip, Typography } from '@mui/material';
+import { ANSWER_SX, FONTS, Formatted, Logo, enter, glass, motion, shimmer } from './theme.jsx';
+import {
+  AskIcon, CheckIcon, ChecklistIcon, ChevronRightIcon, EditFileIcon, ErrorIcon, EventIcon, FileIcon, FindIcon, FolderIcon, GlobeIcon, PlugIcon,
+  SearchIcon, ShieldIcon, SkillIcon, StopIcon, TerminalIcon, TodoIcon, TodoNowIcon, UndoIcon,
+} from './icons.jsx';
+
+const mg = window.mg;
+const S = mg.strings;
+const act = (c, what, value) => mg.invoke('agent:act', { id: c.id, what, value });
+const short = (s, n = 90) => (s.length > n ? `${s.slice(0, n)}…` : s);
+export const folderName = (f) => String(f ?? '').split(/[\\/]/).filter(Boolean).pop() ?? '';
+export const MODES = [['ask', 'modeAsk'], ['edits', 'modeEdits'], ['plan', 'modePlan'], ['auto', 'modeAuto']];
+
+// [icon, verb, what] for a tool call's one-line summary.
+function label(call) {
+  const i = call.input ?? {};
+  const map = {
+    Read: [FileIcon, S.toolRead, i.path], Write: [EditFileIcon, S.toolWrite, i.path], Edit: [EditFileIcon, S.toolEdit, i.path],
+    Glob: [FindIcon, S.toolGlob, i.pattern], Grep: [SearchIcon, S.toolGrep, i.pattern], Bash: [TerminalIcon, S.toolBash, i.command],
+    WebSearch: [GlobeIcon, S.toolWebSearch, i.query], WebFetch: [GlobeIcon, S.toolWebFetch, i.url], Skill: [SkillIcon, S.toolSkill, i.name],
+  };
+  if (map[call.name]) return map[call.name];
+  if (call.name.startsWith('mcp__')) { const [, server, ...tool] = call.name.split('__'); return [PlugIcon, server, tool.join('__')]; }
+  return [EventIcon, S.toolGoogle, call.name.replace(/_/g, ' ')];
+}
+
+const mono = { fontFamily: FONTS.mono, fontSize: 12.5, lineHeight: 1.55 };
+const pre = { ...mono, m: 0, px: 1.5, py: 1, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 320, overflowY: 'auto' };
+// An edit as removed and added lines; a new file as added lines; a command as the shell shows it.
+function Preview({ call }) {
+  const i = call.input ?? {};
+  const lines = (text, sign, color) => String(text ?? '').split('\n').slice(0, 400).map((l, k) => (
+    <Box component="span" key={`${sign}${k}`} sx={{ display: 'block', bgcolor: color, px: 0.5 }}>{sign} {l}</Box>
+  ));
+  if (call.name === 'Edit') return <Box component="pre" className="diff" sx={pre}>{lines(i.old_string, '-', 'rgba(185,28,28,.12)')}{lines(i.new_string, '+', 'rgba(76,122,86,.16)')}</Box>;
+  if (call.name === 'Write') return <Box component="pre" className="diff" sx={pre}>{lines(i.content, '+', 'rgba(76,122,86,.12)')}</Box>;
+  if (call.name === 'Bash') return <Box component="pre" sx={pre}>$ {i.command}</Box>;
+  return <Box component="pre" sx={{ ...pre, color: 'text.secondary' }}>{JSON.stringify(i, null, 2)}</Box>;
+}
+
+function Approval({ c, call }) {
+  const always = call.name === 'Write' || call.name === 'Edit' ? S.allowEdits : S.allowAlways;
+  return (
+    <Stack className="approval" role="group" aria-label={S.approveTitle} direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, px: 1.25, py: 1, borderTop: 1, borderColor: 'divider', bgcolor: 'action.hover' }}>
+      <ShieldIcon sx={{ fontSize: 16, color: 'secondary.main' }} />
+      <Typography sx={{ fontSize: 13, fontWeight: 600, mr: 'auto' }}>{S.approveTitle}</Typography>
+      <Button id="allowOnce" size="small" variant="contained" color="secondary" onClick={() => act(c, 'answer', 'once')}>{S.allowOnce}</Button>
+      <Button id="allowAlways" size="small" variant="outlined" color="inherit" onClick={() => act(c, 'answer', 'always')}>{always}</Button>
+      <Button id="deny" size="small" color="inherit" onClick={() => act(c, 'answer', 'deny')}>{S.deny}</Button>
+    </Stack>
+  );
+}
+
+function ToolCard({ c, call, result, running, waiting }) {
+  const [Icon, verb, what] = label(call);
+  const [open, setOpen] = useState(call.name === 'Edit' || call.name === 'Write');
+  const shown = open || waiting;
+  return (
+    <Box className="tool" data-tool={call.name} sx={(t) => ({ border: 1, borderColor: waiting ? 'secondary.main' : 'divider', borderRadius: '12px', overflow: 'hidden', bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,.55)', ...enter(0, 'fade') })}>
+      <ButtonBase onClick={() => setOpen(!open)} aria-expanded={shown} sx={{ width: '100%', justifyContent: 'flex-start', gap: 1, px: 1.25, py: 0.8, fontSize: 13, textAlign: 'left' }}>
+        <ChevronRightIcon sx={{ fontSize: 14, color: 'text.secondary', transform: shown ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} />
+        <Icon sx={{ fontSize: 15, color: 'text.secondary' }} />
+        <Box component="span" sx={{ fontWeight: 600, flex: 'none' }}>{verb}</Box>
+        <Box component="span" sx={{ ...mono, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{short(String(what ?? ''))}</Box>
+        <Box component="span" sx={{ ml: 'auto', display: 'flex', flex: 'none' }}>
+          {result ? (result.error ? <Tooltip title={S.toolFailed}><span><ErrorIcon sx={{ fontSize: 15, color: 'error.main' }} /></span></Tooltip> : <CheckIcon sx={{ fontSize: 15, color: 'secondary.main' }} />)
+            : running && !waiting ? <CircularProgress size={13} color="secondary" aria-label={S.agentWorking} /> : null}
+        </Box>
+      </ButtonBase>
+      {shown && (
+        <Box sx={{ borderTop: 1, borderColor: 'divider' }}>
+          <Preview call={call} />
+          {result && <Box component="pre" className="tool-output" sx={{ ...pre, borderTop: 1, borderColor: 'divider', color: result.error ? 'error.main' : 'text.secondary' }}>{result.output}</Box>}
+        </Box>
+      )}
+      {waiting && <Approval c={c} call={call} />}
+    </Box>
+  );
+}
+
+function Todos({ todos }) {
+  return (
+    <Box className="todos" sx={{ border: 1, borderColor: 'divider', borderRadius: '12px', px: 1.5, py: 1 }}>
+      <Stack direction="row" sx={{ alignItems: 'center', gap: 1, fontSize: 13, fontWeight: 600, mb: 0.5 }}><ChecklistIcon sx={{ fontSize: 15 }} />{S.toolTodo}</Stack>
+      <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+        {(Array.isArray(todos) ? todos : []).map((t, k) => (
+          <Stack component="li" key={k} direction="row" sx={{ gap: 1, alignItems: 'flex-start', fontSize: 13, py: 0.25, color: t.status === 'completed' ? 'text.secondary' : 'text.primary' }}>
+            {t.status === 'completed' ? <CheckIcon sx={{ fontSize: 15, mt: '2px', color: 'secondary.main' }} /> : t.status === 'in_progress' ? <TodoNowIcon sx={{ fontSize: 15, mt: '2px', color: 'secondary.main' }} /> : <TodoIcon sx={{ fontSize: 15, mt: '2px' }} />}
+            <Box component="span" sx={{ textDecoration: t.status === 'completed' ? 'line-through' : 'none', fontWeight: t.status === 'in_progress' ? 600 : 400 }}>{t.content}</Box>
+          </Stack>
+        ))}
+      </Box>
+    </Box>
+  );
+}
+
+function Question({ c, call, result, waiting }) {
+  const [text, setText] = useState('');
+  const options = Array.isArray(call.input?.options) ? call.input.options : [];
+  return (
+    <Box className="agent-question" sx={{ border: 1, borderColor: waiting ? 'secondary.main' : 'divider', borderRadius: '12px', px: 1.5, py: 1.25 }}>
+      <Stack direction="row" sx={{ gap: 1, alignItems: 'flex-start' }}><AskIcon sx={{ fontSize: 16, mt: '2px', color: 'secondary.main' }} /><Typography sx={{ fontSize: 14, fontWeight: 600, whiteSpace: 'pre-wrap' }}>{call.input?.question}</Typography></Stack>
+      {waiting ? (
+        <Stack sx={{ gap: 1, mt: 1 }}>
+          {options.length > 0 && <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>{options.map((o) => <Button key={o} size="small" variant="outlined" color="inherit" onClick={() => act(c, 'answer', o)}>{o}</Button>)}</Stack>}
+          <Stack component="form" direction="row" sx={{ gap: 1 }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) act(c, 'answer', text.trim()); }}>
+            <InputBase id="agentAnswer" value={text} onChange={(e) => setText(e.target.value)} placeholder={S.answerPlaceholder} inputProps={{ 'aria-label': S.answerPlaceholder }} sx={{ flex: 1, fontSize: 14, border: 1, borderColor: 'divider', borderRadius: '10px', px: 1.25 }} />
+            <Button type="submit" size="small" variant="contained" color="secondary">{S.answerSend}</Button>
+          </Stack>
+        </Stack>
+      ) : result && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, pl: 3 }}>{result.output.replace(/^The user answered: /, '→ ')}</Typography>}
+    </Box>
+  );
+}
+
+export function Working() {
+  return (
+    <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}>
+      <Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} /></Box>
+      <Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.agentWorking}</Box>
+    </Box>
+  );
+}
+
+export function AgentThread({ c }) {
+  const st = c.agent;
+  const results = new Map();
+  st.messages.forEach((m) => { if (m.role === 'tool') m.results.forEach((r) => results.set(r.id, r)); });
+  const waitingId = st.pending?.call?.id;
+  return (
+    <>
+      {st.messages.map((m, i) => {
+        const summary = st.summary && i === st.from ? <Typography key={`s${i}`} className="agent-note" variant="body2" color="text.secondary" align="center">{S.agentNote}</Typography> : null;
+        if (m.role === 'tool') return summary;
+        if (m.role === 'user') {
+          return (
+            <React.Fragment key={i}>{summary}{m.note
+              ? <Typography className="agent-note" variant="body2" color="text.secondary" align="center" sx={{ fontSize: 12.5 }}>{m.text.replace(/^\[|\]$/g, '')}</Typography>
+              : <Box className="msg user" sx={(t) => ({ ...glass(t.palette.mode), boxShadow: 'none', alignSelf: 'flex-end', maxWidth: { xs: '92%', sm: '80%' }, borderRadius: '18px', px: 2, py: 1.2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...enter(0) })}>{m.shown ?? m.text}</Box>}
+            </React.Fragment>
+          );
+        }
+        return (
+          <React.Fragment key={i}>{summary}
+            <Stack className="msg assistant agent-step" sx={{ gap: 1, ...ANSWER_SX }}>
+              {m.text && <Box><Formatted text={m.text} /></Box>}
+              {(m.calls ?? []).map((call) => call.name === 'TodoWrite' ? <Todos key={call.id} todos={call.input?.todos} />
+                : call.name === 'AskUserQuestion' ? <Question key={call.id} c={c} call={call} result={results.get(call.id)} waiting={waitingId === call.id} />
+                  : <ToolCard key={call.id} c={c} call={call} result={results.get(call.id)} running={c.pending} waiting={waitingId === call.id} />)}
+            </Stack>
+          </React.Fragment>
+        );
+      })}
+      {c.pending && !waitingId && <Working />}
+    </>
+  );
+}
+
+// Under the message box in Coding: the project folder, the permission mode, and undo.
+export function CodingBar({ c, folder, pickFolder, mode, setMode, busy }) {
+  const agentConv = !!c?.agent;
+  const f = agentConv ? c.folder : folder;
+  const m = agentConv ? c.agent.mode : mode;
+  const canPick = !agentConv || c.folderMissing;
+  return (
+    <Stack id="codingBar" direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, m: '8px 4px 0', fontSize: 13 }}>
+      <Tooltip title={f && !c?.folderMissing ? f : S.openFolder}>
+        <span><Button id="folder" size="small" color="inherit" startIcon={<FolderIcon sx={{ fontSize: 15 }} />} disabled={!canPick} onClick={pickFolder}
+          sx={{ color: f ? 'text.primary' : 'secondary.main', fontWeight: 600, maxWidth: 240, '& .MuiButton-startIcon': { mr: 0.75 }, '&.Mui-disabled': { color: 'text.primary' } }}>
+          <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f && !c?.folderMissing ? folderName(f) : S.openFolder}</Box>
+        </Button></span>
+      </Tooltip>
+      <NativeSelect value={m} disableUnderline inputProps={{ id: 'agentMode', 'aria-label': S.modeLabel }} onChange={(e) => (agentConv ? act(c, 'mode', e.target.value) : setMode(e.target.value))} sx={{ fontSize: 13, color: 'text.secondary' }}>
+        {MODES.map(([k, s]) => <option key={k} value={k}>{S[s]}</option>)}
+      </NativeSelect>
+      {agentConv && (
+        <Button id="undo" size="small" color="inherit" startIcon={<UndoIcon sx={{ fontSize: 15 }} />} disabled={busy} onClick={() => act(c, 'undo')} sx={{ ml: 'auto', color: 'text.secondary' }}>{S.undoChanges}</Button>
+      )}
+    </Stack>
+  );
+}
+
+export const StopButton = ({ c }) => (
+  <Tooltip title={S.stopAgent}>
+    <Button id="stop" variant="outlined" color="inherit" size="small" startIcon={<StopIcon sx={{ fontSize: 16 }} />} onClick={() => act(c, 'stop')} sx={{ ml: 0.5, borderRadius: 99, minHeight: 34 }}>{S.stopAgent}</Button>
+  </Tooltip>
+);

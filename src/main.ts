@@ -552,7 +552,7 @@ ipcMain.handle('connector:disconnect', async (e) => {
   if (!from(e, mainWin)) return;
   await backend.disconnectGoogle().catch(() => undefined);
 });
-ipcMain.handle('history:clear', async (e) => { if (from(e, mainWin)) { await chat.clear(); await store.set('history', undefined); } });
+ipcMain.handle('history:clear', async (e) => { if (from(e, mainWin)) { coder.stopAll(); await chat.clear(); await store.set('history', undefined); } });
 ipcMain.handle('billing:open', (e) => (from(e, mainWin) ? openBilling() : undefined));
 ipcMain.handle('zones:open', (e) => { if (from(e, mainWin)) openZones(); });
 ipcMain.handle('settings:set', (e, d) => (from(e, mainWin) && d ? setSetting(d.key, d.value) : { ok: false }));
