@@ -236,8 +236,16 @@ async function mockServer(route) {
   await page.click('#thread .event .link');
   check('"Open in Google Calendar" opens the event', (await page.evaluate(() => window.__opened.splice(0)))[0] === 'https://www.google.com/calendar/event?eid=abc');
 
-  // ---------- desktop-only settings are hidden ----------
+  // ---------- the sidebar folds to its icons; your name opens the account menu ----------
+  await page.click('#sidebarToggle'); await page.waitForTimeout(400);
+  check('the sidebar folds to its icons, each still named', await page.evaluate(() => document.querySelector('aside').getBoundingClientRect().width < 90 && !document.getElementById('history') && document.getElementById('chatNav').textContent === 'Chat'));
+  await page.keyboard.press('Control+b'); await page.waitForTimeout(400);
+  check('Ctrl+B opens it again, and it stays as you left it', await page.evaluate(() => document.querySelector('aside').getBoundingClientRect().width > 200 && !!document.getElementById('history') && localStorage.getItem('mg.sidebar') === 'open'));
   await page.click('#account');
+  check('your name opens a menu: account, usage, settings, sign out', await page.isVisible('#accountMenu') && (await page.$$eval('#accountMenu [role="menuitem"]', (m) => m.map((x) => x.id))).join() === 'menuAccount,menuUsage,menuSettings,menuSignOut');
+
+  // ---------- desktop-only settings are hidden ----------
+  await page.click('#menuAccount');
   await page.click('[data-cat="connections"]');
   const hidden = await page.evaluate(() => ['loginRow', 'zonesRow', 'shortcutRow', 'permsSection'].map((id) => document.getElementById(id).classList.contains('hidden')));
   check('desktop-only settings (login, private zones, shortcut, permissions) are hidden', hidden.every(Boolean), JSON.stringify(hidden));
@@ -359,11 +367,12 @@ async function mockServer(route) {
   const smallHome = await tooSmall();
   await p2.click('#menu'); await p2.waitForTimeout(300);
   const smallMenu = await tooSmall();
-  await p2.click('#account'); await p2.waitForTimeout(300);
+  await p2.click('#account'); await p2.click('#menuAccount'); await p2.waitForTimeout(300);
   const smallSettings = await tooSmall();
   check('phone: every control is at least 44 px (home, menu, settings)', !smallHome.length && !smallMenu.length && !smallSettings.length, [...smallHome, ...smallMenu, ...smallSettings].join(', '));
   await p2.click('[data-cat="general"]'); await p2.waitForTimeout(300);
   await p2.selectOption('#theme', 'dark');
+  await p2.waitForFunction(() => localStorage.getItem('mg.theme') === '"dark"', null, { timeout: 3000 }).catch(() => {}); // the wipe saves it a moment later
   check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(17, 19, 18)' && localStorage.getItem('mg.theme') === '"dark"'));
   await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-dark-settings.png') });

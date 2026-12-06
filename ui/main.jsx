@@ -1,15 +1,15 @@
 // Main window (also the website): first-run sign-in, conversations sidebar, chat with live/written guide offers, and
 // Settings. Talks to the app only through window.mg (the desktop preload, or web/bridge.js on the website).
 // Element ids and classes are the ones the tests and the website bridge rely on.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   Avatar, Box, Button, ButtonBase, Card, Checkbox, Chip, CircularProgress, Divider, FormControlLabel, IconButton,
-  InputBase, LinearProgress, List, ListItemButton, NativeSelect, Paper, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup,
+  InputBase, LinearProgress, List, ListItemButton, ListItemIcon, Menu, MenuItem, NativeSelect, Paper, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup,
   ThemeProvider, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
-import { COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion } from './theme.jsx';
-import { AddIcon, ArrowUpwardIcon, AttachFileIcon, ChatIcon, CheckCircleIcon, CheckIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, MenuIcon, NewChatIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
+import { COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
+import { AddIcon, ArrowUpwardIcon, AttachFileIcon, ChatIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -260,7 +260,7 @@ function Answer({ c, m, i, inPanel, typeIt }) {
 function CopyAnswer({ text }) {
   const [done, setDone] = useState(false);
   const copy = async () => { try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500); } catch { /* clipboard blocked */ } };
-  return <Tooltip title={done ? S.copied : S.copy}><IconButton size="small" aria-label={S.copy} onClick={copy} sx={{ color: 'text.secondary' }}>{done ? <CheckIcon sx={{ fontSize: 16 }} /> : <CopyIcon sx={{ fontSize: 16 }} />}</IconButton></Tooltip>;
+  return <Tooltip title={done ? S.copied : S.copy}><IconButton size="small" aria-label={S.copy} onClick={copy} sx={{ color: 'text.secondary' }}>{done ? <CheckIcon sx={{ fontSize: 16, color: 'secondary.main', animation: `${motion.pop} 320ms both` }} /> : <CopyIcon sx={{ fontSize: 16 }} />}</IconButton></Tooltip>;
 }
 const tagSx = { display: 'flex', alignItems: 'center', gap: 0.7, fontSize: 13, opacity: 0.8, mt: 0.7 };
 
@@ -584,7 +584,7 @@ function CategoryList({ state, cat, pick }) {
       <Stack direction="row" sx={{ alignItems: 'center', pb: 0.75 }}>
         <Typography id="settingsTitle" component="h1" sx={{ fontSize: 12, fontWeight: 600, color: 'text.secondary', px: 0.5 }}>{S.settings}</Typography>
       </Stack>
-      <List id="settingsCats" component="ul" sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', py: 0, mx: '-10px', px: '10px' }}>
+      <Glide list fade component="ul" id="settingsCats" sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', listStyle: 'none', m: 0, py: 0, mx: '-10px', px: '10px' }}>
         {catsFor(state).map(([k, label], i) => (
           <li key={k}>
             <ListItemButton component="button" data-cat={k} aria-current={cat === k ? 'page' : undefined} selected={cat === k} onClick={() => pick(k)}
@@ -593,7 +593,7 @@ function CategoryList({ state, cat, pick }) {
             </ListItemButton>
           </li>
         ))}
-      </List>
+      </Glide>
     </>
   );
 }
@@ -633,7 +633,7 @@ function Settings({ state, refresh, onSignedOut, setPerms, saveSkills, shown, ca
           </Row>
           <Shortcut accel={s.shortcut} refresh={refresh} />
           <Row><label htmlFor="theme" id="themeLabel">{S.appearance}</label>
-            <NativeSelect value={s.theme ?? 'system'} inputProps={{ id: 'theme' }} onChange={(e) => mg.invoke('settings:set', { key: 'theme', value: e.target.value }).then(refresh)}>
+            <NativeSelect value={s.theme ?? 'system'} inputProps={{ id: 'theme' }} onChange={(e) => { const value = e.target.value; switchTheme(() => mg.invoke('settings:set', { key: 'theme', value }).then(refresh)); }}>
               <option value="system">{S.langAuto}</option><option value="light">{S.themeLight}</option><option value="dark">{S.themeDark}</option>
             </NativeSelect></Row>
           <Row><label htmlFor="language" id="languageLabel">{S.language}</label>
@@ -858,46 +858,110 @@ function Ring({ pct, size = 40, color, track, text }) {
 const Eyebrow = ({ children, sx, component = 'div', id }) => <Typography id={id} component={component} variant="overline" sx={{ display: 'block', lineHeight: 1.8, ...sx }}>{children}</Typography>;
 const mono = { fontFamily: FONTS.mono, fontSize: 11.5, color: 'text.secondary' };
 const num2 = (n) => String(n).padStart(2, '0');
-// Blueprint sidebar: New chat and the sections as rows, then the conversations, then you at the bottom.
-const NavRow = ({ id, Icon, label, on, onClick, children }) => (
-  <ListItemButton id={id} component="button" selected={on} aria-current={on ? 'page' : undefined} onClick={onClick}
-    sx={{ ...rowSx(on), minHeight: 34, gap: 1.25, fontSize: 13.5, fontWeight: on ? 600 : 400 }}>
-    <Box component="span" sx={{ display: 'flex', color: on ? 'text.primary' : 'text.secondary' }}>{<Icon sx={{ fontSize: 18 }} />}</Box>{children ?? label}
-  </ListItemButton>
-);
-function SideNav({ view, cat, go, coding, section, newChat }) {
+// Blueprint sidebar: New chat and the sections as rows, then the conversations, then you at the bottom. Folded
+// (slim), it keeps only the icons, each named in a tooltip (after Animate UI's sidebar).
+const NavRow = ({ id, Icon, label, on, onClick, children, slim }) => {
+  const row = (
+    <ListItemButton id={id} component="button" selected={on} aria-current={on ? 'page' : undefined} onClick={onClick}
+      sx={{ ...rowSx(on), minHeight: 34, gap: 1.25, fontSize: 13.5, fontWeight: on ? 600 : 400, ...(slim ? { justifyContent: 'center', px: 0 } : {}) }}>
+      <Box component="span" sx={{ display: 'flex', color: on ? 'text.primary' : 'text.secondary' }}><Icon sx={{ fontSize: 18 }} /></Box>
+      <Box component="span" className={slim ? 'sr-only' : undefined}>{children ?? label}</Box>
+    </ListItemButton>
+  );
+  return slim ? <Tooltip title={label} placement="right">{row}</Tooltip> : row;
+};
+function SideNav({ view, cat, go, coding, section, newChat, slim }) {
   return (
-    <Stack component="nav" aria-label={S.menu} sx={{ gap: 0.25, mb: 2.5 }}>
-      <NavRow id="new" Icon={NewChatIcon} onClick={newChat}><span id="newLabel">{S.newChat}</span></NavRow>
-      <NavRow id="chatNav" Icon={ChatIcon} label={S.navChat} on={view === 'home' && !coding} onClick={() => section(false)} />
-      <NavRow id="codingNav" Icon={CodeIcon} label={S.navCoding} on={view === 'home' && coding} onClick={() => section(true)} />
-      <NavRow id="skillsNav" Icon={ExtensionIcon} label={S.skillsTitle} on={view === 'settings' && cat === 'skills'} onClick={() => go('settings', 'skills')} />
-    </Stack>
+    <Glide component="nav" aria-label={S.menu} sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, mb: 2.5 }}>
+      <NavRow id="new" Icon={NewChatIcon} label={S.newChat} onClick={newChat} slim={slim}><span id="newLabel">{S.newChat}</span></NavRow>
+      <NavRow id="chatNav" Icon={ChatIcon} label={S.navChat} on={view === 'home' && !coding} onClick={() => section(false)} slim={slim} />
+      <NavRow id="codingNav" Icon={CodeIcon} label={S.navCoding} on={view === 'home' && coding} onClick={() => section(true)} slim={slim} />
+      <NavRow id="skillsNav" Icon={ExtensionIcon} label={S.skillsTitle} on={view === 'settings' && cat === 'skills'} onClick={() => go('settings', 'skills')} slim={slim} />
+    </Glide>
   );
 }
-function ProfileRow({ state, view, cat, go }) {
+// You, at the bottom: your avatar and name open a menu (Account, Usage, Settings, Sign out), next to today's allowance.
+function ProfileRow({ state, go, slim, signOut }) {
+  const [menu, setMenu] = useState(null);
   const pct = usagePct(state);
   const who = state.profile?.display_name || state.email || '';
   const t = useTheme();
+  const pick = (c) => { setMenu(null); go('settings', c); };
+  const item = (id, Icon, label, act) => <MenuItem id={id} onClick={act} sx={{ fontSize: 13.5, gap: 0.5, minHeight: 38 }}><ListItemIcon sx={{ color: 'text.secondary' }}><Icon sx={{ fontSize: 18 }} /></ListItemIcon>{label}</MenuItem>;
+  const account = (
+    <ButtonBase id="account" aria-haspopup="menu" aria-expanded={!!menu} aria-controls={menu ? 'accountMenu' : undefined} onClick={(e) => setMenu(e.currentTarget)}
+      sx={{ flex: 1, minWidth: 0, justifyContent: slim ? 'center' : 'flex-start', gap: 1.25, p: 0.75, borderRadius: '10px', '&:hover, &[aria-expanded="true"]': { bgcolor: 'action.hover' } }}>
+      <UserAvatar id="avatar" profile={state.profile} email={state.email} size={28} />
+      <Box component="span" id="email" className={slim ? 'sr-only' : undefined} sx={{ flex: 1, textAlign: 'left', fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{who}</Box>
+      {!slim && <ChevronsIcon sx={{ fontSize: 16, color: 'text.secondary' }} />}
+    </ButtonBase>
+  );
   return (
     <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5, mt: 1 }}>
-      <ButtonBase id="account" onClick={() => go('settings', 'account')} sx={{ flex: 1, minWidth: 0, justifyContent: 'flex-start', gap: 1.25, p: 0.75, borderRadius: '10px', '&:hover': { bgcolor: 'action.hover' } }}>
-        <UserAvatar id="avatar" profile={state.profile} email={state.email} size={28} />
-        <Box component="span" id="email" sx={{ fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{who}</Box>
-      </ButtonBase>
-      {pct !== null && (
+      {slim ? <Tooltip title={who} placement="right">{account}</Tooltip> : account}
+      {!slim && pct !== null && (
         <Tooltip title={S.usagePct.replace('{pct}', pct)}>
           <ButtonBase id="usageRing" aria-label={S.usagePct.replace('{pct}', pct)} onClick={() => go('settings', 'usage')} sx={{ borderRadius: '50%', width: 38, height: 38 }}>
             <Ring pct={pct} size={28} color={t.palette.secondary.main} track={t.palette.divider} text={t.palette.text.secondary} />
           </ButtonBase>
         </Tooltip>
       )}
-      <Tooltip title={S.settings}>
-        <IconButton id="settingsNav" aria-label={S.settings} aria-current={view === 'settings' && cat !== 'skills' ? 'page' : undefined} onClick={() => go('settings', cat === 'skills' ? 'account' : cat)} sx={{ color: 'text.secondary' }}>{<SettingsIcon sx={{ fontSize: 18 }} />}</IconButton>
-      </Tooltip>
+      <Menu id="accountMenu" anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}
+        anchorOrigin={{ vertical: 'top', horizontal: slim ? 'right' : 'left' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{ paper: { sx: { minWidth: 232, borderRadius: '14px', mt: -1, ml: slim ? 1 : 0 } } }}>
+        <Box component="li" role="none" sx={{ px: 2, pt: 0.75, pb: 1 }}>
+          {state.profile?.display_name && <Typography noWrap sx={{ fontSize: 13.5, fontWeight: 600 }}>{state.profile.display_name}</Typography>}
+          <Typography noWrap sx={{ fontSize: 12.5, color: 'text.secondary' }}>{state.email}</Typography>
+        </Box>
+        <Divider sx={{ my: 0.5 }} />
+        {item('menuAccount', PersonIcon, S.account, () => pick('account'))}
+        {item('menuUsage', UsageIcon, S.catUsage, () => pick('usage'))}
+        {item('menuSettings', SettingsIcon, S.settings, () => pick('general'))}
+        <Divider sx={{ my: 0.5 }} />
+        {item('menuSignOut', LogoutIcon, S.signOut, () => { setMenu(null); signOut(); })}
+      </Menu>
     </Stack>
   );
 }
+// A soft background that glides to the row under the pointer or keyboard, then back to the current one (after Animate
+// UI's Highlight); rows inside drop their own hover and selected fill. fade: the list fades out at an edge with more
+// to scroll (after Animate UI's Scroll fade).
+function Glide({ children, sx, list, fade, ...props }) {
+  const box = useRef(null), hovered = useRef(null);
+  const [at, setAt] = useState(null);
+  const put = (el) => {
+    const b = box.current;
+    let top = 0, left = 0, n = el;
+    while (n && n !== b) { top += n.offsetTop; left += n.offsetLeft; n = n.offsetParent; } // layout offsets: rows still rising in don't count
+    if (!b || !el || n !== b) return setAt((a) => (a?.on ? { ...a, on: false } : a));
+    const next = { top, height: el.offsetHeight, left, right: b.clientWidth - left - el.offsetWidth, on: true };
+    setAt((a) => (a && Object.keys(next).every((k) => a[k] === next[k]) ? a : next));
+  };
+  const rest = () => put(hovered.current ?? box.current?.querySelector('[aria-current="page"]'));
+  useLayoutEffect(() => { rest(); if (fade) edges(box.current); });
+  const over = (e) => { hovered.current = e.target.closest?.('button') ?? null; rest(); };
+  const out = () => { hovered.current = null; rest(); };
+  return (
+    <Box ref={box} onPointerOver={over} onFocus={over} onPointerLeave={out} onBlur={out} onScroll={fade ? (e) => edges(e.currentTarget) : undefined} {...props}
+      sx={{ position: 'relative', '& .MuiListItemButton-root, & .MuiListItemButton-root:hover, & .MuiListItemButton-root.Mui-selected, & .MuiListItemButton-root.Mui-selected:hover': { bgcolor: 'transparent' }, ...(fade ? fadeSx : {}), ...sx }}>
+      {at && <Box component={list ? 'li' : 'span'} aria-hidden="true" style={{ top: at.top, height: at.height, left: at.left, right: at.right }}
+        sx={{ position: 'absolute', zIndex: 0, borderRadius: '10px', bgcolor: 'action.selected', pointerEvents: 'none', opacity: at.on ? 1 : 0, transition: 'top .32s cubic-bezier(.2,.8,.2,1), height .32s cubic-bezier(.2,.8,.2,1), opacity .2s' }} />}
+      {children}
+    </Box>
+  );
+}
+// Which edges of a scrolling box have more to see: the mask in fadeSx fades those edges.
+const edges = (el) => {
+  if (!el) return;
+  const top = el.scrollTop > 2, bottom = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+  el.dataset.fade = `${top ? 't' : ''}${bottom ? 'b' : ''}`;
+};
+const mask = (m) => ({ maskImage: m, WebkitMaskImage: m });
+const fadeSx = {
+  '&[data-fade="t"]': mask('linear-gradient(to bottom, transparent 0, #000 28px)'),
+  '&[data-fade="b"]': mask('linear-gradient(to top, transparent 0, #000 28px)'),
+  '&[data-fade="tb"]': mask('linear-gradient(to bottom, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%)'),
+};
 
 const DAY = 86_400_000;
 function groupOf(updated) {
@@ -932,7 +996,7 @@ function ConvList({ state, current, chatOpen, openConv, newChat, coding }) {
         <TextField id="searchChats" type="search" size="small" fullWidth placeholder={S.searchChats} value={q} onChange={(e) => setQ(e.target.value)} sx={{ '& .MuiOutlinedInput-root': { borderRadius: '10px', bgcolor: 'action.hover', fontSize: 13 }, '& fieldset': { border: 0 } }}
           slotProps={{ htmlInput: { 'aria-label': S.searchChats }, input: { startAdornment: <Box component="span" sx={{ display: 'flex', mr: 1, color: 'text.secondary' }}>{<SearchIcon sx={{ fontSize: 16 }} />}</Box> } }} />
       </Box>
-      <List id="history" component="ul" sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', py: 0, mx: '-10px', px: '10px' }}>
+      <Glide list fade component="ul" id="history" sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', listStyle: 'none', m: 0, py: 0, mx: '-10px', px: '10px' }}>
         {groups.map(([g, list]) => [
           <Typography key={g} component="li" sx={groupSx}>{S[g]}</Typography>,
           ...list.map((c) => {
@@ -953,7 +1017,7 @@ function ConvList({ state, current, chatOpen, openConv, newChat, coding }) {
             {<ChatIcon sx={{ fontSize: 22 }} />}<Typography variant="body2">{mine.length ? S.noMatch : S.noHistory}</Typography>
           </Stack>
         )}
-      </List>
+      </Glide>
     </>
   );
 }
@@ -1043,6 +1107,16 @@ function App() {
   const [attachMsg, setAttachMsg] = useState('');
   const [startStep, setStartStep] = useState(1);
   const wide = useMediaQuery((t) => t.breakpoints.up('lg'), { noSsr: true });
+  const roomy = useMediaQuery((t) => t.breakpoints.up('md'), { noSsr: true });
+  // The sidebar folds to its icons (button, or Ctrl/Cmd+B), and stays as you left it.
+  const [folded, setFolded] = useState(() => localStorage.getItem('mg.sidebar') === 'folded');
+  const fold = useCallback((f) => { setFolded(f); localStorage.setItem('mg.sidebar', f ? 'folded' : 'open'); }, []);
+  const foldedRef = useRef(folded); foldedRef.current = folded;
+  useEffect(() => {
+    const key = (e) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); fold(!foldedRef.current); } };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [fold]);
   const darkTheme = useMemo(() => makeTheme(true), []); // the right panel is a dark section in both themes
   const mode = useTheme().palette.mode;
   const currentRef = useRef(null);
@@ -1134,6 +1208,7 @@ function App() {
   let guideAt = -1;
   thread?.messages.forEach((m, i) => { if (m.howto) guideAt = i; });
   const panel = wide && view === 'home' && chatting && guideAt >= 0 ? 'guide' : null;
+  const slim = roomy && folded && view !== 'settings'; // Settings always show their categories
 
   return (
     <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: panel ? 'auto minmax(0, 1fr) 340px' : 'auto minmax(0, 1fr)' }, height: '100vh' }}>
@@ -1144,14 +1219,21 @@ function App() {
         // On phones the menu slides over the chat: nearly opaque there, so no message shows through it.
         '@media (max-width: 899.95px)': { position: 'fixed', top: 0, bottom: 0, left: 0, width: 'min(372px, 92vw)', bgcolor: COLORS[mode].card, border: 0, transform: menuOpen ? 'none' : 'translateX(-102%)', transition: 'transform .25s cubic-bezier(.2,.8,.2,1)', boxShadow: 8 },
       }}>
-        <Stack sx={{ width: { md: 264 }, flex: { xs: 1, md: 'none' }, minWidth: 0, pt: `${TOP + 14}px`, px: 2, pb: 1.5 }}>
-          <Stack direction="row" sx={{ alignItems: 'center', gap: 1, px: 1, pb: 2 }}><Logo size={22} /><Typography sx={{ fontWeight: 700, fontSize: 15, letterSpacing: '-0.01em' }}>MouseGuide</Typography></Stack>
-          <SideNav view={view} cat={cat} go={(v, c) => go(v, c, true)} coding={coding} section={section} newChat={newChat} />
-          {view === 'settings'
+        <Stack sx={{ width: { md: slim ? 64 : 264 }, flex: { xs: 1, md: 'none' }, minWidth: 0, pt: `${TOP + 10}px`, px: slim ? 1.5 : 2, pb: 1.5, transition: 'width .22s cubic-bezier(.2,.8,.2,1), padding .22s' }}>
+          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: slim ? 'center' : 'flex-start', gap: 1, pl: slim ? 0 : 1, pb: 1.5, minHeight: 40 }}>
+            {!slim && <><Logo size={22} /><Typography sx={{ fontWeight: 700, fontSize: 15, letterSpacing: '-0.01em' }}>MouseGuide</Typography></>}
+            {roomy && view !== 'settings' && (
+              <Tooltip title={`${slim ? S.sidebarShow : S.sidebarHide} (${mg.platform === 'darwin' ? '⌘' : 'Ctrl+'}B)`} placement="right">
+                <IconButton id="sidebarToggle" aria-label={slim ? S.sidebarShow : S.sidebarHide} aria-expanded={!slim} onClick={() => fold(!folded)} sx={{ ml: slim ? 0 : 'auto', color: 'text.secondary' }}><PanelIcon sx={{ fontSize: 18 }} /></IconButton>
+              </Tooltip>
+            )}
+          </Stack>
+          <SideNav view={view} cat={cat} go={(v, c) => go(v, c, true)} coding={coding} section={section} newChat={newChat} slim={slim} />
+          {slim ? <Box sx={{ flex: 1 }} /> : view === 'settings'
             ? <CategoryList state={state} cat={cat} pick={(k) => { setCat(k); setMenuOpen(false); }} />
             : <ConvList state={state} current={current} chatOpen={chatting} openConv={openConv} newChat={newChat} coding={coding} />}
-          <UpdateBox update={state.update} />
-          <ProfileRow state={state} view={view} cat={cat} go={(v, c) => go(v, c, true)} />
+          {!slim && <UpdateBox update={state.update} />}
+          <ProfileRow state={state} go={(v, c) => go(v, c, true)} slim={slim} signOut={async () => { await mg.invoke('auth:signout'); signedOut(); }} />
         </Stack>
       </Box>
 
@@ -1173,9 +1255,9 @@ function App() {
               <Typography id="chatTitle" component="h1" noWrap sx={{ fontSize: 14, fontWeight: 600 }}>{thread.title}</Typography>
             </Box>
           )}
-          <Box id="thread" className={hide(chatting)} aria-live="polite" sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2.5, py: 2, px: 0.3 }}>
+          <Box id="thread" ref={(el) => edges(el)} onScroll={(e) => edges(e.currentTarget)} className={hide(chatting)} aria-live="polite" sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2.5, py: 2, px: 0.3, ...fadeSx }}>
             {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} inPanel={panel === 'guide' && i === guideAt} typeIt={i >= typeFrom} />)}
-            {thread?.pending && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}><Logo size={26} /><Box sx={{ display: 'inline-flex', ...glass(mode), boxShadow: 'none', borderRadius: 99, px: 1.75, py: 1.25 }}><Dots /></Box><span className="sr-only">{S.thinkingChat}</span></Box>}
+            {thread?.pending && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}><Logo size={26} /><Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.thinkingChat}</Box></Box>}
           </Box>
           <Typography id="chatError" className={hide(!!thread?.error)} role="alert" color="error" variant="body2" sx={{ mb: 1 }}>
             <span id="chatErrorText">{thread?.error ?? ''}</span> <LinkButton id="retry" onClick={() => question.trim() && send()}>{S.retry}</LinkButton>

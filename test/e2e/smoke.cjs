@@ -296,6 +296,7 @@ const lastImage = (msg) => {
   await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-home-history.png') });
   await main.click('#account');
+  await main.click('#menuAccount');
   await main.waitForSelector('#settings:not(.hidden)');
   await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-settings.png') });

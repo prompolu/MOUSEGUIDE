@@ -325,7 +325,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       }
       try { await call('account', { action: 'delete' }); } catch (e) { return { ok: false, message: e.code === 'network' ? S.network : S.serverError }; }
       await sb.auth.signOut({ scope: 'local' });
-      for (const k of ['conversations', 'geminiKey', 'onboarded', 'language', 'skills']) ls.set(k, undefined); // nothing of the account stays here
+      for (const k of ['conversations', 'geminiKey', 'onboarded', 'language', 'skills', 'sidebar']) ls.set(k, undefined); // nothing of the account stays here
       previews.clear();
       return { ok: true };
     },

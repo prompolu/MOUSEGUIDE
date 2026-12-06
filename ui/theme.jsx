@@ -44,6 +44,33 @@ export const motion = {
   spin: keyframes`to { transform: rotate(360deg); }`,
   float: keyframes`0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); }`,
 };
+// Icons move once when the button they sit in is hovered (data-move in icons.jsx), after Animate UI's animated icons.
+const ICON_MOVES = {
+  lift: keyframes`0%, 100% { transform: none; } 45% { transform: translateY(-3px); }`,
+  nudge: keyframes`0%, 100% { transform: none; } 45% { transform: translate(-1.5px, -1.5px); }`,
+  wiggle: keyframes`0%, 100% { transform: none; } 30% { transform: rotate(-12deg); } 65% { transform: rotate(8deg); }`,
+  pop: keyframes`0%, 100% { transform: none; } 45% { transform: scale(1.15); }`,
+  turn: keyframes`from { transform: none; } to { transform: rotate(90deg); }`,
+  spin: keyframes`from { transform: none; } to { transform: rotate(180deg); }`,
+};
+// A glint of light that runs across a "working" label (after Animate UI's Shimmering text).
+export const shimmer = (base, light) => ({
+  background: `linear-gradient(90deg, ${base} 0%, ${base} 35%, ${light} 50%, ${base} 65%, ${base} 100%)`, backgroundSize: '200% 100%',
+  WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', animation: `${motion.sheen} 1.8s linear infinite reverse`,
+});
+// Light and dark swap with a wipe from left to right (after Animate UI's Theme toggler). update() changes the setting;
+// the wipe waits until the page has repainted in the new colors, at most half a second.
+export function switchTheme(update) {
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update();
+  const before = getComputedStyle(document.body).backgroundImage;
+  const vt = document.startViewTransition(async () => {
+    await update();
+    for (let t = performance.now(); performance.now() - t < 500 && getComputedStyle(document.body).backgroundImage === before;) await new Promise(requestAnimationFrame);
+  });
+  vt.ready.then(() => document.documentElement.animate({ clipPath: ['inset(0 100% 0 0)', 'inset(0 0 0 0)'] }, { duration: 650, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+  return vt.updateCallbackDone;
+}
+
 // "Enter" animation for one item in a list: later items start a little later.
 export const enter = (i = 0, name = 'rise', ms = 380) => ({ animation: `${motion[name]} ${ms}ms cubic-bezier(.2,.8,.2,1) both`, animationDelay: `${Math.min(i, 12) * 45}ms` });
 
@@ -103,6 +130,8 @@ const GLOBAL = (theme) => ({
   '.sr-only': { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' },
   ':focus-visible': { outline: `2px solid ${theme.palette.secondary.main}`, outlineOffset: 2 },
   'button:disabled': { cursor: 'not-allowed' },
+  ...Object.fromEntries(Object.entries(ICON_MOVES).map(([k, f]) => [`:is(button, a, label, [role="button"], [role="menuitem"]):hover [data-move="${k}"]`, { animation: `${f} ${k === 'turn' || k === 'spin' ? 500 : 450}ms cubic-bezier(.2,.8,.2,1)` }])),
+  '::view-transition-old(root), ::view-transition-new(root)': { animation: 'none', mixBlendMode: 'normal' },
   // Fingers: every control at least 44 px on touch screens (the desktop keeps MUI's denser sizes).
   '@media (pointer: coarse)': {
     'button, select, summary, [role="radio"], label:has(input[type="checkbox"]), input:not([type="checkbox"]):not([type="radio"]):not([type="file"])': { minHeight: '44px !important' },
