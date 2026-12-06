@@ -21,5 +21,6 @@ jobs:
         run: |
           URL=$(jq -r .supabaseUrl mouseguide.config.json)
           KEY=$(jq -r .supabaseAnonKey mouseguide.config.json)
-          curl -fsS "$URL/rest/v1/profiles?select=id&limit=1" -H "apikey: $KEY" -o /dev/null
+          # ping() reads no data; it's the one database call open to visitors who aren't signed in.
+          test "$(curl -fsS -X POST "$URL/rest/v1/rpc/ping" -H "apikey: $KEY" -H 'Content-Type: application/json' -d '{}')" = true
           echo "Supabase answered."
