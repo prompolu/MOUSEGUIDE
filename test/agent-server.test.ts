@@ -1,0 +1,128 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, encodeCall, htmlToText, nemotronAgentMessages, parseToolCalls, privateIp,
+  searchResult, serverTools, toolPrompt, webFetch,
+} from '../supabase/functions/guide/agent.ts';
+
+const ctx = { os: 'macOS', folder: 'shop', shell: true, mode: 'ask', instructions: '', skills: [], mcp: [] };
+const READ = { name: 'Read', description: 'Reads a file', input_schema: { type: 'object', properties: { path: { type: 'string' }, offset: { type: 'integer' } }, required: ['path'] } };
+const TODO = { name: 'TodoWrite', description: 'List', input_schema: { type: 'object', properties: { todos: { type: 'array' } } } };
+const body = (over: Record<string, unknown> = {}) => ({ mode: 'agent', messages: [{ role: 'user', text: 'hi' }], tools: [READ], context: ctx, ...over });
+
+test('agent requests are checked', () => {
+  assert.equal(checkAgent(body()), null);
+  assert.equal(checkAgent(body({ messages: [] })), 'bad_body');
+  assert.equal(checkAgent(body({ messages: [{ role: 'assistant', text: 'x' }] })), 'bad_body'); // must start with the user
+  assert.equal(checkAgent(body({ messages: [{ role: 'user', text: 'a' }, { role: 'system', text: 'b' }] })), 'bad_body');
+  assert.equal(checkAgent(body({ messages: [{ role: 'user', text: 'a' }, { role: 'assistant', text: '', calls: [{ id: '1', name: 'bad name', input: {} }] }] })), 'bad_body');
+  assert.equal(checkAgent(body({ messages: [{ role: 'user', text: 'a' }, { role: 'assistant', text: '', raw: [{ type: 'image' }] }] })), 'bad_body');
+  assert.equal(checkAgent(body({ messages: [{ role: 'user', text: 'a' }, { role: 'tool', results: [{ id: '1', output: 1 }] }] })), 'bad_body');
+  assert.equal(checkAgent(body({ messages: [{ role: 'user', text: 'x'.repeat(1_300_000) }] })), 'too_long');
+  assert.equal(checkAgent(body({ tools: [READ, READ] })), 'bad_body');
+  assert.equal(checkAgent(body({ tools: [{ ...READ, name: 'WebFetch' }] })), 'bad_body'); // the server's own tools can't be replaced
+  assert.equal(checkAgent(body({ context: { ...ctx, mode: 'yolo' } })), 'bad_body');
+  assert.equal(checkAgent(body({ context: { ...ctx, instructions: 'x'.repeat(50_000) } })), 'bad_body');
+});
+
+test('the instructions say where, what mode, what the project asks, and the skills', () => {
+  const s = agentSystem({ ...ctx, mode: 'plan', shell: false, instructions: 'Use pnpm.', skills: [{ name: 'pdf', description: 'PDFs' }], mcp: ['github'] } as never, AGENT_RULES);
+  assert.match(s, /"shop" on their own computer \(macOS\)/);
+  assert.match(s, /Plan mode is on/);
+  assert.match(s, /no terminal here/);
+  assert.match(s, /<project_instructions>\nUse pnpm\.\n<\/project_instructions>/);
+  assert.match(s, /- pdf: PDFs/);
+  assert.match(s, /MCP servers .*github/);
+  assert.doesNotMatch(agentSystem(ctx as never, AGENT_RULES), /Plan mode|project_instructions|Skills:/);
+});
+
+test('server tools: the web always (search needs Gemini), Google when connected', () => {
+  assert.deepEqual(serverTools(false, false).map((t) => t.name), ['WebFetch']);
+  assert.deepEqual(serverTools(true, true).map((t) => t.name), ['WebSearch', 'WebFetch', 'calendar_list_events', 'drive_search', 'drive_read']);
+});
+
+test('Claude gets its own blocks back, and tool results as tool_result', () => {
+  const raw = [{ type: 'thinking', thinking: '', signature: 'sig' }, { type: 'tool_use', id: 't1', name: 'Read', input: { path: 'a' } }];
+  assert.deepEqual(claudeMessages([
+    { role: 'user', text: 'go' },
+    { role: 'assistant', text: '', calls: [{ id: 't1', name: 'Read', input: { path: 'a' } }], raw },
+    { role: 'tool', results: [{ id: 't1', output: 'A' }, { id: 't2', output: '', error: true }] },
+    { role: 'assistant', text: 'From Nemotron', calls: [{ id: 'c', name: 'Read', input: {} }] },
+    { role: 'assistant', text: '' },
+  ]), [
+    { role: 'user', content: 'go' },
+    { role: 'assistant', content: raw },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'A' }, { type: 'tool_result', tool_use_id: 't2', content: '(no output)', is_error: true }] },
+    { role: 'assistant', content: [{ type: 'text', text: 'From Nemotron' }, { type: 'tool_use', id: 'c', name: 'Read', input: {} }] },
+    { role: 'assistant', content: [{ type: 'text', text: '…' }] },
+  ]);
+});
+
+test('Claude\'s reply: text, calls and the blocks to replay; a cut-off call is dropped', () => {
+  const content = [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: 'Reading ' }, { type: 'tool_use', id: 'x', name: 'Read', input: { path: 'a' } }, { type: 'fallback', from: {} }];
+  assert.deepEqual(claudeReply(content, 'tool_use'), { text: 'Reading', calls: [{ id: 'x', name: 'Read', input: { path: 'a' } }], raw: content.slice(0, 3) });
+  const cut = claudeReply(content, 'max_tokens');
+  assert.deepEqual(cut.calls, []);
+  assert.match(cut.text, /cut off/);
+  assert.equal(cut.raw.length, 2);
+  assert.equal(claudeReply([{ type: 'text', text: 'no' }], 'refusal').text, '');
+});
+
+test('Nemotron: tool calls written as text, read back with the right types', () => {
+  let n = 0;
+  const id = () => `call_${++n}`;
+  const answer = '<think>plan</think>Let me look.\n<tool_call>\n<function=Read>\n<parameter=path>\nsrc/a.ts\n</parameter>\n<parameter=offset>\n10\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function=TodoWrite>\n<parameter=todos>\n[{"content":"x","status":"pending"}]\n</parameter>\n</function>\n</tool_call>';
+  assert.deepEqual(parseToolCalls(answer, [READ, TODO], id), {
+    text: 'Let me look.',
+    calls: [{ id: 'call_1', name: 'Read', input: { path: 'src/a.ts', offset: 10 } }, { id: 'call_2', name: 'TodoWrite', input: { todos: [{ content: 'x', status: 'pending' }] } }],
+  });
+  assert.deepEqual(parseToolCalls('Just an answer.', [READ], id), { text: 'Just an answer.', calls: [] });
+  // A multi-line string keeps its inner lines; an unclosed final tool_call still counts.
+  const c = { id: 'z', name: 'Write', input: { path: 'a.py', content: 'def f():\n    return 1\n' } };
+  assert.deepEqual(parseToolCalls(encodeCall(c).replace('</tool_call>', ''), [], () => 'z').calls, [{ ...c, input: { path: 'a.py', content: 'def f():\n    return 1\n' } }]);
+  assert.match(toolPrompt([READ]), /<tools>\n\{"type":"function","function":\{"name":"Read"/);
+  assert.equal(toolPrompt([]), '');
+});
+
+test('Nemotron gets the conversation as text turns', () => {
+  assert.deepEqual(nemotronAgentMessages([
+    { role: 'user', text: 'go' },
+    { role: 'assistant', text: 'ok', calls: [{ id: 'a', name: 'Read', input: { path: 'x' } }] },
+    { role: 'tool', results: [{ id: 'a', output: 'X' }, { id: 'b', output: 'nope', error: true }] },
+  ]), [
+    { role: 'user', content: 'go' },
+    { role: 'assistant', content: 'ok\n<tool_call>\n<function=Read>\n<parameter=path>\nx\n</parameter>\n</function>\n</tool_call>' },
+    { role: 'user', content: '<tool_response>\nX\n</tool_response>\n<tool_response>\nError: nope\n</tool_response>' },
+  ]);
+});
+
+test('private addresses are refused', () => {
+  for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1']) assert.ok(privateIp(ip), ip);
+  for (const ip of ['8.8.8.8', '172.32.0.1', '2606:4700::1111']) assert.ok(!privateIp(ip), ip);
+});
+
+test('web pages become text', () => {
+  assert.equal(htmlToText('<html><head><title>x</title></head><body><script>bad()</script><h1>Hi &amp; bye</h1><p>One<br>Two</p><ul><li>a</li></ul></body></html>'), 'Hi & bye\nOne\nTwo\n- a');
+});
+
+test('WebFetch follows redirects but never into a private network', async () => {
+  const pages: Record<string, Response> = {};
+  const fakeFetch = (async (u: URL) => pages[u.href] ?? new Response('missing', { status: 404 })) as unknown as typeof fetch;
+  const dns = async (h: string) => ({ 'docs.example.com': ['93.184.216.34'], 'evil.example.com': ['10.0.0.5'] } as Record<string, string[]>)[h] ?? [];
+  pages['https://docs.example.com/a'] = new Response(null, { status: 302, headers: { location: '/b' } });
+  pages['https://docs.example.com/b'] = new Response('<p>Hello</p>', { headers: { 'content-type': 'text/html' } });
+  assert.equal(await webFetch('https://docs.example.com/a', dns, fakeFetch), '200 https://docs.example.com/b\n\nHello');
+  pages['https://docs.example.com/c'] = new Response(null, { status: 301, headers: { location: 'http://169.254.169.254/latest/meta-data' } });
+  await assert.rejects(webFetch('https://docs.example.com/c', dns, fakeFetch), /private network/);
+  await assert.rejects(webFetch('https://evil.example.com/', dns, fakeFetch), /private network/);
+  await assert.rejects(webFetch('http://localhost:3000', dns, fakeFetch), /Couldn't find|private/);
+  await assert.rejects(webFetch('file:///etc/passwd', dns, fakeFetch), /Only http/);
+  await assert.rejects(webFetch('not a url', dns, fakeFetch), /not a valid URL/);
+  pages['https://docs.example.com/img'] = new Response('x', { headers: { 'content-type': 'image/png' } });
+  assert.match(await webFetch('https://docs.example.com/img', dns, fakeFetch), /not a text page/);
+});
+
+test('search results keep their sources', () => {
+  assert.equal(searchResult({ candidates: [{ content: { parts: [{ text: 'Use v5.' }] }, groundingMetadata: { groundingChunks: [{ web: { uri: 'https://a.dev', title: 'A' } }, {}] } }] }), 'Use v5.\n\nSources:\n- A https://a.dev');
+  assert.equal(searchResult({}), 'No results.');
+});

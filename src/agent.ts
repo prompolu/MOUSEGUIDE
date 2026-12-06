@@ -1,0 +1,355 @@
+// The coding agent, shared by the desktop app (main process) and the website (compiled into window.mgAgent): its tools,
+// the permission rules, the file tools over any file system, and the loop. Pure: no Node or browser imports.
+// The AI runs on the server, one step at a time (supabase/functions/guide/agent.ts); the tools run here, on the
+// user's files, so code never has to leave their computer except what the AI reads.
+
+export interface Call { id: string; name: string; input: Record<string, unknown> }
+export interface Result { id: string; output: string; error?: boolean }
+export type AgentMsg =
+  | { role: 'user'; text: string; shown?: string; note?: boolean } // shown: what the user typed (/init); note: from the app
+  | { role: 'assistant'; text: string; calls?: Call[]; raw?: unknown[] } // raw: Claude's own blocks, replayed as they came
+  | { role: 'tool'; results: Result[] };
+export interface ToolDef { name: string; description: string; input_schema: Record<string, unknown> }
+export type Mode = 'ask' | 'edits' | 'plan' | 'auto';
+export const MODES: Mode[] = ['ask', 'edits', 'plan', 'auto'];
+export interface Allow { edits: boolean; commands: string[]; tools: string[] } // "always allow" answers, per conversation
+export interface Todo { content: string; status: 'pending' | 'in_progress' | 'completed' }
+export type Pending =
+  | { kind: 'approve'; call: Call }
+  | { kind: 'question'; call: Call; question: string; options: string[] };
+export interface Context { os: string; folder: string; shell: boolean; mode: Mode; instructions: string; skills: { name: string; description: string }[]; mcp: string[] }
+
+// Everything a coding conversation keeps besides its title.
+export interface AgentState {
+  messages: AgentMsg[];
+  mode: Mode;
+  allow: Allow;
+  todos: Todo[];
+  pending?: Pending;     // waiting for the user: an approval or an answer
+  summary?: string;      // after /compact: what the server gets instead of messages[0..from)
+  from?: number;
+}
+export const newState = (mode: Mode = 'ask'): AgentState => ({ messages: [], mode, allow: { edits: false, commands: [], tools: [] }, todos: [] });
+
+// ---------- tools ----------
+const S = (description: string) => ({ type: 'string', description });
+const PATH = S('File path, relative to the project folder.');
+const obj = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', properties, required });
+
+export const FILE_TOOLS: ToolDef[] = [
+  { name: 'Read', description: 'Reads a text file in the project folder and returns it with line numbers. For long files, read a part with offset and limit.', input_schema: obj({ path: PATH, offset: { type: 'integer', description: 'First line to read, from 1.' }, limit: { type: 'integer', description: 'How many lines (default 2000).' } }, ['path']) },
+  { name: 'Write', description: 'Creates a file, or replaces all of an existing one (read it first). Prefer Edit to change part of a file.', input_schema: obj({ path: PATH, content: S('The whole new content.') }, ['path', 'content']) },
+  { name: 'Edit', description: 'Replaces exact text in a file. old_string must match the file exactly, indentation included, and occur once unless replace_all is true. Read the file first.', input_schema: obj({ path: PATH, old_string: S('The text to replace.'), new_string: S('The new text.'), replace_all: { type: 'boolean', description: 'Replace every occurrence.' } }, ['path', 'old_string', 'new_string']) },
+  { name: 'Glob', description: 'Finds files by name pattern, like "**/*.ts" or "src/**/test_*.py" (a pattern without "/" matches file names anywhere). Skips .git, node_modules and build folders.', input_schema: obj({ pattern: S('The glob pattern.'), path: S('Folder to search in, relative to the project folder (default: all of it).') }, ['pattern']) },
+  { name: 'Grep', description: 'Searches file contents with a regular expression (JavaScript syntax). Returns matching lines as path:line: text.', input_schema: obj({ pattern: S('The regular expression.'), path: S('Folder or file to search (default: the whole project).'), glob: S('Only files matching this glob, like "*.py".'), ignore_case: { type: 'boolean' } }, ['pattern']) },
+];
+export const BASH_TOOL: ToolDef = { name: 'Bash', description: 'Runs a shell command in the project folder (bash on macOS and Linux, PowerShell on Windows) and returns its output and exit code. Use it for tests, builds, git and package managers, not to read or edit files. Stops after `timeout` seconds (default 120, at most 600).', input_schema: obj({ command: S('The command.'), timeout: { type: 'integer', description: 'Seconds.' } }, ['command']) };
+export const AGENT_TOOLS: ToolDef[] = [
+  { name: 'TodoWrite', description: 'Writes your task list for this request; the user sees it as a checklist. Use it for work with three or more steps: one item in_progress at a time, marked completed as soon as it is done. Send the whole list each time.', input_schema: obj({ todos: { type: 'array', items: obj({ content: { type: 'string' }, status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] } }, ['content', 'status']) } }, ['todos']) },
+  { name: 'AskUserQuestion', description: 'Asks the user a question and waits for the answer. Only when you cannot go on without their decision. Offer 2 to 4 short options when you can; they can also type their own answer.', input_schema: obj({ question: S('The question.'), options: { type: 'array', items: { type: 'string' } } }, ['question']) },
+  { name: 'Skill', description: 'Loads the full instructions of one of the available skills. Call it when a skill fits the task, before doing it.', input_schema: obj({ name: S('The skill\'s name.') }, ['name']) },
+];
+export const toolsFor = (shell: boolean, mcp: ToolDef[] = []) => [...FILE_TOOLS, ...(shell ? [BASH_TOOL] : []), ...AGENT_TOOLS, ...mcp];
+
+const READ_ONLY = new Set(['Read', 'Glob', 'Grep', 'TodoWrite', 'AskUserQuestion', 'Skill']);
+const EDITS = new Set(['Write', 'Edit']);
+
+// ---------- permissions ----------
+// Commands that can destroy data or the system: asked about in every mode, never "always allowed".
+export const dangerous = (cmd: string) =>
+  /\brm\s+-[a-z]*[rf][a-z]*\s+(\/|~|\*|\$HOME)(\s|$)|\bsudo\b|\bmkfs|\bdd\s+if=|:\(\)\s*\{|\b(curl|wget|iwr|Invoke-WebRequest)\b[^|]*\|\s*(ba|z)?sh\b|\|\s*iex\b|\bgit\s+push\b[^;&|]*(--force|\s-f\b)|\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)|\b(shutdown|reboot)\b|\bformat\s+[a-z]:|Remove-Item\b.*-Recurse|\bchmod\s+-R\s+777\b|>\s*\/dev\/sd/i.test(cmd);
+// "Always allow" remembers a command by its first two words; a command that chains or redirects is asked about each time.
+export const commandPrefix = (cmd: string) => cmd.trim().split(/\s+/).slice(0, 2).join(' ');
+const chained = (cmd: string) => /[;&|`<>]|\$\(/.test(cmd);
+
+export type Verdict = 'run' | 'ask' | 'block';
+export function decide(mode: Mode, c: Call, allow: Allow): Verdict {
+  if (READ_ONLY.has(c.name)) return 'run';
+  if (EDITS.has(c.name)) return mode === 'plan' ? 'block' : mode === 'ask' && !allow.edits ? 'ask' : 'run';
+  if (c.name === 'Bash') {
+    const cmd = String(c.input.command ?? '');
+    if (dangerous(cmd)) return 'ask';
+    return mode === 'auto' || (!chained(cmd) && allow.commands.includes(commandPrefix(cmd))) ? 'run' : 'ask';
+  }
+  return mode === 'auto' || allow.tools.includes(c.name) ? 'run' : 'ask'; // MCP servers' tools
+}
+export function remember(allow: Allow, c: Call) {
+  if (EDITS.has(c.name)) allow.edits = true;
+  else if (c.name === 'Bash') { const cmd = String(c.input.command ?? ''); if (!dangerous(cmd) && !chained(cmd)) allow.commands = [...new Set([...allow.commands, commandPrefix(cmd)])]; }
+  else allow.tools = [...new Set([...allow.tools, c.name])];
+}
+
+// ---------- paths ----------
+// A path the AI gave, as a path inside the project folder ('' is the folder itself), or null if it points outside.
+export function relPath(root: string, p: unknown): string | null {
+  if (typeof p !== 'string' || p.includes('\0')) return null;
+  let s = p.trim().replace(/\\/g, '/');
+  const r = root.replace(/\\/g, '/').replace(/\/+$/, '');
+  if (s.startsWith('/') || /^[a-z]:\//i.test(s)) {
+    const win = /^[a-z]:/i.test(r);
+    const [a, b] = win ? [s.toLowerCase(), r.toLowerCase()] : [s, r];
+    if (a !== b && !a.startsWith(`${b}/`)) return null;
+    s = s.slice(r.length);
+  }
+  const out: string[] = [];
+  for (const part of s.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') { if (!out.length) return null; out.pop(); } else out.push(part);
+  }
+  return out.join('/');
+}
+
+const esc = (s: string) => s.replace(/[.+^$()|[\]\\]/g, '\\$&');
+export function globRegex(pattern: string): RegExp {
+  const p = pattern.replace(/\\/g, '/').replace(/^\.\//, '');
+  const src = p.includes('/') ? p : `**/${p}`;
+  let re = '';
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (ch === '*' && src[i + 1] === '*') { i++; if (src[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*'; }
+    else if (ch === '*') re += '[^/]*';
+    else if (ch === '?') re += '[^/]';
+    else if (ch === '{' && src.indexOf('}', i) > i) { const end = src.indexOf('}', i); re += `(?:${src.slice(i + 1, end).split(',').map(esc).join('|')})`; i = end; }
+    else re += esc(ch);
+  }
+  return new RegExp(`^${re}$`);
+}
+export const IGNORED = new Set(['.git', 'node_modules', 'dist', 'build', 'out', 'release', '.next', '.nuxt', '.venv', 'venv', '__pycache__', 'target', '.cache', 'coverage', '.idea', '.gradle']);
+
+// ---------- file tools, over the desktop's disk or the website's opened folder ----------
+export interface Fs {
+  read(rel: string): Promise<string>;                          // throws if it's missing or not a file
+  write(rel: string, text: string): Promise<void>;             // creates folders on the way
+  remove(rel: string): Promise<void>;
+  list(rel: string): Promise<{ name: string; dir: boolean }[]>;
+}
+export const MAX_OUTPUT = 30_000;
+export const cap = (s: string, n = MAX_OUTPUT) => (s.length > n ? `${s.slice(0, n)}\n… [${s.length - n} more characters cut]` : s);
+const binary = (s: string) => s.slice(0, 8000).includes('\0');
+
+export function numbered(text: string, offset = 1, limit = 2000): string {
+  const lines = text.split('\n');
+  const start = Math.max(1, Math.floor(offset));
+  const part = lines.slice(start - 1, start - 1 + Math.max(1, Math.floor(limit)));
+  const body = part.map((l, i) => `${String(start + i).padStart(6)}\t${l.length > 2000 ? `${l.slice(0, 2000)}…` : l}`).join('\n');
+  const left = lines.length - (start - 1 + part.length);
+  return left > 0 ? `${body}\n… ${left} more lines (read on with offset ${start + part.length})` : body || '(empty file)';
+}
+
+export function applyEdit(text: string, oldS: string, newS: string, all = false): { text: string } | { error: string } {
+  if (!oldS) return { error: 'old_string is empty: use Write to create a file.' };
+  if (oldS === newS) return { error: 'old_string and new_string are the same.' };
+  const n = text.split(oldS).length - 1;
+  if (!n) return { error: 'old_string was not found in the file. Read the file again and copy the text exactly, indentation included.' };
+  if (n > 1 && !all) return { error: `old_string occurs ${n} times. Add surrounding lines to make it unique, or set replace_all.` };
+  return { text: all ? text.split(oldS).join(newS) : text.replace(oldS, () => newS) };
+}
+
+async function* walk(fs: Fs, dir: string, seen = { n: 0 }): AsyncGenerator<string> {
+  let entries: { name: string; dir: boolean }[];
+  try { entries = await fs.list(dir); } catch { return; }
+  for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (++seen.n > 50_000) return; // shortcut: stops at 50,000 entries, enough for a project folder
+    const rel = dir ? `${dir}/${e.name}` : e.name;
+    if (e.dir) { if (!IGNORED.has(e.name)) yield* walk(fs, rel, seen); } else yield rel;
+  }
+}
+
+// Runs Read, Write, Edit, Glob or Grep. `changed` hears about every file before it changes (for undo).
+export async function fileTool(fs: Fs, root: string, c: Call, changed?: (rel: string, before: string | null) => void): Promise<string> {
+  const i = c.input;
+  const rel = relPath(root, i.path ?? '');
+  if (rel === null) throw new Error('That path is outside the project folder.');
+  if (c.name === 'Read') {
+    const text = await fs.read(rel);
+    if (binary(text)) return 'This is a binary file; it can\'t be shown as text.';
+    return cap(numbered(text, Number(i.offset) || 1, Number(i.limit) || 2000));
+  }
+  if (c.name === 'Write' || c.name === 'Edit') {
+    if (!rel) throw new Error('Give a file path.');
+    if (/(^|\/)\.git(\/|$)/.test(rel)) throw new Error('Files inside .git are not edited directly.');
+    const before = await fs.read(rel).catch(() => null);
+    let next: string;
+    if (c.name === 'Write') next = String(i.content ?? '');
+    else {
+      if (before === null) throw new Error('The file does not exist. Use Write to create it.');
+      const r = applyEdit(before, String(i.old_string ?? ''), String(i.new_string ?? ''), i.replace_all === true);
+      if ('error' in r) throw new Error(r.error);
+      next = r.text;
+    }
+    changed?.(rel, before);
+    await fs.write(rel, next);
+    return before === null ? `Created ${rel} (${next.split('\n').length} lines).` : `Updated ${rel}.`;
+  }
+  if (c.name === 'Glob') {
+    const re = globRegex(String(i.pattern ?? '*'));
+    const out: string[] = [];
+    for await (const f of walk(fs, rel)) {
+      const inner = rel ? f.slice(rel.length + 1) : f;
+      if (re.test(inner)) out.push(f);
+      if (out.length >= 500) { out.push('… more files not listed: use a narrower pattern'); break; }
+    }
+    return out.join('\n') || 'No files match.';
+  }
+  if (c.name === 'Grep') {
+    let re: RegExp;
+    try { re = new RegExp(String(i.pattern ?? ''), i.ignore_case === true ? 'i' : ''); } catch (e) { throw new Error(`Invalid regular expression: ${(e as Error).message}`); }
+    const only = typeof i.glob === 'string' && i.glob ? globRegex(i.glob) : null;
+    const out: string[] = [];
+    const files = await fs.read(rel).then(() => [rel], () => null) ?? walk(fs, rel);
+    for await (const f of files) {
+      if (only && !only.test(f)) continue;
+      const text = await fs.read(f).catch(() => '');
+      if (!text || text.length > 2_000_000 || binary(text)) continue;
+      text.split('\n').forEach((l, n) => { if (out.length < 300 && re.test(l)) out.push(`${f}:${n + 1}: ${l.length > 300 ? `${l.slice(0, 300)}…` : l}`); });
+      if (out.length >= 300) { out.push('… more matches not listed: narrow the search'); break; }
+    }
+    return cap(out.join('\n') || 'No matches.');
+  }
+  throw new Error(`Unknown tool ${c.name}`);
+}
+
+// ---------- MCP servers: the same settings as Claude Code's .mcp.json ----------
+export interface McpServer { command?: string; args?: string[]; env?: Record<string, string>; url?: string; headers?: Record<string, string> }
+const strMap = (v: unknown, n: number, max: number) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= n
+  && Object.entries(v).every(([k, x]) => /^[A-Za-z0-9_.-]{1,100}$/.test(k) && typeof x === 'string' && x.length <= max);
+// {"mcpServers": {...}} or just the servers; null if anything is off. {} turns them all off.
+export function cleanMcpServers(v: unknown): Record<string, McpServer> | null {
+  const all = (v as { mcpServers?: unknown })?.mcpServers ?? v;
+  if (!all || typeof all !== 'object' || Array.isArray(all) || Object.keys(all).length > 20) return null;
+  const out: Record<string, McpServer> = {};
+  for (const [name, c] of Object.entries(all as Record<string, any>)) {
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(name) || !c || typeof c !== 'object') return null;
+    if (typeof c.url === 'string') {
+      if (c.url.length > 2000 || !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(c.url) || (c.headers !== undefined && !strMap(c.headers, 20, 4000))) return null;
+      out[name] = { url: c.url, ...(c.headers ? { headers: c.headers } : {}) };
+    } else if (typeof c.command === 'string' && c.command.trim() && c.command.length <= 500) {
+      if (c.args !== undefined && !(Array.isArray(c.args) && c.args.length <= 50 && c.args.every((a: unknown) => typeof a === 'string' && a.length <= 1000))) return null;
+      if (c.env !== undefined && !strMap(c.env, 50, 4000)) return null;
+      out[name] = { command: c.command.trim(), ...(c.args ? { args: c.args } : {}), ...(c.env ? { env: c.env } : {}) };
+    } else return null;
+  }
+  return out;
+}
+export const mcpToolName = (server: string, tool: string) => `mcp__${server}__${tool}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
+
+// ---------- skills: SKILL.md files (the same format as Claude Code and Codex) ----------
+export function parseSkill(text: string, fallbackName: string): { name: string; description: string; body: string } {
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  const field = (k: string) => m?.[1].match(new RegExp(`^${k}:\\s*(.+)$`, 'm'))?.[1].trim().replace(/^["']|["']$/g, '') ?? '';
+  return { name: (field('name') || fallbackName).slice(0, 64), description: field('description').slice(0, 500), body: (m ? m[2] : text).trim() };
+}
+
+// ---------- slash commands that are prompts (the others act in the app) ----------
+export const SLASH_PROMPTS: Record<string, string> = {
+  init: 'Look through this project (its structure, languages, build and test commands, conventions) and write an AGENTS.md file at its root for coding agents: how to build, test and run it, the layout, and the conventions to follow. Keep it short and specific to this project. If an AGENTS.md or CLAUDE.md exists, improve it instead.',
+  review: 'Review the current uncommitted changes (run git status and git diff; if there are none, review the latest commit). Look for bugs, security problems, missing error handling and tests, and say what you would change, most important first. Do not edit files.',
+};
+
+// ---------- what goes to the server ----------
+const LIMIT = 400_000; // characters of conversation per step (about 100,000 tokens)
+const size = (m: AgentMsg) => JSON.stringify(m).length;
+export const conversationSize = (s: AgentState) => forServer(s).reduce((n, m) => n + size(m), 0);
+// The summary (after /compact) and the messages since; old tool output is shortened, oldest first, to stay in bounds.
+// Every tool call gets a result, even one cut short by a crash, or the AI would refuse the conversation.
+export function forServer(s: AgentState): AgentMsg[] {
+  const msgs: AgentMsg[] = [...(s.summary ? [{ role: 'user' as const, text: `Summary of the conversation so far:\n${s.summary}` }] : [])];
+  const list = s.messages.slice(s.from ?? 0);
+  list.forEach((m, i) => {
+    if (m.role === 'tool' && list[i - 1]?.role !== 'assistant') return;
+    msgs.push(m);
+    if (m.role !== 'assistant' || !m.calls?.length) return;
+    const next = list[i + 1];
+    const have = next?.role === 'tool' ? next.results : [];
+    const missing = m.calls.filter((c) => !have.some((r) => r.id === c.id)).map((c) => ({ id: c.id, output: 'Not run: interrupted.', error: true }));
+    if (next?.role === 'tool') { if (missing.length) list[i + 1] = { role: 'tool', results: [...have, ...missing] }; }
+    else msgs.push({ role: 'tool', results: missing });
+  });
+  let total = msgs.reduce((n, m) => n + size(m), 0);
+  for (let i = 0; i < msgs.length - 2 && total > LIMIT; i++) {
+    const m = msgs[i];
+    if (m.role !== 'tool') continue;
+    const short: AgentMsg = { role: 'tool', results: m.results.map((r) => (r.output.length > 600 ? { ...r, output: `${r.output.slice(0, 600)}\n… [older output shortened]` } : r)) };
+    total += size(short) - size(m);
+    msgs[i] = short;
+  }
+  return msgs;
+}
+
+// ---------- the loop ----------
+export interface StepReply { message: { text: string; calls?: Call[]; raw?: unknown[] }; results?: Result[] }
+export interface Host {
+  step(messages: AgentMsg[], tools: ToolDef[], context: Context): Promise<StepReply>; // one AI step on the server
+  run(c: Call): Promise<string>;               // a tool that runs here: files, Bash, Skill, MCP
+  ask(p: Pending): Promise<string>;            // 'once' | 'always' | 'deny', or the answer to a question
+  saved(): void | Promise<void>;               // the state changed: store it and show it
+  stopped(): boolean;
+}
+export const MAX_STEPS = 80;
+export const COMPACT_PROMPT = 'Summarize this conversation for yourself so you can continue the work without it: the user\'s requests, what was done (files changed and why), decisions, the current state, and what is left. Be complete but concise. Reply with the summary only.';
+
+const NOTE = {
+  declined: 'The user declined this. Don\'t retry it; ask what they would like instead, or take another way.',
+  plan: 'Plan mode is on: no edits. Finish investigating and present your plan; the user switches mode to let you carry it out.',
+  stopped: 'The user stopped the work here.',
+};
+
+// One user turn: steps until the AI answers without calling a tool, the user stops it, or MAX_STEPS.
+// The caller has already appended the user's message to s.messages.
+export async function runTurn(s: AgentState, host: Host, tools: ToolDef[], context: () => Context) {
+  for (let step = 0; step < MAX_STEPS; step++) {
+    if (host.stopped()) return;
+    const r = await host.step(forServer(s), tools, context());
+    const calls = (r.message.calls ?? []).slice(0, 20);
+    s.messages.push({ role: 'assistant', text: r.message.text ?? '', ...(calls.length ? { calls } : {}), ...(r.message.raw ? { raw: r.message.raw } : {}) });
+    if (!calls.length) { await host.saved(); return; }
+    const done = new Map((r.results ?? []).map((x) => [x.id, x]));
+    const results: Result[] = [];
+    s.messages.push({ role: 'tool', results }); // filled in as tools finish, so the screen shows progress
+    await host.saved();
+    for (const c of calls) {
+      let res = done.get(c.id);
+      if (!res) res = await runCall(s, host, c);
+      results.push(res);
+      await host.saved();
+    }
+  }
+}
+
+async function runCall(s: AgentState, host: Host, c: Call): Promise<Result> {
+  const out = (output: string, error = false): Result => ({ id: c.id, output: cap(output), ...(error ? { error } : {}) });
+  if (host.stopped()) return out(NOTE.stopped, true);
+  const verdict = decide(s.mode, c, s.allow);
+  if (verdict === 'block') return out(NOTE.plan, true);
+  if (verdict === 'ask') {
+    s.pending = { kind: 'approve', call: c };
+    await host.saved();
+    const a = await host.ask(s.pending);
+    s.pending = undefined;
+    if (a === 'always') remember(s.allow, c);
+    else if (a !== 'once') return out(host.stopped() ? NOTE.stopped : NOTE.declined, true);
+  }
+  if (c.name === 'TodoWrite') {
+    const list = Array.isArray(c.input.todos) ? c.input.todos : [];
+    s.todos = list.slice(0, 50).map((t: any) => ({ content: String(t?.content ?? '').slice(0, 300), status: ['pending', 'in_progress', 'completed'].includes(t?.status) ? t.status : 'pending' }));
+    return out('Task list updated.');
+  }
+  if (c.name === 'AskUserQuestion') {
+    const options = Array.isArray(c.input.options) ? c.input.options.slice(0, 4).map((o) => String(o).slice(0, 200)) : [];
+    s.pending = { kind: 'question', call: c, question: String(c.input.question ?? '').slice(0, 2000), options };
+    await host.saved();
+    const a = await host.ask(s.pending);
+    s.pending = undefined;
+    return host.stopped() ? out(NOTE.stopped, true) : out(`The user answered: ${a}`);
+  }
+  try { return out(await host.run(c)); } catch (e) { return out(e instanceof Error ? e.message : String(e), true); }
+}
+
+// /compact: the AI summarizes; the server gets the summary instead of the messages before it. The screen keeps them.
+// The tools go along unchanged: a conversation with tool calls in it needs them defined.
+export async function compact(s: AgentState, host: Host, tools: ToolDef[], context: Context) {
+  const r = await host.step([...forServer(s), { role: 'user', text: COMPACT_PROMPT }], tools, context);
+  if (!r.message.text.trim()) throw new Error('empty summary');
+  s.summary = r.message.text.trim();
+  s.from = s.messages.length;
+}

@@ -19,6 +19,7 @@ export const nemotronRequest = (messages: ChatMessage[], system: string) => ({
   model: NEMOTRON_MODEL,
   max_tokens: 16000,
   temperature: 0.6,
+  stream: false,
   chat_template_kwargs: { enable_thinking: true }, // reasons before answering: what coding and hard tasks need
   messages: [
     { role: 'system', content: system },
@@ -39,14 +40,17 @@ export function nemotronReply(data: any): { text: string; tokens: number } {
 
 export class NemotronBusy extends Error {}
 
-export async function callNemotron(messages: ChatMessage[], system: string, key: string) {
+// One request to NVIDIA's API, its JSON answer back. Busy (rate limit, outage, timeout) is retried by the user.
+export async function postNemotron(req: unknown, key: string) {
   const res = await fetch(NEMOTRON_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify(nemotronRequest(messages, system)),
+    body: JSON.stringify(req),
     signal: AbortSignal.timeout(140_000), // a long, reasoned answer can take a while; the function stops at 150 s
   }).catch((e) => { throw e?.name === 'TimeoutError' ? new NemotronBusy('nemotron timeout') : e; });
   if (res.status === 429 || res.status >= 500) throw new NemotronBusy(`nemotron ${res.status}`);
   if (!res.ok) throw new Error(`nemotron ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  return nemotronReply(await res.json());
+  return res.json();
 }
+
+export const callNemotron = async (messages: ChatMessage[], system: string, key: string) => nemotronReply(await postNemotron(nemotronRequest(messages, system), key));

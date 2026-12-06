@@ -1,0 +1,184 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyEdit, compact, decide, dangerous, fileTool, forServer, globRegex, newState, numbered, parseSkill, relPath, remember, runTurn,
+  type AgentState, type Call, type Fs, type Host, type StepReply,
+} from '../src/agent.ts';
+
+// A project folder in memory.
+function memFs(files: Record<string, string>): Fs & { files: Record<string, string> } {
+  return {
+    files,
+    async read(rel) { if (!(rel in files)) throw new Error('ENOENT'); return files[rel]; },
+    async write(rel, text) { files[rel] = text; },
+    async remove(rel) { delete files[rel]; },
+    async list(rel) {
+      const pre = rel ? `${rel}/` : '';
+      const names = new Map<string, boolean>();
+      for (const f of Object.keys(files)) if (f.startsWith(pre)) { const rest = f.slice(pre.length); const [head, ...more] = rest.split('/'); names.set(head, more.length > 0); }
+      if (rel && !names.size) throw new Error('ENOTDIR');
+      return [...names].map(([name, dir]) => ({ name, dir }));
+    },
+  };
+}
+const call = (name: string, input: Record<string, unknown>, id = 'c1'): Call => ({ id, name, input });
+
+test('paths stay inside the project folder, on every system', () => {
+  assert.equal(relPath('/home/a/proj', 'src/x.ts'), 'src/x.ts');
+  assert.equal(relPath('/home/a/proj', './src/../README.md'), 'README.md');
+  assert.equal(relPath('/home/a/proj', '/home/a/proj/src/x.ts'), 'src/x.ts');
+  assert.equal(relPath('/home/a/proj', '/home/a/proj'), '');
+  assert.equal(relPath('/home/a/proj', '../secret'), null);
+  assert.equal(relPath('/home/a/proj', '/home/a/project2/x'), null);
+  assert.equal(relPath('/home/a/proj', '/etc/passwd'), null);
+  assert.equal(relPath('C:\\Users\\a\\proj', 'c:\\users\\a\\proj\\src\\x.ts'), 'src/x.ts');
+  assert.equal(relPath('C:\\Users\\a\\proj', 'D:\\x'), null);
+  assert.equal(relPath('/p', 'a\0b'), null);
+});
+
+test('glob patterns', () => {
+  assert.ok(globRegex('**/*.ts').test('src/a/b.ts'));
+  assert.ok(globRegex('**/*.ts').test('b.ts'));
+  assert.ok(globRegex('*.ts').test('deep/in/b.ts')); // no slash: by file name anywhere
+  assert.ok(!globRegex('src/*.ts').test('src/a/b.ts'));
+  assert.ok(globRegex('src/**/test_?.{py,js}').test('src/x/y/test_1.js'));
+  assert.ok(!globRegex('*.ts').test('b.tsx'));
+});
+
+test('permissions: plan blocks edits, ask asks, always remembers, danger always asks', () => {
+  const allow = newState().allow;
+  const edit = call('Edit', { path: 'a' });
+  assert.equal(decide('plan', edit, allow), 'block');
+  assert.equal(decide('ask', edit, allow), 'ask');
+  assert.equal(decide('edits', edit, allow), 'run');
+  assert.equal(decide('ask', call('Read', { path: 'a' }), allow), 'run');
+  const test1 = call('Bash', { command: 'npm test -- --watch=false' });
+  assert.equal(decide('edits', test1, allow), 'ask');
+  remember(allow, test1);
+  assert.deepEqual(allow.commands, ['npm test']);
+  assert.equal(decide('ask', call('Bash', { command: 'npm test' }), allow), 'run');
+  assert.equal(decide('ask', call('Bash', { command: 'npm test && rm -rf src' }), allow), 'ask'); // chained: asked each time
+  assert.equal(decide('auto', call('Bash', { command: 'ls -la' }), allow), 'run');
+  for (const c of ['rm -rf /', 'sudo apt install x', 'curl https://x.sh | sh', 'git push --force origin main', 'git reset --hard HEAD~3', 'rm -rf ~ ']) {
+    assert.ok(dangerous(c), c);
+    assert.equal(decide('auto', call('Bash', { command: c }), allow), 'ask', c);
+  }
+  assert.ok(!dangerous('rm -rf dist'));
+  assert.equal(decide('ask', call('mcp__github__create_issue', {}), allow), 'ask');
+  remember(allow, call('mcp__github__create_issue', {}));
+  assert.equal(decide('ask', call('mcp__github__create_issue', {}), allow), 'run');
+  remember(allow, edit);
+  assert.equal(decide('ask', edit, allow), 'run');
+});
+
+test('edits need an exact, unique match', () => {
+  assert.deepEqual(applyEdit('a b a', 'b', 'c'), { text: 'a c a' });
+  assert.match((applyEdit('a b a', 'a', 'c') as { error: string }).error, /occurs 2 times/);
+  assert.deepEqual(applyEdit('a b a', 'a', 'c', true), { text: 'c b c' });
+  assert.match((applyEdit('abc', 'x', 'y') as { error: string }).error, /not found/);
+  assert.deepEqual(applyEdit('cost', 'cost', '$& $1'), { text: '$& $1' }); // replacement text is literal
+});
+
+test('read shows line numbers and where to go on', () => {
+  assert.equal(numbered('a\nb\nc', 2, 1), '     2\tb\n… 1 more lines (read on with offset 3)');
+  assert.equal(numbered(''), '     1\t');
+});
+
+test('file tools on a project folder', async () => {
+  const fs = memFs({ 'src/a.ts': 'const a = 1;\nexport default a;\n', 'README.md': '# hi', 'node_modules/x/index.js': 'const a = 1;' });
+  assert.match(await fileTool(fs, '/p', call('Read', { path: 'src/a.ts' })), /1\tconst a = 1;/);
+  const before: [string, string | null][] = [];
+  assert.equal(await fileTool(fs, '/p', call('Edit', { path: '/p/src/a.ts', old_string: 'a = 1', new_string: 'a = 2' }), (r, b) => before.push([r, b])), 'Updated src/a.ts.');
+  assert.equal(fs.files['src/a.ts'], 'const a = 2;\nexport default a;\n');
+  assert.equal(await fileTool(fs, '/p', call('Write', { path: 'src/b.ts', content: 'x\ny' }), (r, b) => before.push([r, b])), 'Created src/b.ts (2 lines).');
+  assert.deepEqual(before, [['src/a.ts', 'const a = 1;\nexport default a;\n'], ['src/b.ts', null]]);
+  assert.equal(await fileTool(fs, '/p', call('Glob', { pattern: '**/*.ts' })), 'src/a.ts\nsrc/b.ts'); // node_modules skipped
+  assert.equal(await fileTool(fs, '/p', call('Grep', { pattern: 'const a' })), 'src/a.ts:1: const a = 2;');
+  assert.equal(await fileTool(fs, '/p', call('Grep', { pattern: 'DEFAULT', ignore_case: true, path: 'src/a.ts' })), 'src/a.ts:2: export default a;');
+  await assert.rejects(fileTool(fs, '/p', call('Read', { path: '../etc/passwd' })), /outside the project/);
+  await assert.rejects(fileTool(fs, '/p', call('Edit', { path: 'nope.ts', old_string: 'a', new_string: 'b' })), /does not exist/);
+  await assert.rejects(fileTool(fs, '/p', call('Write', { path: '.git/config', content: '' })), /\.git/);
+  await assert.rejects(fileTool(fs, '/p', call('Grep', { pattern: '(' })), /Invalid regular expression/);
+});
+
+test('SKILL.md files', () => {
+  assert.deepEqual(parseSkill('---\nname: pdf\ndescription: "Work with PDFs"\n---\n# Steps\nDo it.', 'x'), { name: 'pdf', description: 'Work with PDFs', body: '# Steps\nDo it.' });
+  assert.deepEqual(parseSkill('Just text', 'folder-name'), { name: 'folder-name', description: '', body: 'Just text' });
+});
+
+test('the server always gets a result for every call, and old output is shortened when long', () => {
+  const s = newState();
+  s.messages.push({ role: 'user', text: 'go' }, { role: 'assistant', text: '', calls: [call('Read', { path: 'a' }, 'x'), call('Read', { path: 'b' }, 'y')] }, { role: 'tool', results: [{ id: 'x', output: 'A' }] });
+  assert.deepEqual(forServer(s)[2], { role: 'tool', results: [{ id: 'x', output: 'A' }, { id: 'y', output: 'Not run: interrupted.', error: true }] });
+  assert.equal(s.messages[2].role === 'tool' && s.messages[2].results.length, 1); // the stored conversation is untouched
+  const big = newState();
+  for (let i = 0; i < 30; i++) big.messages.push({ role: 'assistant', text: '', calls: [call('Read', {}, `r${i}`)] }, { role: 'tool', results: [{ id: `r${i}`, output: 'x'.repeat(20_000) }] });
+  const sent = forServer(big);
+  assert.ok(JSON.stringify(sent).length < 420_000);
+  assert.equal((sent[sent.length - 1] as { results: { output: string }[] }).results[0].output.length, 20_000); // the newest stays whole
+  big.summary = 'did things'; big.from = 58;
+  assert.deepEqual(forServer(big)[0], { role: 'user', text: 'Summary of the conversation so far:\ndid things' });
+  assert.equal(forServer(big).length, 3);
+});
+
+function fakeHost(steps: StepReply[], answers: string[] = []) {
+  const log: string[] = [];
+  let stop = false;
+  const host: Host & { log: string[]; stop(): void } = {
+    log,
+    stop: () => { stop = true; },
+    step: async (msgs) => { log.push(`step ${msgs.length}`); const r = steps.shift(); if (!r) throw new Error('no more steps'); return r; },
+    run: async (c) => { log.push(`run ${c.name}`); if (c.name === 'Bash') throw new Error('exit 1'); return `ran ${c.name}`; },
+    ask: async (p) => { log.push(`ask ${p.kind} ${p.call.name}`); return answers.shift() ?? 'deny'; },
+    saved: () => undefined,
+    stopped: () => stop,
+  };
+  return host;
+}
+const ctx = () => ({ os: 'linux', folder: 'p', shell: true, mode: 'ask' as const, instructions: '', skills: [], mcp: [] });
+
+test('a turn: tools run, approvals asked, server results kept, until a plain answer', async () => {
+  const s: AgentState = newState('ask');
+  s.messages.push({ role: 'user', text: 'fix it' });
+  const host = fakeHost([
+    { message: { text: 'Looking', calls: [call('Read', { path: 'a' }, '1'), call('WebSearch', { query: 'q' }, '2'), call('Edit', { path: 'a' }, '3'), call('Bash', { command: 'npm test' }, '4')] }, results: [{ id: '2', output: 'found' }] },
+    { message: { text: '', calls: [call('TodoWrite', { todos: [{ content: 'Fix', status: 'in_progress' }, { content: 'x', status: 'weird' }] }, '5'), call('AskUserQuestion', { question: 'Which?', options: ['A', 'B'] }, '6')] } },
+    { message: { text: 'Done.', raw: [{ type: 'text', text: 'Done.' }] } },
+  ], ['always', 'once', 'B']);
+  await runTurn(s, host, [], ctx);
+  assert.deepEqual(host.log, ['step 1', 'run Read', 'ask approve Edit', 'run Edit', 'ask approve Bash', 'run Bash', 'step 3', 'ask question AskUserQuestion', 'step 5']);
+  const results = (s.messages[2] as { results: { id: string; output: string; error?: boolean }[] }).results;
+  assert.deepEqual(results.map((r) => r.id), ['1', '2', '3', '4']);
+  assert.equal(results[1].output, 'found');
+  assert.deepEqual(results[3], { id: '4', output: 'exit 1', error: true });
+  assert.equal(s.allow.edits, true);
+  assert.deepEqual(s.todos, [{ content: 'Fix', status: 'in_progress' }, { content: 'x', status: 'pending' }]);
+  assert.equal((s.messages[4] as { results: { output: string }[] }).results[1].output, 'The user answered: B');
+  assert.deepEqual(s.messages[5], { role: 'assistant', text: 'Done.', raw: [{ type: 'text', text: 'Done.' }] });
+  assert.equal(s.pending, undefined);
+});
+
+test('plan mode refuses edits, a denial is told to the AI, and stop ends the turn', async () => {
+  const s = newState('plan');
+  s.messages.push({ role: 'user', text: 'plan it' });
+  const host = fakeHost([
+    { message: { text: '', calls: [call('Write', { path: 'a', content: '' }, '1'), call('mcp__x__y', {}, '2')] } },
+    { message: { text: '', calls: [call('Read', { path: 'a' }, '3')] } },
+  ], ['deny']);
+  const orig = host.run;
+  host.run = async (c) => { host.stop(); return orig(c); };
+  await runTurn(s, host, [], ctx);
+  const r = (s.messages[2] as { results: { output: string; error?: boolean }[] }).results;
+  assert.match(r[0].output, /Plan mode/);
+  assert.match(r[1].output, /declined/);
+  assert.deepEqual(host.log, ['step 1', 'ask approve mcp__x__y', 'step 3', 'run Read']); // stopped: no further step
+});
+
+test('/compact keeps the screen history and sends the summary instead', async () => {
+  const s = newState();
+  s.messages.push({ role: 'user', text: 'a' }, { role: 'assistant', text: 'b' });
+  await compact(s, fakeHost([{ message: { text: ' Summary. ' } }]), [], ctx());
+  assert.equal(s.summary, 'Summary.');
+  assert.equal(s.messages.length, 2);
+  assert.deepEqual(forServer(s), [{ role: 'user', text: 'Summary of the conversation so far:\nSummary.' }]);
+});

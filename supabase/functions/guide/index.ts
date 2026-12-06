@@ -7,7 +7,11 @@ import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoi
 import { withCors } from '../_shared/cors.ts';
 import { aboutUser, CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, Skill } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
-import { callNemotron, CODING_SYSTEM, NemotronBusy, textOnly } from './nvidia.ts';
+import { callNemotron, CODING_SYSTEM, NEMOTRON_MODEL, NemotronBusy, nemotronReply, postNemotron, textOnly } from './nvidia.ts';
+import {
+  AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, nemotronAgentMessages, parseToolCalls, Result, searchRequest,
+  searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, toolPrompt, webFetch,
+} from './agent.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
@@ -87,7 +91,8 @@ async function googleToken(userId: string): Promise<string | null> {
   try { return await accessToken(await decrypt(data.refresh, GOOGLE.key), GOOGLE); } catch (e) { console.error('google token', (e as Error).message); return null; }
 }
 
-const ANTHROPIC_KEY = PROVIDER === 'claude' ? await secret('ANTHROPIC_API_KEY') : undefined;
+// Claude guides when it's the provider, and runs the Coding agent whenever its key is set (else Nemotron does).
+const ANTHROPIC_KEY = await secret('ANTHROPIC_API_KEY');
 const anthropic = ANTHROPIC_KEY ? new Anthropic({ apiKey: ANTHROPIC_KEY }) : null;
 
 const json = (body: unknown, status = 200) =>
@@ -156,6 +161,51 @@ async function askClaude(messages: any[], about: string) {
   return { content: msg.content, stop_reason: msg.stop_reason, tokens: msg.usage.input_tokens + msg.usage.output_tokens };
 }
 
+// One step of the Coding agent: Claude with native tool calls when its key is set, else Nemotron writing them as text.
+async function agentStep(messages: AgentMsg[], tools: ToolDef[], system: string) {
+  if (anthropic) {
+    const msg = await anthropic.beta.messages.create({
+      model: CLAUDE_MODEL,
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
+      fallbacks: 'default',
+      // The app shortens old tool output and switches modes, which edits the history: drop stale thinking, don't fail.
+      thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+      output_config: { effort: 'medium' }, // each step must finish inside the function's 150 s
+      cache_control: { type: 'ephemeral' },
+      system,
+      tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema as Anthropic.Beta.BetaTool.InputSchema })),
+      messages: claudeMessages(messages),
+    }, { timeout: 110_000, maxRetries: 0 });
+    return { message: claudeReply(msg.content, msg.stop_reason), tokens: msg.usage.input_tokens + msg.usage.output_tokens };
+  }
+  const data = await postNemotron({
+    model: NEMOTRON_MODEL, max_tokens: 16000, temperature: 0.6, stream: false, chat_template_kwargs: { enable_thinking: true },
+    messages: [{ role: 'system', content: system + toolPrompt(tools) }, ...nemotronAgentMessages(messages)],
+  }, NVIDIA_KEY!);
+  const { text, tokens } = nemotronReply(data);
+  return { message: parseToolCalls(text, tools, () => `call_${crypto.randomUUID().slice(0, 8)}`), tokens };
+}
+
+const resolveHost = async (host: string) =>
+  (await Promise.all((['A', 'AAAA'] as const).map((t) => Deno.resolveDns(host, t).catch(() => [] as string[])))).flat();
+
+// The tools the server runs for the agent: the web, and the user's Google Calendar and Drive (read only).
+async function serverTool(c: Call, gtoken: string | null): Promise<Result> {
+  try {
+    if (c.name === 'WebSearch') {
+      const q = String(c.input.query ?? '').trim().slice(0, 400);
+      if (!q) throw new Error('Give a search query.');
+      return { id: c.id, output: searchResult(await callGemini(searchRequest(q), GEMINI_KEY!, GEMINI_MODEL)) };
+    }
+    if (c.name === 'WebFetch') return { id: c.id, output: await webFetch(String(c.input.url ?? ''), resolveHost) };
+    if (!gtoken) throw new Error('Google isn\'t connected (Settings, Connectors).');
+    return { id: c.id, output: JSON.stringify(await runTool(c.name, c.input, gtoken)).slice(0, 30_000) };
+  } catch (e) {
+    return { id: c.id, output: (e as Error).message || 'That failed.', error: true };
+  }
+}
+
 Deno.serve(withCors(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return json({ error: 'too_large' }, 413);
@@ -177,12 +227,39 @@ Deno.serve(withCors(async (req) => {
   }
   const ownKey: string | null = body?.user_key ?? null;
   if (ownKey) await admin.rpc('note_own_key', { p_user: user.id }); // for the owner dashboard: their use isn't counted otherwise
-  if (!ownKey && (PROVIDER === 'gemini' ? !GEMINI_KEY : !anthropic)) return json({ error: 'ai_not_configured' }, 503);
+  if (body?.mode !== 'agent' && !ownKey && (PROVIDER === 'gemini' ? !GEMINI_KEY : !anthropic)) return json({ error: 'ai_not_configured' }, 503);
   const useGemini = !!ownKey || PROVIDER === 'gemini';
   const profile = (await admin.from('profiles').select('display_name, about').eq('id', user.id).maybeSingle()).data;
   const about = aboutUser(profile);
   // A user's own key spends their own Google quota, so it isn't counted against MouseGuide's allowance.
   const spend = (kind: 'chat' | 'guide', tokens: number) => (ownKey || !tokens ? null : admin.rpc('add_tokens', { p_user: user.id, p_kind: kind, p_tokens: tokens }));
+  // The Coding agent: one step. MouseGuide's own Claude or NVIDIA key, so it counts even with the user's Gemini key.
+  if (body?.mode === 'agent') {
+    const badAgent = checkAgent(body);
+    if (badAgent) return json({ error: badAgent }, 400);
+    if (!anthropic && !NVIDIA_KEY) return json({ error: 'ai_not_configured' }, 503);
+    // A message from the user counts as one chat; the steps that follow it only need tokens left today.
+    const newTurn = body.messages[body.messages.length - 1].role === 'user';
+    const { data: ok, error } = newTurn
+      ? await admin.rpc('use_chat', { p_user: user.id })
+      : await admin.rpc('tokens_left', { p_user: user.id }).then((r) => ({ error: r.error, data: Number(r.data) > 0 }));
+    if (error) { console.error('agent allowance', error); return json({ error: 'server' }, 500); }
+    if (!ok) return json({ error: 'chat_limit' }, 429);
+    const gtoken = await googleToken(user.id);
+    const tools: ToolDef[] = [...body.tools, ...serverTools(!!GEMINI_KEY, !!gtoken)];
+    try {
+      const step = await agentStep(body.messages, tools, agentSystem(body.context, AGENT_RULES) + about);
+      if (step.tokens) await admin.rpc('add_tokens', { p_user: user.id, p_kind: 'chat', p_tokens: step.tokens });
+      const results = await Promise.all(step.message.calls.filter((c) => SERVER_TOOL_NAMES.has(c.name)).map((c) => serverTool(c, gtoken)));
+      return json({ message: step.message, results });
+    } catch (e) {
+      if (e instanceof GeminiBusy || e instanceof NemotronBusy || e instanceof Anthropic.RateLimitError || e instanceof Anthropic.APIConnectionTimeoutError) return json({ error: 'busy' }, 503);
+      if (e instanceof Anthropic.APIError) { console.error('agent claude', e.status, e.message); return json({ error: 'server' }, 502); }
+      console.error('agent failed', e);
+      return json({ error: 'server' }, 502);
+    }
+  }
+
   // Chat: one answer per message, counted against the daily chat allowance.
   if (body?.mode === 'chat') {
     const badChat = checkChat(body);
