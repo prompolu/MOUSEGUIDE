@@ -14,17 +14,19 @@ Chat is text only. A **Share my screen** button attaches one screenshot to the n
 
 ### Plans and limits
 
-| Plan | Price | Coding | Last 4 hours | Last 7 days |
-|---|---|---|---|---|
-| **Free** | $0 | no | $0.0125 of AI | $0.0625 of AI |
-| **Pro** | $18 a month | yes | $0.62 of AI | $1.23 of AI |
-| **Max** | $70 a month | yes | $2.48 of AI | $4.96 of AI |
+| Plan | Price | Coding | Questions | Last 4 hours | Last 7 days |
+|---|---|---|---|---|---|
+| **Free** | $0 | no | 20 a day | $0.10 of AI | $0.50 of AI |
+| **Pro** | $18 a month | yes | no count | $0.62 of AI | $1.23 of AI |
+| **Max** | $70 a month | yes | no count | $2.48 of AI | $4.96 of AI |
+
+- **Free: 20 questions a day.** Each chat message or new live guide is one question (a guide's next steps aren't), back at midnight UTC. A question that fails on our side (AI busy, server error) is given back. Free's cost limits are only a safety cap that 20 ordinary questions a day stay under; a free user who asks all 20 every day costs at most about $2 a month at Gemini's paid prices, and nothing on its free tier.
 
 - Both limits are **rolling**: use frees up bit by bit as it becomes 4 hours or 7 days old, so there's no reset moment to save up for. Settings → Usage shows each limit as a percentage, and when it frees up once reached.
 - They are counted in what the AI costs at list prices, so every kind of use and every model counts fairly: chat and live guides on Gemini 3.5 Flash-Lite (counted at the paid tier's $0.30/$2.50 per million tokens even on the free tier), Coding on DeepSeek V4 Pro ($1.32 per million new input tokens, $0.044 cached, $3.96 output; half price off-peak) and Nemotron counted as DeepSeek would charge, so limits don't change when Coding moves over.
-- Roughly: a free 4 hours is about 6 chat answers or 2 short live guides, and a free week 5 times that. A Pro week is about 150–300 Coding steps (more off-peak), a Max week 4 times that.
-- **Sized for a 60% margin** even for a subscriber who uses everything every week: after Stripe's fee (2.9% + $0.30), at most 34.9% of the price minus $0.30 goes to AI in a month, which is split over 4.42 weeks with room for the 10% a week can end over its limit (below). Pro: $5.98 a month of AI at most; Max: $24.13.
-- **Can't be worked around:** every AI call first *reserves* its worst-case cost under a per-user lock in Postgres, then records what it really cost. Parallel requests see each other's reservations, a call that could take the week more than 10% over its limit is refused (*Start a new conversation*), and only the server can reserve or record usage. A Coding step reserves a cache-miss price for every input token plus the longest answer (16,000 tokens), runs at most 5 server tools (web searches count), and its tool list is capped at 300,000 characters; chat files count by size. Plans come only from Stripe (below), and users can't change their own.
+- Roughly: a Pro week is about 150–300 Coding steps (more off-peak), a Max week 4 times that.
+- **Paid plans are sized for a 60% margin** even for a subscriber who uses everything every week: after Stripe's fee (2.9% + $0.30), at most 34.9% of the price minus $0.30 goes to AI in a month, which is split over 4.42 weeks with room for the 10% a week can end over its limit (below). Pro: $5.98 a month of AI at most; Max: $24.13.
+- **Can't be worked around:** every AI call first *reserves* its worst-case cost under a per-user lock in Postgres, then records what it really cost. Parallel requests see each other's reservations (and Free's questions are counted under the same lock), a call that could take the week more than 10% over its limit is refused (*Start a new conversation*), and only the server can reserve or record usage. A Coding step reserves a cache-miss price for every input token plus the longest answer (16,000 tokens), runs at most 5 server tools (web searches count), and its tool list is capped at 300,000 characters; chat files count by size. Plans come only from Stripe (below), and users can't change their own.
 - **Own key (free, no limits from MouseGuide on chat and live guides):** anyone can paste their own free Gemini key in *Settings → Your own Gemini key* (link to aistudio.google.com/app/apikey, no card needed). Their chat and guide requests then use their own Google quota and skip MouseGuide's limits; Coding still counts. The key is stored encrypted on the computer, sent only with that user's requests, and never stored or logged by the server.
 
 If a message fails (no network, AI busy), it goes back in the box with a **Try again** button.

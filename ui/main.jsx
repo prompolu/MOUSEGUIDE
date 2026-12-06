@@ -311,7 +311,7 @@ const freeAt = (iso) => {
   return d.toLocaleString(undefined, sameDay ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 };
 // One limit (the last 4 hours, or the last 7 days): how much of it is used, and when it frees up once it's reached.
-function Meter({ id, label, w }) {
+function Meter({ id, label, w, detail }) {
   const pct = pctOf(w);
   const [bar, setBar] = useState(reduced() ? pct : 0);
   useEffect(() => { const t = setTimeout(() => setBar(pct), 60); return () => clearTimeout(t); }, [pct]);
@@ -321,7 +321,7 @@ function Meter({ id, label, w }) {
       <LinearProgress className={`meter ${pct >= 100 ? 'full' : ''}`} variant="determinate" value={bar} color={pct >= 100 ? 'error' : 'secondary'}
         aria-label={label} aria-valuenow={pct} sx={{ height: 10, borderRadius: 5, my: 1, '& .MuiLinearProgress-bar': { borderRadius: 5, transition: 'transform .9s cubic-bezier(.2,.8,.2,1)' } }} />
       <Typography className="usageDetail" variant="body2" color="text.secondary">
-        {S.usageDetail.replace('{pct}', pct).replace('{when}', w.free_at ? S.usageFreeAt.replace('{time}', freeAt(w.free_at)) : '')}
+        {detail ?? S.usageDetail.replace('{pct}', pct).replace('{when}', w.free_at ? S.usageFreeAt.replace('{time}', freeAt(w.free_at)) : '')}
       </Typography>
     </Box>
   );
@@ -332,6 +332,8 @@ function Usage({ state }) {
   return (
     <Section id="usageSection" title={S.usageTitle} i={0}>
       <div id="usageLimits" className={hide(!(state.ownKey && state.plan === 'free'))}>
+        {u.questions && <Meter id="usageQuestions" label={S.usageQuestions} w={u.questions}
+          detail={S.usageQuestionsDetail.replace('{used}', u.questions.used).replace('{limit}', u.questions.limit).replace('{when}', u.questions.free_at ? S.usageBackAt.replace('{time}', freeAt(u.questions.free_at)) : '')} />}
         <Meter id="usageWindow" label={S.usageWindow} w={u.window} />
         <Meter id="usageWeek" label={S.usageWeek} w={u.week} />
       </div>
@@ -904,7 +906,7 @@ const inlineLink = { background: 'none', border: 0, p: 0, font: 'inherit', color
 const usagePct = (state) => {
   const u = state.usage;
   if (!u || state.ownKey) return null;
-  return Math.max(pctOf(u.window), pctOf(u.week)); // the limit closest to being reached
+  return Math.max(pctOf(u.questions), pctOf(u.window), pctOf(u.week)); // the limit closest to being reached
 };
 function Ring({ pct, size = 40, color, track, text }) {
   return (

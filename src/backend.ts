@@ -160,7 +160,7 @@ export async function setPhoto(jpeg: string | null): Promise<boolean> {
 export async function usage() {
   const { data } = await supabase.rpc('my_usage');
   type Window = { used: number; limit: number; free_at: string | null }; // µ$; free_at: when it drops back under the limit
-  return data as { plan: string; window: Window; week: Window; days: { day: string; chat: number; guide: number }[] } | null;
+  return data as { plan: string; window: Window; week: Window; questions: Window | null; days: { day: string; chat: number; guide: number }[] } | null;
 }
 
 // ---------- connectors (Google Calendar + Drive; tokens stay on the server) ----------

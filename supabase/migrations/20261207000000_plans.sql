@@ -1,13 +1,14 @@
--- Plans: Free, Pro ($18 a month) and Max ($70 a month). Each has a 4-hour limit and a weekly limit, both rolling,
+-- Plans: Free (20 questions a day), Pro ($18 a month) and Max ($70 a month). Each has a 4-hour limit and a weekly limit, both rolling,
 -- counted in what the AI really costs (millionths of a dollar, "µ$"), so every kind of use and every model is counted
 -- the same way. Sized so even a subscriber who uses everything, every week, leaves at least a 60% margin after
--- Stripe's fees (see README, Plans and limits). Replaces the daily token allowance.
+-- Stripe's fees (see README, Plans and limits). On Free they are only a safety cap: its limit is 20 questions a UTC
+-- day, a chat message or a new live guide each. Replaces the daily token allowance.
 --
 -- Can't be fooled:
 -- * Each AI call first reserves its worst-case cost under a per-user lock, so parallel requests see each other.
 -- * The weekly limit counts that reservation up front: the week can never end more than 10% over its limit, and
 --   the limits are sized for that. The 4-hour limit stops new calls once it is reached (the week bounds the cost).
--- * Rolling windows: there is no reset moment to burst across.
+-- * Rolling windows: there is no reset moment to burst across. Free's questions are counted under the same lock.
 -- * Only the server (service role) can reserve, record or read usage; users only see their own totals.
 
 alter table public.profiles drop constraint profiles_plan_check;
@@ -19,7 +20,8 @@ create table public.ai_usage (
   at timestamptz not null default now(),
   kind text not null check (kind in ('chat', 'guide')),
   cost bigint not null check (cost >= 0),  -- µ$: the reservation until the call ends, then what it really cost
-  tokens bigint not null default 0 check (tokens >= 0)
+  tokens bigint not null default 0 check (tokens >= 0),
+  question boolean not null default false  -- starts a question (a chat message, a new live guide): Free counts them
 );
 create index ai_usage_user_at on public.ai_usage (user_id, at);
 alter table public.ai_usage enable row level security; -- no policies: only the server touches it
@@ -36,17 +38,25 @@ alter table public.limit_hits enable row level security;
 insert into public.ai_usage (user_id, at, kind, cost, tokens)
   select user_id, (day + time '12:00') at time zone 'utc', kind, 0, tokens from public.token_usage where tokens > 0;
 
--- µ$ per rolling 4 hours and per rolling 7 days.
-create function public.plan_limits(p_plan text, out window_cost bigint, out week_cost bigint)
+-- µ$ per rolling 4 hours and per rolling 7 days, and questions per UTC day (null: not counted).
+create function public.plan_limits(p_plan text, out window_cost bigint, out week_cost bigint, out questions int)
 language sql immutable set search_path = '' as $$
-  select case p_plan when 'max' then 2480000 when 'pro' then 620000 else 12500 end::bigint,
-         case p_plan when 'max' then 4960000 when 'pro' then 1230000 else 62500 end::bigint;
+  select case p_plan when 'max' then 2480000 when 'pro' then 620000 else 100000 end::bigint,
+         case p_plan when 'max' then 4960000 when 'pro' then 1230000 else 500000 end::bigint,
+         case when p_plan in ('pro', 'max') then null else 20 end;
+$$;
+
+-- Questions started since midnight UTC (refunded ones don't count).
+create function public.questions_today(p_user uuid) returns int
+language sql stable set search_path = '' as $$
+  select count(*)::int from public.ai_usage
+  where user_id = p_user and question and at >= ((now() at time zone 'utc')::date)::timestamp at time zone 'utc';
 $$;
 
 -- Reserves one AI call. Returns the usage row's id (> 0), or why not: -1 the 4-hour limit is reached, -2 the weekly
--- limit is, -3 this call could cost more than the week has left (a shorter conversation would fit).
--- p_new_chat also counts a chat message for the owner dashboard.
-create function public.reserve_usage(p_user uuid, p_kind text, p_estimate bigint, p_new_chat boolean default false)
+-- limit is, -3 this call could cost more than the week has left (a shorter conversation would fit), -4 the day's
+-- questions are used up. p_question: the call starts a question; a chat one is also counted for the owner dashboard.
+create function public.reserve_usage(p_user uuid, p_kind text, p_estimate bigint, p_question boolean default false)
 returns bigint language plpgsql set search_path = '' as $$
 declare
   l record;
@@ -56,10 +66,6 @@ declare
   v_why int;
 begin
   perform pg_advisory_xact_lock(hashtext(p_user::text)); -- parallel requests reserve one at a time
-  if p_new_chat then
-    insert into public.chat_usage (user_id, day, count) values (p_user, (now() at time zone 'utc')::date, 1)
-    on conflict (user_id, day) do update set count = public.chat_usage.count + 1;
-  end if;
   select * into l from public.plan_limits(coalesce((select plan from public.profiles where id = p_user), 'free'));
   select coalesce(sum(cost) filter (where at > now() - interval '4 hours'), 0), coalesce(sum(cost), 0)
     into v_window, v_week from public.ai_usage where user_id = p_user and at > now() - interval '7 days';
@@ -67,19 +73,27 @@ begin
     when v_window >= l.window_cost then -1
     when v_week >= l.week_cost then -2
     when v_week + greatest(p_estimate, 0) > l.week_cost + l.week_cost / 10 then -3
+    when p_question and l.questions is not null and public.questions_today(p_user) >= l.questions then -4
   end;
   if v_why is not null then
     insert into public.limit_hits (user_id) values (p_user) on conflict do nothing;
     return v_why;
   end if;
-  insert into public.ai_usage (user_id, kind, cost) values (p_user, p_kind, greatest(p_estimate, 0)) returning id into v_id;
+  insert into public.ai_usage (user_id, kind, cost, question) values (p_user, p_kind, greatest(p_estimate, 0), coalesce(p_question, false))
+    returning id into v_id;
+  if p_question and p_kind = 'chat' then
+    insert into public.chat_usage (user_id, day, count) values (p_user, (now() at time zone 'utc')::date, 1)
+    on conflict (user_id, day) do update set count = public.chat_usage.count + 1;
+  end if;
   return v_id;
 end $$;
 
--- What the call really cost (0 if the AI never answered). Recorded as is, even above the reservation.
-create function public.settle_usage(p_id bigint, p_cost bigint, p_tokens bigint) returns void
+-- What the call really cost (0 if the AI never answered). Recorded as is, even above the reservation. A call that
+-- failed on our side (p_failed) gives its question back.
+create function public.settle_usage(p_id bigint, p_cost bigint, p_tokens bigint, p_failed boolean default false) returns void
 language sql set search_path = '' as $$
-  update public.ai_usage set cost = greatest(p_cost, 0), tokens = greatest(p_tokens, 0) where id = p_id;
+  update public.ai_usage set cost = greatest(p_cost, 0), tokens = greatest(p_tokens, 0), question = question and not coalesce(p_failed, false)
+  where id = p_id;
 $$;
 
 -- Live guides: a task is only bookkeeping now (40 steps, 1 hour); each step reserves against the limits itself.
@@ -103,7 +117,7 @@ language sql stable set search_path = '' as $$
     and (select coalesce(sum(cost), 0) from public.ai_usage where user_id = p_user and at > now() - p_window) >= p_limit;
 $$;
 
--- What the signed-in user sees in Settings: their plan, both windows, and 30 days of tokens.
+-- What the signed-in user sees in Settings: their plan, both windows, today's questions (Free), and 30 days of tokens.
 create function public.my_usage() returns jsonb
 language sql stable security definer set search_path = '' as $$
   with me as (select auth.uid() as id, coalesce((select plan from public.profiles where id = auth.uid()), 'free') as plan),
@@ -116,6 +130,9 @@ language sql stable security definer set search_path = '' as $$
     'week', jsonb_build_object(
       'used', (select coalesce(sum(cost), 0) from public.ai_usage where user_id = me.id and at > now() - interval '7 days'),
       'limit', lim.week_cost, 'free_at', public.usage_free_at(me.id, interval '7 days', lim.week_cost)),
+    'questions', case when lim.questions is not null then jsonb_build_object(
+      'used', public.questions_today(me.id), 'limit', lim.questions,
+      'free_at', case when public.questions_today(me.id) >= lim.questions then ((now() at time zone 'utc')::date + 1)::timestamp at time zone 'utc' end) end,
     'days', (select jsonb_agg(jsonb_build_object('day', d.day,
         'chat', (select coalesce(sum(tokens), 0) from public.ai_usage u where u.user_id = me.id and kind = 'chat' and (u.at at time zone 'utc')::date = d.day),
         'guide', (select coalesce(sum(tokens), 0) from public.ai_usage u where u.user_id = me.id and kind = 'guide' and (u.at at time zone 'utc')::date = d.day)) order by d.day)
@@ -166,8 +183,8 @@ language sql stable security definer set search_path = '' as $$
   );
 $$;
 
-revoke all on function public.plan_limits(text), public.reserve_usage(uuid, text, bigint, boolean), public.settle_usage(bigint, bigint, bigint),
-  public.usage_free_at(uuid, interval, bigint), public.start_task(uuid) from public, anon, authenticated;
-grant execute on function public.reserve_usage(uuid, text, bigint, boolean), public.settle_usage(bigint, bigint, bigint), public.start_task(uuid) to service_role;
+revoke all on function public.plan_limits(text), public.reserve_usage(uuid, text, bigint, boolean), public.settle_usage(bigint, bigint, bigint, boolean),
+  public.usage_free_at(uuid, interval, bigint), public.questions_today(uuid), public.start_task(uuid) from public, anon, authenticated;
+grant execute on function public.reserve_usage(uuid, text, bigint, boolean), public.settle_usage(bigint, bigint, bigint, boolean), public.start_task(uuid) to service_role;
 revoke all on function public.my_usage() from public, anon;
 grant execute on function public.my_usage() to authenticated;

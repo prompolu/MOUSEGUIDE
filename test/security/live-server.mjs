@@ -117,10 +117,10 @@ const many = await fn('guide', A.token, { messages: [{ role: 'user', content: [{
 check('API4', '61 screenshots in one task refused', many.status === 400 && many.json?.error === 'too_large', `${many.status} ${many.json?.error}`);
 const chatImgs = await fn('guide', A.token, { mode: 'chat', messages: [0, 1, 2, 3, 4, 5, 6].map((i) => ({ role: i % 2 ? 'assistant' : 'user', text: 'x', ...(i % 2 ? {} : { image: JPEG }) })) });
 check('API4', '4 shared screenshots in one chat refused', chatImgs.status === 400, `${chatImgs.status} ${chatImgs.json?.error}`);
-// Race: 34 messages at once from B. Each reserves more than a free 4-hour limit, so only the first gets through.
+// Race: 34 messages at once from B. Each reserves about $0.03 against a free $0.10 4-hour limit: at most 4 get through.
 const race = await Promise.all(Array.from({ length: 34 }, () => fn('guide', B.token, chat('Reply with OK.'))));
-const ok = race.filter((r) => r.status === 200).length, limited = race.filter((r) => r.json?.error === 'chat_limit').length, busy = race.filter((r) => r.json?.error === 'busy').length;
-check('API4', 'usage limit holds under 34 parallel requests', ok + busy <= 1 && limited >= 33, `${ok} answered, ${busy} busy, ${limited} refused`);
+const ok = race.filter((r) => r.status === 200).length, limited = race.filter((r) => ['chat_limit', 'usage_limit'].includes(r.json?.error)).length, busy = race.filter((r) => r.json?.error === 'busy').length;
+check('API4', 'usage limit holds under 34 parallel requests', ok + busy <= 4 && limited >= 30, `${ok} answered, ${busy} busy, ${limited} refused`);
 const reports = await Promise.all(Array.from({ length: 55 }, (_, i) => fn('report', A.token, { version: '0.0.0', os: 'test', kind: 'flood', message: `flood ${i}` })));
 check('API4', 'report flood accepted without errors (cap checked in SQL)', reports.every((r) => r.status === 200), `${reports.filter((r) => r.status === 200).length}/55 ok`);
 

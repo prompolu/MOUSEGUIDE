@@ -159,7 +159,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         c.messages.pop(); // unanswered: the user can send it again
         c.pending = false;
         c.draft = text;
-        c.error = S[{ chat_limit: 'chatLimit', limit_big: 'limitBig', busy: 'busy', network: 'network', bad_key: 'badKey', pro_only: 'codingProOnly' }[code] ?? 'serverError'];
+        c.error = S[{ chat_limit: 'chatLimit', limit_big: 'limitBig', usage_limit: 'usageLimit', busy: 'busy', network: 'network', bad_key: 'badKey', pro_only: 'codingProOnly' }[code] ?? 'serverError'];
       });
     }
     changed(id);
@@ -232,7 +232,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       },
     };
   }
-  const agentError = (e) => S[{ chat_limit: 'chatLimit', limit_big: 'limitBig', busy: 'busy', network: 'network', too_long: 'agentTooLong', pro_only: 'codingProOnly' }[e instanceof GuideError ? e.code : 'network'] ?? 'serverError'];
+  const agentError = (e) => S[{ chat_limit: 'chatLimit', limit_big: 'limitBig', usage_limit: 'usageLimit', busy: 'busy', network: 'network', too_long: 'agentTooLong', pro_only: 'codingProOnly' }[e instanceof GuideError ? e.code : 'network'] ?? 'serverError'];
   // This browser's storage is small: long tool output and written files are shortened in the stored copy.
   const persist = (id) => { const l = lives.get(id); if (l) update(id, (c) => { c.agent = agent.storable(l.state, 2000, 4000); c.error = l.error; c.draft = l.draft; c.pending = false; }); };
   const timers = new Map();

@@ -120,7 +120,7 @@ export const mcpServers = async () => cleanMcpServers(await store.get('mcpServer
 export async function mcpStatus() { await hub.sync(await mcpServers()); return hub.status(); }
 export const stopAll = () => { for (const l of live.values()) stop(l); hub.close(); };
 
-const ERRORS: Record<string, string> = { chat_limit: 'chatLimit', limit_big: 'limitBig', busy: 'busy', network: 'network', too_long: 'agentTooLong', pro_only: 'codingProOnly' };
+const ERRORS: Record<string, string> = { chat_limit: 'chatLimit', limit_big: 'limitBig', usage_limit: 'usageLimit', busy: 'busy', network: 'network', too_long: 'agentTooLong', pro_only: 'codingProOnly' };
 const errorText = (e: unknown) => t(ERRORS[e instanceof backend.GuideError ? e.code : 'network'] ?? 'serverError');
 
 export interface CoderUi { changed(id: string): void; done(id: string): void }

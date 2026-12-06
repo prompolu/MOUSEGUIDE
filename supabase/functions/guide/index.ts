@@ -254,14 +254,17 @@ Deno.serve(withCors(async (req) => {
   // Every AI call MouseGuide pays for first reserves its worst-case cost against the user's 4-hour and weekly limits
   // (see the plans migration), then records what it really cost. A Response means refused (or failed): send it.
   // A user's own Gemini key spends their own Google quota, so those calls aren't counted.
-  const reserve = async (kind: 'chat' | 'guide', estimate: number, limitError: string, newChat = false): Promise<number | Response> => {
-    const { data, error } = await admin.rpc('reserve_usage', { p_user: user.id, p_kind: kind, p_estimate: estimate, p_new_chat: newChat });
+  // question: the call starts one (a chat message, a new live guide); Free has 20 a day, refused with `questionError`
+  // (the code older apps already know). Over a cost limit: usage_limit.
+  const reserve = async (kind: 'chat' | 'guide', estimate: number, questionError: string, question = false): Promise<number | Response> => {
+    const { data, error } = await admin.rpc('reserve_usage', { p_user: user.id, p_kind: kind, p_estimate: estimate, p_question: question });
     if (error) { console.error('reserve_usage', error); return json({ error: 'server' }, 500); }
     const id = Number(data);
-    return id > 0 ? id : json({ error: id === -3 ? 'limit_big' : limitError }, 429);
+    return id > 0 ? id : json({ error: ({ [-3]: 'limit_big', [-4]: questionError } as Record<number, string>)[id] ?? 'usage_limit' }, 429);
   };
-  const settle = (id: number | null, cost: number, tokens = 0) =>
-    id === null ? null : admin.rpc('settle_usage', { p_id: id, p_cost: Math.ceil(cost), p_tokens: Math.round(tokens) });
+  // failed: the call failed on our side, so its question is given back.
+  const settle = (id: number | null, cost: number, tokens = 0, failed = false) =>
+    id === null ? null : admin.rpc('settle_usage', { p_id: id, p_cost: Math.ceil(cost), p_tokens: Math.round(tokens), p_failed: failed });
   // A call that timed out may still be billed: it keeps its reservation.
   const failedCost = (e: unknown, estimate: number) =>
     (e instanceof CodingBusy && e.timeout) || e instanceof Anthropic.APIConnectionTimeoutError ? estimate : 0;
@@ -290,7 +293,7 @@ Deno.serve(withCors(async (req) => {
       await settle(id, step.cost + spent.cost, step.tokens);
       return json({ message: step.message, results });
     } catch (e) {
-      await settle(id, failedCost(e, estimate));
+      await settle(id, failedCost(e, estimate), 0, true);
       if (e instanceof GeminiBusy || e instanceof CodingBusy || e instanceof Anthropic.RateLimitError || e instanceof Anthropic.APIConnectionTimeoutError) return json({ error: 'busy' }, 503);
       if (e instanceof Anthropic.APIError) { console.error('agent claude', e.status, e.message); return json({ error: 'server' }, 502); }
       console.error('agent failed', e);
@@ -318,7 +321,7 @@ Deno.serve(withCors(async (req) => {
       await settle(id, cost, tokens);
       return json({ reply });
     } catch (e) {
-      await settle(id, failedCost(e, estimate));
+      await settle(id, failedCost(e, estimate), 0, true);
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
       if (e instanceof GeminiBusy || e instanceof CodingBusy || e instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 503);
       console.error('chat failed', e);
@@ -366,12 +369,12 @@ Deno.serve(withCors(async (req) => {
       if (error) { console.error('step_task', error); return json({ error: 'server' }, 500); }
       if (!data) return json({ error: 'task_over' }, 409);
     }
-    const r = await reserve('guide', estimate, 'daily_limit');
+    const r = await reserve('guide', estimate, 'daily_limit', isNew);
     if (r instanceof Response) return r;
     id = r;
     if (isNew) {
       const { data, error } = await admin.rpc('start_task', { p_user: user.id });
-      if (error) { console.error('start_task', error); await settle(id, 0); return json({ error: 'server' }, 500); }
+      if (error) { console.error('start_task', error); await settle(id, 0, 0, true); return json({ error: 'server' }, 500); }
       taskId = data;
     }
   }
@@ -384,7 +387,7 @@ Deno.serve(withCors(async (req) => {
     // Gemini only looks at the latest screenshot, so the app can stop re-sending the older ones.
     return json({ task_id: taskId, message, history: useGemini ? 'last-image' : 'full' });
   } catch (e) {
-    await settle(id, failedCost(e, estimate));
+    await settle(id, failedCost(e, estimate), 0, true);
     if (isNew && !ownKey) await admin.from('tasks').delete().eq('id', taskId); // don't count a free task for our failure
     if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
     if (e instanceof GeminiBusy || e instanceof Anthropic.RateLimitError) { console.error('ai busy', (e as Error).message); return json({ error: 'busy' }, 503); }
