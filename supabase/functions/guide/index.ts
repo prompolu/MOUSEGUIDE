@@ -165,9 +165,9 @@ async function askClaude(messages: any[], about: string) {
   return { content: msg.content, stop_reason: msg.stop_reason, tokens: claudeTokens(msg.usage) };
 }
 
-// One step of the Coding agent: Claude with native tool calls when its key is set, else Nemotron writing them as text.
+// One step of the Coding agent: Nemotron 3 Ultra writing tool calls as text; Claude with native tool calls only without an NVIDIA key.
 async function agentStep(messages: AgentMsg[], tools: ToolDef[], system: string) {
-  if (anthropic) {
+  if (anthropic && !NVIDIA_KEY) {
     const msg = await anthropic.beta.messages.create({
       model: CLAUDE_MODEL,
       max_tokens: 16000,
