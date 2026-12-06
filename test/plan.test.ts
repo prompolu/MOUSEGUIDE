@@ -16,6 +16,8 @@ test('checkout links the customer to the user who started it', () => {
 test('subscription events trigger a re-check; others are ignored', () => {
   assert.deepEqual(planChange(ev('customer.subscription.deleted', { customer: 'cus_1' })), { by: 'customer', customerId: 'cus_1' });
   assert.equal(planChange(ev('invoice.paid', { customer: 'cus_1' })), null);
+  assert.deepEqual(planChange(ev('radar.early_fraud_warning.created', { charge: 'ch_1' })), { by: 'fraud', chargeId: 'ch_1' });
+  assert.equal(planChange(ev('radar.early_fraud_warning.created', {})), null);
 });
 
 test('plan comes from the current subscription statuses', () => {

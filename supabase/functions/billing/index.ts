@@ -40,6 +40,7 @@ Deno.serve(async (req) => {
         mode: 'subscription',
         line_items: [{ price, quantity: 1 }],
         client_reference_id: user.id,
+        integration_identifier: `mouseguide-app-${plan}-qhxwmzrk`, // tells the checkout flows apart in the Dashboard
         ...(customer ? { customer } : { customer_email: user.email }),
         success_url: `${landing}?status=done`,
         cancel_url: landing,

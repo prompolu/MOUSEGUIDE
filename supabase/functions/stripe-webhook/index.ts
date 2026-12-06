@@ -13,7 +13,7 @@ Deno.serve(async (req) => {
   if (req.method === 'GET') {
     const ok = new URL(req.url).searchParams.get('status') === 'done';
     return new Response(
-      ok ? 'Thank you! MouseGuide Pro is active. You can close this tab.\nMerci ! MouseGuide Pro est actif. Vous pouvez fermer cet onglet.'
+      ok ? 'Thank you! Your MouseGuide plan is active. You can close this tab.\nMerci ! Votre offre MouseGuide est active. Vous pouvez fermer cet onglet.'
         : 'You can close this tab and go back to MouseGuide.\nVous pouvez fermer cet onglet et revenir à MouseGuide.',
       { headers: { 'Content-Type': 'text/plain; charset=utf-8' } },
     );
@@ -34,11 +34,21 @@ Deno.serve(async (req) => {
   const change = planChange(event);
   if (!change) return new Response('ignored');
   try {
-    const subs = await stripe.subscriptions.list({ customer: change.customerId, status: 'all', limit: 20 });
+    let customerId: string;
+    if (change.by === 'fraud') {
+      // A stolen card: end its subscriptions now, so it can't keep using a paid plan (refund it in the Dashboard).
+      const charge = await stripe.charges.retrieve(change.chargeId);
+      if (!charge.customer) return new Response('ignored');
+      customerId = typeof charge.customer === 'string' ? charge.customer : charge.customer.id;
+      const live = await stripe.subscriptions.list({ customer: customerId, status: 'active', limit: 20 });
+      for (const s of live.data) await stripe.subscriptions.cancel(s.id);
+      console.warn('early fraud warning: subscriptions cancelled', customerId, live.data.length);
+    } else customerId = change.customerId;
+    const subs = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 });
     const plan = planFor(subs.data.map((s) => ({ status: s.status, prices: s.items.data.map((i) => i.price.id) })), Deno.env.get('STRIPE_PRICE_MAX'));
     const { error } = change.by === 'user'
-      ? await admin.from('profiles').upsert({ id: change.userId, plan, stripe_customer_id: change.customerId })
-      : await admin.from('profiles').update({ plan }).eq('stripe_customer_id', change.customerId);
+      ? await admin.from('profiles').upsert({ id: change.userId, plan, stripe_customer_id: customerId })
+      : await admin.from('profiles').update({ plan }).eq('stripe_customer_id', customerId);
     if (error) throw error;
   } catch (e) {
     console.error('plan update failed', e);

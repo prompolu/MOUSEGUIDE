@@ -5,7 +5,8 @@ type Any = any;
 
 export type PlanChange =
   | { by: 'user'; userId: string; customerId: string } // a checkout finished: link the customer, then re-check
-  | { by: 'customer'; customerId: string };            // a subscription changed: re-check
+  | { by: 'customer'; customerId: string }             // a subscription changed: re-check
+  | { by: 'fraud'; chargeId: string };                 // the card issuer warns the charge is fraud: end the subscription
 
 export function planChange(event: Any): PlanChange | null {
   const o = event?.data?.object;
@@ -17,6 +18,8 @@ export function planChange(event: Any): PlanChange | null {
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted':
       return o?.customer ? { by: 'customer', customerId: String(o.customer) } : null;
+    case 'radar.early_fraud_warning.created':
+      return o?.charge ? { by: 'fraud', chargeId: String(typeof o.charge === 'string' ? o.charge : o.charge.id) } : null;
     default:
       return null;
   }

@@ -257,9 +257,13 @@ These steps can't be done from the CLI on the hosted project without `supabase c
 
 In Stripe, create two products with a monthly price each: Pro at $18 (its `price_...` id is `STRIPE_PRICE_PRO`; the older name `STRIPE_PRICE_ID` still works) and Max at $70 (`STRIPE_PRICE_MAX`). Then add a webhook endpoint:
 - URL: `https://YOUR_PROJECT_REF.supabase.co/functions/v1/stripe-webhook`
-- Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`
+- Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `radar.early_fraud_warning.created` (a card issuer's fraud warning ends that customer's subscriptions at once; refund the charge in the Dashboard)
 
 Its signing secret is `STRIPE_WEBHOOK_SECRET`. Turn on the customer portal (Stripe → Settings → Billing → Customer portal) and, under *Subscriptions*, let customers switch between the Pro and Max products: subscribers change plans there, so nobody ever has two subscriptions.
+
+- **Key:** use a restricted key (`rk_...`) as `STRIPE_SECRET_KEY`, not the full secret key, with only: Checkout Sessions *write*, Customer portal *write*, Subscriptions *write* (cancelled on a fraud warning), Charges *read*, Customers *read*. Keep it only in Supabase's secrets, never in the repository.
+- **Test first** in a Stripe sandbox (its own test keys, prices and webhook secret), with card `4242 4242 4242 4242`; then repeat the setup in live mode.
+- **Tax:** selling to consumers in the EU or UK means charging VAT on digital services from the first sale (US states have their own thresholds). Stripe Tax can do it, but only after you add your registrations in Stripe Tax; then set a tax code on both products and turn on automatic tax in the `billing` function (`automatic_tax: { enabled: true }`, with `customer_update: { address: 'auto' }`). Until then no tax is collected.
 
 ### 3. Desktop app
 
