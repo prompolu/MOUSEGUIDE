@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, htmlToText, openaiAgentMessages, openaiReply, openaiTools, privateIp,
+  agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, htmlToText, openaiAgentMessages, openaiReply, openaiTools, privateIp, rssSearch,
   searchResult, serverTools, webFetch,
 } from '../supabase/functions/guide/agent.ts';
 
@@ -132,4 +132,16 @@ test('WebFetch follows redirects but never into a private network', async () => 
 test('search results keep their sources', () => {
   assert.equal(searchResult({ candidates: [{ content: { parts: [{ text: 'Use v5.' }] }, groundingMetadata: { groundingChunks: [{ web: { uri: 'https://a.dev', title: 'A' } }, {}] } }] }), 'Use v5.\n\nSources:\n- A https://a.dev');
   assert.equal(searchResult({}), 'No results.');
+});
+
+test('keyless search: Bing web results and Google News, entities and tags cleaned', async () => {
+  const feeds: Record<string, string> = {
+    bing: '<rss><channel><item><title>Rabat - Wikipedia</title><link>https://en.wikipedia.org/wiki/Rabat</link><description>Rabat is the &lt;b&gt;capital&lt;/b&gt; of Morocco.</description></item></channel></rss>',
+    news: '<rss><channel><item><title><![CDATA[Nvidia & AI - Reuters]]></title><link>https://news.example/a</link><pubDate>Mon, 07 Dec 2026 03:00:00 GMT</pubDate><description>&lt;a href="x"&gt;ignored&lt;/a&gt;</description></item></channel></rss>',
+  };
+  const fake = (async (url: string) => new Response(url.includes('bing.com') ? feeds.bing : feeds.news)) as unknown as typeof fetch;
+  assert.equal(await rssSearch('morocco', fake),
+    'Web results:\n- Rabat - Wikipedia: https://en.wikipedia.org/wiki/Rabat\n  Rabat is the capital of Morocco.\n\nNews:\n- Nvidia & AI - Reuters (Mon, 07 Dec 2026 03:00:00 GMT): https://news.example/a');
+  const none = (async () => new Response('', { status: 503 })) as unknown as typeof fetch;
+  await assert.rejects(rssSearch('x', none), /No search results/);
 });

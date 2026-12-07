@@ -11,7 +11,7 @@ import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.t
 import { callCoding, CODING_SYSTEM, CodingBusy, codingCost, postCoding, textOnly } from './nvidia.ts';
 import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens } from './costs.ts';
 import {
-  AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, openaiAgentMessages, openaiReply, openaiTools, Result, searchRequest,
+  AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, openaiAgentMessages, openaiReply, openaiTools, Result, rssSearch, searchRequest,
   searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, webFetch,
 } from './agent.ts';
 
@@ -119,10 +119,16 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
         if (++searches > MAX_CHAT_SEARCHES) return { error: 'No more searches for this message: answer with what you found.' };
         const q = String(c.args?.query ?? '').trim().slice(0, 400);
         if (!q) return { error: 'Give a search query.' };
-        const data = await callGemini(searchRequest(q), key, GEMINI_MODEL);
-        tokens += Number(data?.usageMetadata?.totalTokenCount) || 0;
-        cost += geminiCost(data?.usageMetadata);
-        return { result: searchResult(data) };
+        try {
+          const data = await callGemini(searchRequest(q), key, GEMINI_MODEL);
+          tokens += Number(data?.usageMetadata?.totalTokenCount) || 0;
+          cost += geminiCost(data?.usageMetadata);
+          return { result: searchResult(data) };
+        } catch (e) {
+          console.warn('gemini search failed, using rss:', (e as Error).message.slice(0, 120));
+          // the answer still comes, without the search
+          return rssSearch(q).then((result) => ({ result }), () => ({ error: 'The web search failed. Answer from what you know, and say it may not be up to date.' }));
+        }
       }
       return token ? runTool(c.name, c.args, token) : { error: 'Google isn\'t connected (Settings, Connectors).' };
     };
@@ -221,9 +227,14 @@ async function serverTool(c: Call, gtoken: string | null, spent: { cost: number 
     if (c.name === 'WebSearch') {
       const q = String(c.input.query ?? '').trim().slice(0, 400);
       if (!q) throw new Error('Give a search query.');
-      const data = await callGemini(searchRequest(q), GEMINI_KEY!, GEMINI_MODEL);
-      spent.cost += geminiCost(data?.usageMetadata);
-      return { id: c.id, output: searchResult(data) };
+      try {
+        const data = await callGemini(searchRequest(q), GEMINI_KEY!, GEMINI_MODEL);
+        spent.cost += geminiCost(data?.usageMetadata);
+        return { id: c.id, output: searchResult(data) };
+      } catch (e) {
+        console.warn('gemini search failed, using rss:', (e as Error).message.slice(0, 120));
+        return { id: c.id, output: await rssSearch(q) };
+      }
     }
     if (c.name === 'WebFetch') return { id: c.id, output: await webFetch(String(c.input.url ?? ''), resolveHost) };
     if (!gtoken) throw new Error('Google isn\'t connected (Settings, Connectors).');
@@ -331,7 +342,7 @@ Deno.serve(withCors(async (req) => {
     } catch (e) {
       await settle(id, failedCost(e, estimate), 0, true);
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
-      if (e instanceof GeminiBusy || e instanceof CodingBusy || e instanceof Anthropic.RateLimitError) return json({ error: 'busy' }, 503);
+      if (e instanceof GeminiBusy || e instanceof CodingBusy || e instanceof Anthropic.RateLimitError) { console.error('chat busy', (e as Error).message); return json({ error: 'busy' }, 503); }
       console.error('chat failed', e);
       return json({ error: 'server' }, 502);
     }

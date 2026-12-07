@@ -200,6 +200,26 @@ export const searchRequest = (query: string) => ({
   contents: [{ role: 'user', parts: [{ text: `Search the web for: ${query}\n\nReport what the most relevant results say, with the key facts, code or version numbers, and name each source.` }] }],
   tools: [{ google_search: {} }],
 });
+// When Gemini's search is refused (it has no free-tier quota), keyless results instead: Bing's web results and Google
+// News, both as RSS. Titles, links and snippets only, which the AI reads like any search result.
+export async function rssSearch(query: string, fetchFn: typeof fetch = fetch): Promise<string> {
+  const q = encodeURIComponent(query);
+  const get = (url: string) => fetchFn(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10_000) })
+    .then((r) => (r.ok ? r.text() : '')).catch(() => '');
+  const [web, news] = await Promise.all([
+    get(`https://www.bing.com/search?format=rss&q=${q}`),
+    get(`https://news.google.com/rss/search?q=${q}&hl=en-US&gl=US&ceid=US:en`),
+  ]);
+  const items = (xml: string, withText: boolean) => [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 8).map(([, it]) => {
+    // Twice: the first pass turns &lt;b&gt; into <b>, the second removes it.
+    const tag = (t: string) => htmlToText(htmlToText((it.match(new RegExp(`<${t}>([\\s\\S]*?)</${t}>`))?.[1] ?? '').replace(/^<!\[CDATA\[|\]\]>$/g, '')));
+    return `- ${tag('title')}${tag('pubDate') ? ` (${tag('pubDate')})` : ''}: ${tag('link')}${withText && tag('description') ? `\n  ${tag('description').slice(0, 300)}` : ''}`;
+  });
+  const w = items(web, true), n = items(news, false);
+  if (!w.length && !n.length) throw new Error('No search results came back.');
+  return [w.length ? `Web results:\n${w.join('\n')}` : '', n.length ? `News:\n${n.join('\n')}` : ''].filter(Boolean).join('\n\n');
+}
+
 export function searchResult(data: Any): string {
   const c = data?.candidates?.[0];
   const text = (c?.content?.parts ?? []).map((p: Any) => p?.text ?? '').join('').trim();
