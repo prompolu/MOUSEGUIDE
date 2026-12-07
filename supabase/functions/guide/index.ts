@@ -50,7 +50,7 @@ const OPENROUTER_FREE = ['nvidia/nemotron-3.5-lightning:free', 'google/gemma-4-3
 const FAST: FastProvider[] = [
   ...(GROQ_KEY ? [{ name: 'groq', url: 'https://api.groq.com/openai/v1/chat/completions', key: GROQ_KEY, model: Deno.env.get('GROQ_MODEL') ?? 'openai/gpt-oss-120b', extra: { max_tokens: 4096 } }] : []),
   ...(NVIDIA_KEY ? [{ name: 'nemotron', url: NEMOTRON_URL, key: NVIDIA_KEY, model: NEMOTRON_FAST_MODEL, extra: { chat_template_kwargs: { enable_thinking: false } } }] : []),
-  // OpenRouter tries `models` in order. Only ":free" models, which cost nothing: the account has paid credit too.
+  // OpenRouter tries `models` in order. Only ":free" models, which cost nothing, even if credit is added later.
   // (Gemma was often refused upstream, 429, when tested on 7 Dec 2026, so it comes after Lightning.)
   ...(OPENROUTER_KEY ? [{ name: 'openrouter', url: 'https://openrouter.ai/api/v1/chat/completions', key: OPENROUTER_KEY, model: OPENROUTER_FREE[0], extra: { models: OPENROUTER_FREE, max_tokens: 4096 } }] : []),
 ];
