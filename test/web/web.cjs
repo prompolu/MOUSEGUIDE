@@ -199,7 +199,9 @@ async function mockServer(route) {
   await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Fixed the typo'));
   check('approved, the edit is made in the opened folder', (await page.evaluate(() => window.__readDemo())).startsWith('print("hello") <img'));
   check('tool cards and HTML in edits stay text', (await page.locator('#thread .tool').count()) === 2 && await page.evaluate(() => window.__xss === undefined && !document.querySelector('#thread img, #thread script')));
-  check('the coding conversation is listed under Coding', (await page.$$eval('#history .conv .q', (q) => q.map((x) => x.textContent))).join('|') === 'Fix the greeting');
+  const listed = () => page.$$eval('#history .conv .q', (q) => q.map((x) => x.textContent).join('|'));
+  await page.waitForFunction(() => [...document.querySelectorAll('#history .conv .q')].map((x) => x.textContent).join('|') === 'Fix the greeting', null, { timeout: 5000 }).catch(() => {}); // the list is saved a moment later
+  check('the coding conversation is listed under Coding', (await listed()) === 'Fix the greeting', await listed());
   await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'web-coding.png') });
   await page.click('#undo');

@@ -3,6 +3,7 @@
 import Stripe from 'npm:stripe@23.2.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { withCors } from '../_shared/cors.ts';
+import { cancelSubscriptions } from '../_shared/stripe.ts';
 
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
 const stripe = stripeKey ? new Stripe(stripeKey) : null;
@@ -25,8 +26,7 @@ Deno.serve(withCors(async (req) => {
   if (customer) {
     if (!stripe) return json({ error: 'billing_not_configured' }, 503); // never leave a paid subscription running
     try {
-      const subs = await stripe.subscriptions.list({ customer, status: 'all', limit: 20 });
-      for (const s of subs.data) if (!['canceled', 'incomplete_expired'].includes(s.status)) await stripe.subscriptions.cancel(s.id);
+      await cancelSubscriptions(stripe, customer);
     } catch (e) {
       console.error('cancel subscription', (e as Error).message);
       return json({ error: 'server' }, 502);

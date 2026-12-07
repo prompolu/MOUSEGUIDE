@@ -60,7 +60,7 @@ export const dangerous = (cmd: string) =>
   /\brm\s+-[a-z]*[rf][a-z]*\s+(\/|~|\*|\$HOME)(\s|$)|\bsudo\b|\bmkfs|\bdd\s+if=|:\(\)\s*\{|\b(curl|wget|iwr|Invoke-WebRequest)\b[^|]*\|\s*(ba|z)?sh\b|\|\s*iex\b|\bgit\s+push\b[^;&|]*(--force|\s-f\b)|\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)|\b(shutdown|reboot)\b|\bformat\s+[a-z]:|Remove-Item\b.*-Recurse|\bchmod\s+-R\s+777\b|>\s*\/dev\/sd/i.test(cmd);
 // "Always allow" remembers a command by its first two words; a command that chains or redirects is asked about each time.
 export const commandPrefix = (cmd: string) => cmd.trim().split(/\s+/).slice(0, 2).join(' ');
-const chained = (cmd: string) => /[;&|`<>]|\$\(/.test(cmd);
+const chained = (cmd: string) => /[;&|`<>\n\r]|\$\(/.test(cmd); // a line break runs a second command too
 
 export type Verdict = 'run' | 'ask' | 'block';
 export function decide(mode: Mode, c: Call, allow: Allow): Verdict {
@@ -479,7 +479,7 @@ export async function undo(live: Live, fs: Fs): Promise<string[]> {
 }
 
 // What is stored: long tool output and Claude's raw blocks are left out (the conversation still continues after a restart).
-// The website's storage is small, so there long tool inputs (a whole file written) are shortened too.
+// input: long tool inputs (a whole file written) are shortened too; undo keeps its own copies, so it still works.
 export function storable(s: AgentState, output = 4000, input = Infinity): AgentState {
   const short = (c: Call): Call => ({ ...c, input: Object.fromEntries(Object.entries(c.input).map(([k, v]) => [k, typeof v === 'string' ? cap(v, input) : v])) });
   return { ...s, messages: s.messages.map((m) => m.role === 'tool' ? { role: 'tool', results: m.results.map((r) => ({ ...r, output: cap(r.output, output) })) }

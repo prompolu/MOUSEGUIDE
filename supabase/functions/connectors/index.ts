@@ -30,7 +30,7 @@ Deno.serve(withCors(async (req) => {
     await admin.from('oauth_states').delete().eq('user_id', user.id);
     const { error } = await admin.from('oauth_states').insert({ state, user_id: user.id, provider: 'google' });
     if (error) { console.error('oauth_states', error.message); return json({ error: 'server' }, 500); }
-    return json({ url: authUrl(GOOGLE, state) });
+    return json({ url: authUrl(GOOGLE, state, user.email) });
   }
 
   if (body?.action === 'disconnect') {

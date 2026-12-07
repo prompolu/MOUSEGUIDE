@@ -30,9 +30,13 @@ Deno.serve(async (req) => {
   const granted = String(t.scope ?? '').split(' ');
   if (!GOOGLE_SCOPES.slice(2).every((s) => granted.includes(s))) return back('scopes'); // calendar + drive both needed
 
-  // The email in Google's id_token (received directly from Google over TLS) only labels the connection in Settings.
+  // The email in Google's id_token (received directly from Google over TLS). It must be the MouseGuide account's own
+  // email: otherwise someone could start "Connect Google" in their account, send the link to another person, and get
+  // that person's calendar and Drive in their account once they approve.
   let email: string | null = null;
-  try { email = JSON.parse(atob(t.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email ?? null; } catch { /* label only */ }
+  try { email = JSON.parse(atob(t.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email ?? null; } catch { /* checked below */ }
+  const { data: owner } = await admin.auth.admin.getUserById(row.user_id);
+  if (!email || !owner?.user?.email || email.toLowerCase() !== owner.user.email.toLowerCase()) return back('mismatch');
   const { error } = await admin.from('connector_tokens').upsert({ user_id: row.user_id, provider: 'google', refresh: await encrypt(t.refresh_token, KEY), email, connected_at: new Date().toISOString() });
   if (error) { console.error('connector_tokens', error.message); return back('error'); }
   return back('connected');

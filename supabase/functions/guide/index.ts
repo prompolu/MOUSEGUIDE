@@ -267,7 +267,7 @@ Deno.serve(withCors(async (req) => {
     id === null ? null : admin.rpc('settle_usage', { p_id: id, p_cost: Math.ceil(cost), p_tokens: Math.round(tokens), p_failed: failed });
   // A call that timed out may still be billed: it keeps its reservation.
   const failedCost = (e: unknown, estimate: number) =>
-    (e instanceof CodingBusy && e.timeout) || e instanceof Anthropic.APIConnectionTimeoutError ? estimate : 0;
+    ((e instanceof CodingBusy || e instanceof GeminiBusy) && e.timeout) || e instanceof Anthropic.APIConnectionTimeoutError ? estimate : 0;
   // The Coding agent: one step. MouseGuide's own Claude or NVIDIA key, so it counts even with the user's Gemini key.
   if (body?.mode === 'agent') {
     const badAgent = checkAgent(body);
@@ -348,7 +348,7 @@ Deno.serve(withCors(async (req) => {
       await settle(id, geminiCost(data?.usageMetadata), Number(data?.usageMetadata?.totalTokenCount) || 0);
       return json({ point: locatedPoint(data) });
     } catch (e) {
-      await settle(id, 0);
+      await settle(id, failedCost(e, GEMINI_ESTIMATE));
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
       if (e instanceof GeminiBusy) return json({ error: 'busy' }, 503);
       console.error('locate failed', e);

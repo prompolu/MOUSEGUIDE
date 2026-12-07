@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   if (!user) return json({ error: 'auth' }, 401);
 
   const { data: profile } = await admin.from('profiles').select('plan, stripe_customer_id').eq('id', user.id).maybeSingle();
-  const customer = profile?.stripe_customer_id as string | undefined;
+  let customer = profile?.stripe_customer_id as string | undefined;
 
   try {
     // A subscriber who asks to subscribe again gets the portal instead, to switch plans there: never two subscriptions.
@@ -36,12 +36,20 @@ Deno.serve(async (req) => {
     if (action === 'checkout') {
       const price = Object.hasOwn(PRICES, plan) ? PRICES[plan] : undefined;
       if (!price) return json({ error: 'bad_plan' }, 400);
+      // One Stripe customer per user, made before the first checkout, so every checkout page is for the same customer
+      // and Stripe's "limit customers to one subscription" setting can refuse a second one (two tabs, Pro then Max).
+      // The idempotency key makes two quick clicks get the same customer.
+      if (!customer) {
+        customer = (await stripe.customers.create({ email: user.email, metadata: { user_id: user.id } }, { idempotencyKey: `customer-${user.id}` })).id;
+        const { error } = await admin.from('profiles').upsert({ id: user.id, stripe_customer_id: customer });
+        if (error) throw error;
+      }
       const s = await stripe.checkout.sessions.create({
         mode: 'subscription',
         line_items: [{ price, quantity: 1 }],
         client_reference_id: user.id,
         integration_identifier: `mouseguide-app-${plan}-qhxwmzrk`, // tells the checkout flows apart in the Dashboard
-        ...(customer ? { customer } : { customer_email: user.email }),
+        customer,
         success_url: `${landing}?status=done`,
         cancel_url: landing,
       });

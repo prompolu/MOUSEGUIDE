@@ -4,6 +4,7 @@
 import Stripe from 'npm:stripe@23.2.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { planChange, planFor } from './plan.ts';
+import { cancelSubscriptions } from '../_shared/stripe.ts';
 
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
 const stripe = stripeKey ? new Stripe(stripeKey) : null; // null until the Stripe secrets are set
@@ -40,9 +41,7 @@ Deno.serve(async (req) => {
       const charge = await stripe.charges.retrieve(change.chargeId);
       if (!charge.customer) return new Response('ignored');
       customerId = typeof charge.customer === 'string' ? charge.customer : charge.customer.id;
-      const live = await stripe.subscriptions.list({ customer: customerId, status: 'active', limit: 20 });
-      for (const s of live.data) await stripe.subscriptions.cancel(s.id);
-      console.warn('early fraud warning: subscriptions cancelled', customerId, live.data.length);
+      console.warn('early fraud warning: subscriptions cancelled', customerId, await cancelSubscriptions(stripe, customerId));
     } else customerId = change.customerId;
     const subs = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 });
     const plan = planFor(subs.data.map((s) => ({ status: s.status, prices: s.items.data.map((i) => i.price.id) })), Deno.env.get('STRIPE_PRICE_MAX'));

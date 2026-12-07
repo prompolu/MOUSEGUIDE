@@ -6,7 +6,7 @@ import type { TaskStatus } from './guide';
 import { t } from './i18n';
 import * as privacy from './privacy';
 import * as store from './store';
-import { apiWindow, Attachment, ChatMsg, Skill, skillsFor } from './core';
+import { apiWindow, Attachment, ChatMsg, errorKey, Skill, skillsFor } from './core';
 import type { AgentState } from './agent';
 
 // Chat conversations, kept only on this computer inside the encrypted settings file. Screenshots the user
@@ -116,7 +116,7 @@ export async function send(id: string | null, text: string, share: boolean, ui: 
       c.messages.pop(); // unanswered: the user can send it again
       c.pending = false;
       c.draft = text;
-      c.error = t(({ chat_limit: 'chatLimit', limit_big: 'limitBig', usage_limit: 'usageLimit', busy: 'busy', network: 'network', bad_key: 'badKey', pro_only: 'codingProOnly' } as Record<string, string>)[code] ?? 'serverError');
+      c.error = t(errorKey(code));
     });
   }
   ui.changed(cid);

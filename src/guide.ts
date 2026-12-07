@@ -1,7 +1,7 @@
 import { screen } from 'electron';
 import * as backend from './backend';
 import { capture, screenshotBlock, zoomBlock, Shot } from './capture';
-import { createDetector, describeAction, dropOlderImages, dipToShot, Done, Instruction, isDangerous, Point, Rect, shotToDip } from './core';
+import { createDetector, describeAction, dropOlderImages, dipToShot, Done, errorKey, Instruction, isDangerous, Point, Rect, shotToDip } from './core';
 import { t } from './i18n';
 import * as input from './input';
 import * as privacy from './privacy';
@@ -218,9 +218,8 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
   } catch (e) {
     if (e instanceof Stopped) { ui.finish(''); return 'stopped'; }
     const code = e instanceof backend.GuideError ? e.code : (e as Error).message;
-    const key = ({ daily_limit: 'limit', limit_big: 'limitBig', usage_limit: 'usageLimit', task_over: 'taskOver', network: 'network', busy: 'busy', bad_key: 'badKey', 'screen-permission': 'screenPermission', 'input-permission': 'inputPermission' } as Record<string, string>)[code];
     console.error('task failed:', e);
-    ui.finish(t(key ?? 'serverError'));
+    ui.finish(t(errorKey(code)));
     return 'failed';
   } finally {
     input.stop();

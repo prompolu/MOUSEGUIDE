@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as backend from './backend';
 import * as chat from './chat';
-import type { Skill } from './core';
+import { errorKey, type Skill } from './core';
 import { t } from './i18n';
 import { McpHub } from './mcp';
 import * as store from './store';
@@ -120,8 +120,7 @@ export const mcpServers = async () => cleanMcpServers(await store.get('mcpServer
 export async function mcpStatus() { await hub.sync(await mcpServers()); return hub.status(); }
 export const stopAll = () => { for (const l of live.values()) stop(l); hub.close(); };
 
-const ERRORS: Record<string, string> = { chat_limit: 'chatLimit', limit_big: 'limitBig', usage_limit: 'usageLimit', busy: 'busy', network: 'network', too_long: 'agentTooLong', pro_only: 'codingProOnly' };
-const errorText = (e: unknown) => t(ERRORS[e instanceof backend.GuideError ? e.code : 'network'] ?? 'serverError');
+const errorText = (e: unknown) => t(errorKey(e instanceof backend.GuideError ? e.code : 'network'));
 
 export interface CoderUi { changed(id: string): void; done(id: string): void }
 
@@ -132,7 +131,8 @@ export function view(c: chat.Conversation): chat.Conversation {
 }
 async function persist(id: string) {
   const l = live.get(id);
-  if (l) await chat.update(id, (c) => { c.agent = storable(l.state); c.error = l.error; c.draft = l.draft; c.pending = false; });
+  // Long inputs shortened too: whole written files would otherwise be re-encrypted with the settings every second.
+  if (l) await chat.update(id, (c) => { c.agent = storable(l.state, 4000, 4000); c.error = l.error; c.draft = l.draft; c.pending = false; });
 }
 const timers = new Map<string, NodeJS.Timeout>();
 function deps(id: string, folder: string, ui: CoderUi, userSkills: Skill[]): TurnDeps {

@@ -94,7 +94,8 @@ export async function createEvent(e: { summary: string; start: string; end: stri
   return (await res.json()).htmlLink as string | undefined;
 }
 
-export const authUrl = (c: GoogleConfig, state: string) => `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+// email: the MouseGuide account's, chosen ahead on Google's page (the callback accepts only that account).
+export const authUrl = (c: GoogleConfig, state: string, email?: string) => `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
   client_id: c.clientId, redirect_uri: c.redirectUri, response_type: 'code', scope: GOOGLE_SCOPES.join(' '),
-  access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state,
+  access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state, ...(email ? { login_hint: email } : {}),
 })}`;

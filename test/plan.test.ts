@@ -30,3 +30,15 @@ test('plan comes from the current subscription statuses', () => {
   assert.equal(planFor([sub('canceled', 'price_max'), sub('active')], 'price_max'), 'pro'); // moved down from Max
   assert.equal(planFor([sub('active', 'price_max')]), 'pro'); // Max not set up: no Max
 });
+
+test('a fraud warning or account deletion ends every subscription that has not ended, past_due included', async () => {
+  const { cancelSubscriptions } = await import('../supabase/functions/_shared/stripe.ts');
+  const cancelled: string[] = [];
+  const subs = [['s1', 'active'], ['s2', 'past_due'], ['s3', 'trialing'], ['s4', 'unpaid'], ['s5', 'canceled'], ['s6', 'incomplete_expired']].map(([id, status]) => ({ id, status }));
+  const stripe = { subscriptions: {
+    list: async (p: { customer: string; status: string }) => { assert.deepEqual([p.customer, p.status], ['cus_1', 'all']); return { data: subs }; },
+    cancel: async (id: string) => { cancelled.push(id); },
+  } };
+  assert.equal(await cancelSubscriptions(stripe, 'cus_1'), 4);
+  assert.deepEqual(cancelled, ['s1', 's2', 's3', 's4']);
+});

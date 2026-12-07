@@ -425,3 +425,12 @@ export function guideStarMask(size: number): Uint8Array {
   }
   return out;
 }
+
+// Which text (an i18n key) the user sees for an error code from the server or the app. One table for the desktop and
+// the website, so a new code is added once.
+const ERROR_KEYS: Record<string, string> = {
+  chat_limit: 'chatLimit', daily_limit: 'limit', limit_big: 'limitBig', usage_limit: 'usageLimit', busy: 'busy', network: 'network',
+  bad_key: 'badKey', pro_only: 'codingProOnly', too_long: 'agentTooLong', task_over: 'taskOver',
+  'screen-permission': 'screenPermission', 'input-permission': 'inputPermission',
+};
+export const errorKey = (code: string) => (Object.hasOwn(ERROR_KEYS, code) ? ERROR_KEYS[code] : 'serverError');
