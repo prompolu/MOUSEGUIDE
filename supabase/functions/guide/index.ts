@@ -6,10 +6,10 @@ import { checkBody, checkLocate, MAX_BODY_BYTES, readCapped } from './validate.t
 import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoint, locateRequest } from './gemini.ts';
 import { withCors } from '../_shared/cors.ts';
 import { json, secret } from '../_shared/http.ts';
-import { aboutUser, CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, Skill, WEB_SEARCH } from './chat.ts';
+import { aboutUser, asGemini, CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, openaiChatTools, Skill, WEB_SEARCH } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
-import { callCoding, CODING_SYSTEM, CodingBusy, codingCost, postCoding, textOnly } from './nvidia.ts';
-import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens } from './costs.ts';
+import { callCoding, codingMessages, CODING_SYSTEM, CodingBusy, codingCost, postCoding, postFast, textOnly } from './nvidia.ts';
+import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens, nemotronCost } from './costs.ts';
 import {
   AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, openaiAgentMessages, openaiReply, openaiTools, Result, rssSearch, searchRequest,
   searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, webFetch,
@@ -104,6 +104,60 @@ async function googleToken(userId: string): Promise<string | null> {
 const ANTHROPIC_KEY = await key('ANTHROPIC_API_KEY');
 const anthropic = ANTHROPIC_KEY ? new Anthropic({ apiKey: ANTHROPIC_KEY }) : null;
 
+// The tools the chat AI may call, run by the server: web search (Gemini's, or keyless results without `key`), calendar
+// and Drive. Their tokens and cost are added to `spent`.
+function chatTools(key: string | null, token: string | null, spent: { tokens: number; cost: number }) {
+  let searches = 0;
+  // deno-lint-ignore no-explicit-any
+  return async (c: { name: string; args: any }) => {
+    if (c.name === WEB_SEARCH.name) {
+      // At most MAX_CHAT_SEARCHES, so a message can't cost more than it reserved.
+      if (++searches > MAX_CHAT_SEARCHES) return { error: 'No more searches for this message: answer with what you found.' };
+      const q = String(c.args?.query ?? '').trim().slice(0, 400);
+      if (!q) return { error: 'Give a search query.' };
+      try {
+        if (!key) throw new Error('gemini skipped');
+        const data = await callGemini(searchRequest(q), key, GEMINI_MODEL);
+        spent.tokens += Number(data?.usageMetadata?.totalTokenCount) || 0;
+        spent.cost += geminiCost(data?.usageMetadata);
+        return { result: searchResult(data) };
+      } catch (e) {
+        if (key) console.warn('gemini search failed, using rss:', (e as Error).message.slice(0, 120));
+        // the answer still comes, without the search
+        return rssSearch(q).then((result) => ({ result }), () => ({ error: 'The web search failed. Answer from what you know, and say it may not be up to date.' }));
+      }
+    }
+    return token ? runTool(c.name, c.args, token) : { error: 'Google isn\'t connected (Settings, Connectors).' };
+  };
+}
+
+// Google's free tier turns requests away when it is overloaded (503s for hours on 7 Dec 2026). A text-only message is
+// then answered by Lightning on NVIDIA's free credits, with the same tools; never DeepSeek, which is paid.
+const FALLBACK_ROUNDS = 3;
+const fallbackEstimate = (messages: ChatMessage[], skills: Skill[], about: string) =>
+  FALLBACK_ROUNDS * codingEstimate(CHAT_SYSTEM(RULES, skills, true, 'UTC', true) + about + JSON.stringify(messages)) + MAX_CHAT_SEARCHES * SEARCH_ESTIMATE;
+async function fallbackChat(messages: ChatMessage[], skills: Skill[], userId: string, tz: string, about: string, deadline: number) {
+  const spent = { tokens: 0, cost: 0 };
+  const token = await googleToken(userId);
+  const run = chatTools(null, token, spent); // Gemini's search is as overloaded as its chat
+  // deno-lint-ignore no-explicit-any
+  const msgs: any[] = codingMessages(messages, CHAT_SYSTEM(RULES, skills, !!token, tz, true) + about);
+  const tools = openaiChatTools(!!token, true);
+  for (let round = 0; round < FALLBACK_ROUNDS; round++) {
+    const data = await postFast(msgs, NVIDIA_KEY!, tools, deadline - Date.now());
+    spent.tokens += Number(data?.usage?.total_tokens) || 0;
+    spent.cost += nemotronCost(data?.usage, Infinity);
+    const reply = asGemini(data), step = chatStep(reply);
+    if ('reply' in step) return { reply: step.reply, ...spent };
+    // Every tool call gets an answer (the API wants one per call); the known ones are run, at most 4 a round.
+    const calls = reply.candidates[0].content.parts.slice(1).map((p) => p.functionCall);
+    const results = await Promise.all(calls.map((c, i) => i < 4 && step.calls.some((s) => s.name === c.name) ? run(c) : { error: 'Not run: call it again in the next step.' }));
+    const m = data.choices[0].message;
+    msgs.push({ role: 'assistant', content: m.content ?? '', tool_calls: m.tool_calls }, ...m.tool_calls.map((c: { id: string }, i: number) => ({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(results[i]) })));
+  }
+  return { reply: { kind: 'answer' as const, text: '' }, ...spent };
+}
+
 // Returns the reply, and the tokens and cost (µ$) of every round, which count against the user's limits.
 async function chatReply(messages: ChatMessage[], ownKey: string | null, skills: Skill[], userId: string, tz: string, about: string) {
   let tokens = 0, cost = 0;
@@ -111,38 +165,19 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
     const key = ownKey ?? GEMINI_KEY!;
     const token = await googleToken(userId);
     const req = geminiChatRequest(messages, CHAT_SYSTEM(RULES, skills, !!token, tz, true) + about, !!token, true);
-    let searches = 0;
-    // deno-lint-ignore no-explicit-any
-    const run = async (c: { name: string; args: any }) => {
-      if (c.name === WEB_SEARCH.name) {
-        // At most MAX_CHAT_SEARCHES, so a message can't cost more than it reserved.
-        if (++searches > MAX_CHAT_SEARCHES) return { error: 'No more searches for this message: answer with what you found.' };
-        const q = String(c.args?.query ?? '').trim().slice(0, 400);
-        if (!q) return { error: 'Give a search query.' };
-        try {
-          const data = await callGemini(searchRequest(q), key, GEMINI_MODEL);
-          tokens += Number(data?.usageMetadata?.totalTokenCount) || 0;
-          cost += geminiCost(data?.usageMetadata);
-          return { result: searchResult(data) };
-        } catch (e) {
-          console.warn('gemini search failed, using rss:', (e as Error).message.slice(0, 120));
-          // the answer still comes, without the search
-          return rssSearch(q).then((result) => ({ result }), () => ({ error: 'The web search failed. Answer from what you know, and say it may not be up to date.' }));
-        }
-      }
-      return token ? runTool(c.name, c.args, token) : { error: 'Google isn\'t connected (Settings, Connectors).' };
-    };
+    const spent = { tokens: 0, cost: 0 };
+    const run = chatTools(key, token, spent);
     // The AI may look things up (the web, calendar, Drive) a few times before answering; the server runs those itself.
     for (let round = 0; round < 5; round++) {
       const data = await callGemini(req, key, GEMINI_MODEL);
-      tokens += Number(data?.usageMetadata?.totalTokenCount) || 0;
-      cost += geminiCost(data?.usageMetadata);
+      spent.tokens += Number(data?.usageMetadata?.totalTokenCount) || 0;
+      spent.cost += geminiCost(data?.usageMetadata);
       const step = chatStep(data);
-      if ('reply' in step) return { reply: step.reply, tokens, cost };
+      if ('reply' in step) return { reply: step.reply, ...spent };
       const results = await Promise.all(step.calls.map(async (c) => ({ functionResponse: { name: c.name, response: await run(c) } })));
       req.contents.push(step.content, { role: 'user', parts: results });
     }
-    return { reply: { kind: 'answer' as const, text: '' }, tokens, cost };
+    return { reply: { kind: 'answer' as const, text: '' }, ...spent };
   }
   const system = CHAT_SYSTEM(RULES, skills) + about;
   const msg = await anthropic!.messages.create({
@@ -245,6 +280,7 @@ async function serverTool(c: Call, gtoken: string | null, spent: { cost: number 
 }
 
 Deno.serve(withCors(async (req) => {
+  const started = Date.now();
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return json({ error: 'too_large' }, 413);
 
@@ -336,9 +372,25 @@ Deno.serve(withCors(async (req) => {
         await settle(id, cost, tokens);
         return json({ reply: { kind: 'answer', text } });
       }
-      const { reply, tokens, cost } = await chatReply(body.messages, ownKey, body.skills ?? [], user.id, body.tz ?? 'UTC', about);
-      await settle(id, cost, tokens);
-      return json({ reply });
+      let out;
+      try {
+        out = await chatReply(body.messages, ownKey, body.skills ?? [], user.id, body.tz ?? 'UTC', about);
+      } catch (e) {
+        // Gemini overloaded: Lightning answers instead (see fallbackChat), reserved on its own. Not with the user's own
+        // key (their use isn't counted) or with a photo or PDF (Lightning reads text only).
+        const deadline = started + 140_000;
+        if (!(e instanceof GeminiBusy) || ownKey || !NVIDIA_KEY || !textOnly(body.messages) || deadline - Date.now() < 30_000) throw e;
+        console.warn('chat busy, answered by nemotron:', e.message.slice(0, 200));
+        const fest = fallbackEstimate(body.messages, body.skills ?? [], about);
+        const fid = await reserve('chat', fest, 'chat_limit');
+        if (fid instanceof Response) throw e;
+        try { out = await fallbackChat(body.messages, body.skills ?? [], user.id, body.tz ?? 'UTC', about, deadline); }
+        catch (e2) { await settle(fid, failedCost(e2, fest)); throw e2; }
+        await settle(fid, out.cost, out.tokens);
+        out = { reply: out.reply, cost: 0, tokens: 0 };
+      }
+      await settle(id, out.cost, out.tokens);
+      return json({ reply: out.reply });
     } catch (e) {
       await settle(id, failedCost(e, estimate), 0, true);
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);

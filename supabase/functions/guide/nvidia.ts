@@ -101,6 +101,12 @@ export async function postCoding(messages: unknown[], keys: { nvidia?: string; d
   }, keys.deepseek!, left()) };
 }
 
+// A chat answer from Lightning when Gemini is overloaded (see fallbackChat in index.ts): fast, no thinking, free credits.
+export const postFast = (messages: unknown[], key: string, tools: unknown[], ms: number) => post('nemotron', NEMOTRON_URL, {
+  model: NEMOTRON_FAST_MODEL, max_tokens: AGENT_MAX_TOKENS, temperature: 0.6, stream: false,
+  chat_template_kwargs: { enable_thinking: false }, messages, tools,
+}, key, ms);
+
 // What a Coding answer cost, in µ$ (see costs.ts). `fresh`: tokens of the newest part of the conversation.
 // deno-lint-ignore no-explicit-any
 export const codingCost = (r: { provider: 'nemotron' | 'deepseek'; data: any }, fresh: number) =>

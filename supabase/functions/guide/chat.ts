@@ -192,7 +192,22 @@ export function chatStep(data: Any): { reply: ChatReply } | { calls: { name: str
   return { reply: { kind: 'answer', text: text.slice(0, 20_000) } };
 }
 
-export const chatReplyFromGemini = (data: Any): ChatReply => {
+// The chat's tools in OpenAI's format, for Nemotron when Gemini is overloaded.
+export const openaiChatTools = (google: boolean, web: boolean) =>
+  [OFFER_GUIDE, ...(web ? [WEB_SEARCH] : []), ...(google ? GOOGLE_TOOLS : [])].map((t) => ({ type: 'function', function: t }));
+
+// Nemotron's answer in Gemini's shape, so chatStep reads both alike: the text, then one functionCall per tool call, in
+// order. Arguments that aren't JSON become {}.
+export function asGemini(data: Any) {
+  const m = data?.choices?.[0]?.message;
+  const args = (s: unknown) => { try { const v = JSON.parse(String(s || '{}')); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+  return { candidates: [{ content: { role: 'model', parts: [
+    { text: String(m?.content ?? '').replace(/^[\s\S]*<\/think>/, '').trim() } as Any,
+    ...(Array.isArray(m?.tool_calls) ? m.tool_calls : []).map((c: Any) => ({ functionCall: { name: String(c?.function?.name ?? ''), args: args(c?.function?.arguments) } })),
+  ] } }] };
+}
+
+export const chatReplyFromGemini =(data: Any): ChatReply => {
   const s = chatStep(data);
   return 'reply' in s ? s.reply : { kind: 'answer', text: '' };
 };

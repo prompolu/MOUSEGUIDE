@@ -76,3 +76,20 @@ test('events: sane times only; tool calls vs final replies', () => {
   const step3 = chatStep(parts([{ functionCall: { name: 'delete_everything', args: {} } }, { text: 'ok' }]));
   assert.deepEqual('reply' in step3 && step3.reply, { kind: 'answer', text: 'ok' }); // unknown tools are ignored, never run
 });
+
+test('Nemotron (Gemini overloaded) reads like Gemini: a guide offer, a tool call to run, or an answer', async () => {
+  const { asGemini, chatStep, openaiChatTools } = await import('../supabase/functions/guide/chat.ts');
+  const call = (name: string, args: string) => ({ choices: [{ message: { content: 'Sure.', tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: args } }] } }] });
+  assert.deepEqual(openaiChatTools(false, true).map((t) => t.function.name), ['offer_guide', 'web_search']);
+  assert.equal(openaiChatTools(true, true).length, 6);
+  const guide = chatStep(asGemini(call('offer_guide', '{"task":"Dark mode","steps":["Open View","Tick Dark"],"intro":"Here is how."}')));
+  assert.deepEqual('reply' in guide && guide.reply, { kind: 'howto', task: 'Dark mode', steps: ['Open View', 'Tick Dark'], text: 'Here is how.' });
+  const search = chatStep(asGemini(call('web_search', '{"query":"news"}')));
+  assert.deepEqual('calls' in search && search.calls, [{ name: 'web_search', args: { query: 'news' } }]);
+  // Broken arguments become {}; an unknown tool alone leaves the text as the answer.
+  assert.deepEqual(asGemini(call('web_search', '{oops')).candidates[0].content.parts[1], { functionCall: { name: 'web_search', args: {} } });
+  const odd = chatStep(asGemini(call('rm_rf', '{}')));
+  assert.deepEqual('reply' in odd && odd.reply, { kind: 'answer', text: 'Sure.' });
+  const plain = chatStep(asGemini({ choices: [{ message: { content: '<think>x</think>Paris.' } }] }));
+  assert.deepEqual('reply' in plain && plain.reply, { kind: 'answer', text: 'Paris.' });
+});
