@@ -37,7 +37,7 @@ The same chat runs in the browser at **https://prompolu.github.io/MOUSEGUIDE/**,
 - **No live guide:** a browser can't draw over other apps or see clicks outside its tab. "Live guide" offers the desktop app download instead; written steps work as usual.
 - **Share a screenshot:** the browser's own picker (screen, window or tab), or a photo on phones. Under a how-to answer, the screenshot appears with the **first click circled**.
 - **Settings:** account, history, own Gemini key, language. No private zones, shortcut or start at login.
-- **Coding:** the agent works on a folder you open (Chrome and Edge), without a terminal or MCP servers (see [Coding agent](#coding-agent)).
+- **Coding:** the agent works on a folder you open (Chrome and Edge), without a terminal, MCP servers or the agent browser (see [Coding agent](#coding-agent)).
 
 Security: everything is served from the site (no third-party scripts) with a strict CSP (connections only to the Supabase project and the breach check), it refuses to run inside another site's frame, and the server functions answer CORS requests from `https://prompolu.github.io` only (`supabase/functions/_shared/cors.ts`; `WEB_ORIGINS` overrides).
 
@@ -61,12 +61,13 @@ Until then, Settings shows Google as not available. A public launch needs Google
 ## Coding agent
 
 The **Coding** section is a coding agent that works on a project folder, with the same tools and controls as Claude Code and Codex:
-- **Tools:** `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash` (the desktop app only: your login shell, or PowerShell on Windows; stopped after its timeout or when you press Stop), `TodoWrite` (a live checklist), `AskUserQuestion` (questions with choices), `Skill`, `WebSearch`, `WebFetch`, and Google Calendar and Drive when connected. Edits are shown as diffs.
+- **Tools:** `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash` (the desktop app only: your login shell, or PowerShell on Windows; stopped after its timeout or when you press Stop), `Browser` (the desktop app only, see below), `TodoWrite` (a live checklist), `AskUserQuestion` (questions with choices), `Skill`, `WebSearch`, `WebFetch`, and Google Calendar and Drive when connected. Edits are shown as diffs.
 - **Permission modes** (the menu under the message box, or `/ask`, `/edits`, `/plan`, `/auto`): *Ask before changes* (the default: reads run, edits and commands wait for **Allow once**, **Always allow** or **Deny**), *Auto-accept edits*, *Plan only* (no edits) and *Auto* (no questions). Destructive commands (`rm -rf /`, `sudo`, `git push --force`, `curl … | sh`, …) are asked about in every mode and are never "always allowed".
 - **Slash commands:** `/init` (writes an AGENTS.md), `/review` (reviews the uncommitted changes), `/compact`, `/undo` (puts back the files the last turn changed), `/clear`, `/mcp`, `/help`, and `/your-skill`.
 - **Project instructions and skills:** `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md` at the top of the folder are followed; skills (`SKILL.md` with a name and description) are found in `.claude/skills`, `.agents/skills` and `.codex/skills` of the project and of your home folder, beside the skills saved in Settings. The AI loads one when it fits the task.
 - **MCP servers** (Settings → Skills → MCP servers, desktop app only): the same JSON as Claude Code's `.mcp.json`. A local server is a `command` with `args` and `env`; a remote one a `url` (HTTPS, or `http://localhost`) with optional `headers` for a token. *Check servers* connects them and shows which answered. Their tools appear to the AI as `mcp__server__tool` and are asked about like commands.
-- **On the website:** *Open folder* uses the browser's folder access (Chrome and Edge on a computer). The agent reads and edits that folder; there is no terminal or MCP. The browser asks again after the page reloads.
+- **Browser** (desktop app only): a window the agent drives and you watch, to check what it builds. It opens a local server (`localhost:3000`), a page file in the project or a public site, then clicks, types, presses keys and reads the page: the address, title, new console errors, the numbered elements and the text. It has its own empty profile kept in memory (no logins, nothing saved), no downloads, permissions or pop-up windows, and no other private addresses (a router's page, a NAS), for the page's own requests too. Opening and reading run freely; a click, typing or a key press is asked about like a command.
+- **On the website:** *Open folder* uses the browser's folder access (Chrome and Edge on a computer). The agent reads and edits that folder; there is no terminal, MCP or agent browser. The browser asks again after the page reloads.
 
 How it runs: the loop and the tools run on your computer (`src/agent.ts`, shared with the website as `window.mgAgent`; `src/coder.ts` on the desktop, `web/bridge.js` on the website). Each step goes to the `guide` function (`mode: 'agent'`, `supabase/functions/guide/agent.ts`), which picks the model:
 - **NVIDIA Nemotron 3 Ultra** when `NVIDIA_API_KEY` is set (NVIDIA's free credits), with the tools described in its instructions and its tool calls read back from the text;
@@ -388,6 +389,7 @@ Last full run (30 November 2026): all passed, except the per-IP sign-in limit de
 | `src/backend.ts` | Supabase sign-in, guide steps and billing |
 | `src/agent.ts` | the Coding agent, shared with the website: tools, permission modes, file tools, the loop, undo |
 | `src/coder.ts` | the Coding agent on the desktop: the folder on disk, the terminal, skills, MCP servers |
+| `src/browser.ts` | the Coding agent's browser window (the `Browser` tool) |
 | `src/mcp.ts` | a small MCP client (local commands over stdio, remote servers over HTTP) |
 | `src/store.ts` | encrypted settings file |
 | `src/i18n.ts` | English and French interface text |

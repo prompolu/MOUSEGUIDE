@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import * as backend from './backend';
+import * as browser from './browser';
 import * as chat from './chat';
 import { errorKey, type Skill } from './core';
 import { t } from './i18n';
@@ -15,7 +16,7 @@ import {
 } from './agent';
 
 // The Coding agent on the desktop: it works in a folder the user picked, with its files, a terminal, the project's
-// skills and the user's MCP servers. The AI runs on the server (agent.ts has the loop and the rules).
+// skills, the user's MCP servers and a browser window. The AI runs on the server (agent.ts has the loop and the rules).
 
 const OS = ({ darwin: 'macOS', win32: 'Windows', linux: 'Linux' } as Record<string, string>)[process.platform] ?? process.platform;
 const live = new Map<string, Live>();
@@ -113,12 +114,13 @@ function workspace(root: string): Workspace {
     skills: () => skills(root),
     mcp: { names: () => hub.status().connected, tools: () => hub.tools(), call: (n, i) => hub.call(n, i) },
     prepare: async () => hub.sync(cleanMcpServers(await store.get('mcpServers')) ?? {}),
+    browser: (input) => browser.act(root, input),
   };
 }
 
 export const mcpServers = async () => cleanMcpServers(await store.get('mcpServers')) ?? {};
 export async function mcpStatus() { await hub.sync(await mcpServers()); return hub.status(); }
-export const stopAll = () => { for (const l of live.values()) stop(l); hub.close(); };
+export const stopAll = () => { for (const l of live.values()) stop(l); hub.close(); browser.close(); };
 
 const errorText = (e: unknown) => t(errorKey(e instanceof backend.GuideError ? e.code : 'network'));
 

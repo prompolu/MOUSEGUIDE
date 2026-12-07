@@ -41,6 +41,7 @@ function label(call) {
     Read: [FileIcon, S.toolRead, i.path], Write: [EditFileIcon, S.toolWrite, i.path], Edit: [EditFileIcon, S.toolEdit, i.path],
     Glob: [FindIcon, S.toolGlob, i.pattern], Grep: [SearchIcon, S.toolGrep, i.pattern], Bash: [TerminalIcon, S.toolBash, i.command],
     WebSearch: [GlobeIcon, S.toolWebSearch, i.query], WebFetch: [GlobeIcon, S.toolWebFetch, i.url], Skill: [SkillIcon, S.toolSkill, i.name],
+    Browser: [GlobeIcon, S.toolBrowser, [i.action, i.url ?? i.target ?? i.key, i.text && `"${i.text}"`].filter(Boolean).join(' ')],
   };
   if (map[call.name]) return map[call.name];
   if (call.name.startsWith('mcp__')) { const [, server, ...tool] = call.name.split('__'); return [PlugIcon, server, tool.join('__')]; }

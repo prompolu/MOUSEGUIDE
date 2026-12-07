@@ -10,7 +10,7 @@
     "test": "node --experimental-strip-types --test test/*.test.ts",
     "test:security": "npm run build && xvfb-run -a -s \"-screen 0 1280x800x24\" node test/security/desktop.cjs",
     "test:web": "npm run build && node web/build.mjs && node test/web/web.cjs && node test/web/dashboard.cjs",
-    "e2e": "npm run build && xvfb-run -a -s \"-screen 0 1280x800x24\" node test/e2e/smoke.cjs",
+    "e2e": "npm run build && xvfb-run -a -s \"-screen 0 1280x800x24\" node test/e2e/smoke.cjs && xvfb-run -a -s \"-screen 0 1280x800x24\" electron --no-sandbox test/e2e/browser.cjs",
     "dist:win": "npm run build && electron-builder --win --publish never",
     "dist:mac": "npm run build && electron-builder --mac --publish never"
   },

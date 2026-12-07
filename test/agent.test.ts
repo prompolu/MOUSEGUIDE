@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  answer, applyEdit, cleanMcpServers, compact, mcpToolName, newLive, stop, storable, undo, userTurn, decide, dangerous, fileTool, forServer, globRegex, newState, numbered, parseSkill, relPath, remember, runTurn,
+  answer, applyEdit, browserAllows, browserUrl, cleanMcpServers, compact, mcpToolName, newLive, stop, storable, undo, userTurn, decide, dangerous, fileTool, forServer, globRegex, newState, numbered, parseSkill, relPath, remember, runTurn,
   type AgentState, type Call, type Fs, type Host, type StepReply,
 } from '../src/agent.ts';
 
@@ -71,6 +71,29 @@ test('permissions: plan blocks edits, ask asks, always remembers, danger always 
   assert.equal(decide('ask', call('mcp__github__create_issue', {}), allow), 'run');
   remember(allow, edit);
   assert.equal(decide('ask', edit, allow), 'run');
+});
+
+test('the browser: looking runs, clicking and typing are asked about, and it reaches only allowed places', () => {
+  const allow = newState().allow;
+  for (const action of ['open', 'read', 'back']) assert.equal(decide('plan', call('Browser', { action }), allow), 'run');
+  const click = call('Browser', { action: 'click', target: '3' });
+  assert.equal(decide('edits', click, allow), 'ask');
+  assert.equal(decide('auto', click, allow), 'run');
+  remember(allow, click);
+  assert.equal(decide('ask', call('Browser', { action: 'type', target: '1', text: 'x' }), allow), 'run');
+
+  const root = '/home/a/proj';
+  assert.equal(browserUrl('localhost:3000/x', root), 'http://localhost:3000/x');
+  assert.equal(browserUrl('example.com', root), 'https://example.com');
+  assert.equal(browserUrl('https://example.com/a', root), 'https://example.com/a');
+  assert.equal(browserUrl('index.html#top', root), 'file:///home/a/proj/index.html#top');
+  assert.equal(browserUrl('./my site/a b.html', root), 'file:///home/a/proj/my%20site/a%20b.html');
+  assert.equal(browserUrl('index.html', 'C:\\Users\\a\\proj'), 'file:///C:/Users/a/proj/index.html');
+  assert.throws(() => browserUrl('../other/index.html', root), /outside the project/);
+  for (const ok of ['https://example.com', 'http://localhost:5173/', 'http://127.0.0.1:8000', 'http://[::1]:3000/', 'ws://localhost:24678', 'file:///home/a/proj/index.html', 'data:text/html,x', 'about:blank']) assert.ok(browserAllows(ok, root), ok);
+  for (const no of ['http://192.168.1.1/', 'http://10.0.0.5', 'http://172.20.1.1', 'http://169.254.169.254/latest/meta-data', 'http://0.0.0.0:80', 'http://[fd00::1]/', 'http://[::ffff:10.0.0.1]/',
+    'http://printer.local/', 'file:///etc/passwd', 'file:///home/a/proj2/x.html', 'file:///home/a/proj/../secret', 'javascript:alert(1)', 'chrome://settings', 'ftp://x.com']) assert.ok(!browserAllows(no, root), no);
+  assert.ok(browserAllows('file:///C:/Users/a/proj/index.html', 'C:\\Users\\a\\proj'));
 });
 
 test('edits need an exact, unique match', () => {
