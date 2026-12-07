@@ -33,7 +33,9 @@ If a message fails (no network, AI busy), it goes back in the box with a **Try a
 
 ## Website
 
-The same chat runs in the browser at **https://prompolu.github.io/MOUSEGUIDE/**, on computers and phones (no install). It's the desktop app's own chat window (`ui/main.jsx`): `web/bridge.js` plays the app's part, signing in with Supabase directly and keeping conversations in the browser. What differs:
+**https://prompolu.github.io/MOUSEGUIDE/** is MouseGuide's website (`web/home/`): the home page, with a 3D scene of the guide cursor at work and the Guide Star turning in 3D (plain CSS, no libraries), and a **Download** page (`/download/`) with the Windows and Mac installers of the latest release, the one for the visitor's computer pointed out. Sign-in links that land on the home page are passed on to the web app.
+
+The same chat runs in the browser at **https://prompolu.github.io/MOUSEGUIDE/app/**, on computers and phones (no install). It's the desktop app's own chat window (`ui/main.jsx`): `web/bridge.js` plays the app's part, signing in with Supabase directly and keeping conversations in the browser. What differs:
 - **No live guide:** a browser can't draw over other apps or see clicks outside its tab. "Live guide" offers the desktop app download instead; written steps work as usual.
 - **Share a screenshot:** the browser's own picker (screen, window or tab), or a photo on phones. Under a how-to answer, the screenshot appears with the **first click circled**.
 - **Settings:** account, history, own Gemini key, language. No private zones, shortcut or start at login.
@@ -41,7 +43,7 @@ The same chat runs in the browser at **https://prompolu.github.io/MOUSEGUIDE/**,
 
 Security: everything is served from the site (no third-party scripts) with a strict CSP (connections only to the Supabase project and the breach check), it refuses to run inside another site's frame, and the server functions answer CORS requests from `https://prompolu.github.io` only (`supabase/functions/_shared/cors.ts`; `WEB_ORIGINS` overrides).
 
-`.github/workflows/pages.yml` builds it (`node web/build.mjs` → `site/`), tests it in a real browser on computer and phone sizes (`test/web/web.cjs`), and publishes it to GitHub Pages. For Google or Apple sign-in on the website, also add `https://prompolu.github.io/MOUSEGUIDE/` under Supabase → Authentication → URL Configuration → Redirect URLs.
+`.github/workflows/pages.yml` builds it (`node web/build.mjs` → `site/`), tests it in a real browser on computer and phone sizes (`test/web/web.cjs`), and publishes it to GitHub Pages. For Google or Apple sign-in on the website, also add `https://prompolu.github.io/MOUSEGUIDE/app/` under Supabase → Authentication → URL Configuration → Redirect URLs.
 
 ## Attachments, skills, plugins and connectors
 

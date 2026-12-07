@@ -1,5 +1,5 @@
-// Builds the website version into site/: the desktop app's chat window (renderer/), with web/bridge.js playing the
-// app's part. Run after `npm run build`:  node web/build.mjs
+// Builds the website into site/: the home and download pages (web/home/) and, under app/, the desktop app's chat
+// window (renderer/) with web/bridge.js playing the app's part. Run after `npm run build`:  node web/build.mjs
 // Everything is served from the site itself (no third-party scripts), under a strict Content-Security-Policy.
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync, cpSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -30,12 +30,18 @@ const swap = (from, to) => {
   html = html.replace(from, to);
 };
 swap(/<meta http-equiv="Content-Security-Policy" content="[^"]*">/, `<meta http-equiv="Content-Security-Policy" content="${csp}">`);
-swap('<title>MouseGuide</title>', '<title>MouseGuide</title>\n<meta name="description" content="Ask anything, or how to do something on your computer.">\n<link rel="icon" href="icon.svg">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<meta name="apple-mobile-web-app-title" content="MouseGuide">');
-swap('<script src="ui/main.js"></script>', ['config.js', 'supabase.js', 'core.js', 'agent.js', 'bridge.js', 'ui/main.js'].map((s) => `<script src="${s}"></script>`).join('\n  '));
+// The app is app/index.html; its scripts, styles and icons are shared with the rest of the site, one folder up.
+swap('<title>MouseGuide</title>', '<title>MouseGuide</title>\n<meta name="description" content="Ask anything, or how to do something on your computer.">\n<link rel="icon" href="../icon.svg">\n<link rel="apple-touch-icon" href="../apple-touch-icon.png">\n<meta name="apple-mobile-web-app-title" content="MouseGuide">');
+swap('<link rel="stylesheet" href="ui/main.css">', '<link rel="stylesheet" href="../ui/main.css">');
+swap('<script src="ui/main.js"></script>', ['config.js', 'supabase.js', 'core.js', 'agent.js', 'bridge.js', 'ui/main.js'].map((s) => `<script src="../${s}"></script>`).join('\n  '));
 
 rmSync(out, { recursive: true, force: true });
-mkdirSync(out);
-writeFileSync(`${out}index.html`, html);
+mkdirSync(`${out}app`, { recursive: true });
+writeFileSync(`${out}app/index.html`, html);
+// The home and download pages around it.
+for (const f of ['index.html', 'site.css', 'site.js']) copyFileSync(`${root}web/home/${f}`, out + f);
+mkdirSync(`${out}download`);
+copyFileSync(`${root}web/home/download.html`, `${out}download/index.html`);
 writeFileSync(`${out}config.js`, `window.MG_CONFIG = ${JSON.stringify({ url: cfg.supabaseUrl, key: cfg.supabaseAnonKey, strings: { en, fr } })};\n`);
 // The app's pure logic, compiled as CommonJS: give it its own `exports` and publish it as window.mgCore.
 writeFileSync(`${out}core.js`, `window.mgCore = (function () { var exports = {};\n${read('dist/core.js')}\nreturn Object.freeze(exports); })();\n`);

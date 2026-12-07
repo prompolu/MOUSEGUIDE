@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>MouseGuide — a live guide for any app on your computer</title>
+<meta name="description" content="Ask how to do something, and a glowing cursor shows you each click on your real screen. Chat, live guides and a coding agent, on Windows, Mac and the web.">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav glass">
+  <a class="brand" href="./"><span class="star3d small" data-star></span>MouseGuide</a>
+  <nav aria-label="Main">
+    <a href="#how">How it works</a>
+    <a href="#features">Features</a>
+    <a href="#plans">Plans</a>
+  </nav>
+  <div class="nav-cta">
+    <a class="btn ghost" href="app/">Open web app</a>
+    <a class="btn" href="download/">Download</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">For Windows, Mac and the web</p>
+      <h1>Ask how. <span class="accent">See where to click.</span></h1>
+      <p class="lead">MouseGuide puts a second, glowing cursor on your real screen. It glides to the exact button, rings it and tells you what to do. You click with your own mouse, and it shows you the next step.</p>
+      <div class="cta">
+        <a class="btn big" href="download/">Download the app</a>
+        <a class="btn big ghost" href="app/">Use it in the browser</a>
+      </div>
+      <p class="fine">Free to start. It never clicks or types for you: it only shows the way.</p>
+    </div>
+
+    <!-- The product in one picture: a question, then the guide cursor showing each click in an app. -->
+    <div class="stage" aria-hidden="true">
+      <div class="scene" data-tilt>
+        <div class="window glass">
+          <div class="titlebar"><i></i><i></i><i></i><span>Sales report</span></div>
+          <div class="menubar"><b>File</b><b>Edit</b><b class="m-insert">Insert</b><b>View</b><b>Help</b></div>
+          <div class="menu glass"><b>Table</b><b class="m-chart">Chart</b><b>Picture</b></div>
+          <div class="sheet">
+            <span></span><span>Q1</span><span>Q2</span><span>Q3</span><span>Q4</span>
+            <span>North</span><span>12</span><span>18</span><span>15</span><span>22</span>
+            <span>South</span><span>9</span><span>11</span><span>16</span><span>19</span>
+          </div>
+          <div class="chart"><i></i><i></i><i></i><i></i></div>
+        </div>
+        <div class="ask glass"><span class="star3d tiny" data-star></span>How do I add a chart?</div>
+        <div class="ring"></div>
+        <div class="tip glass"><b class="t1">Step 1 of 2 · Open <em>Insert</em></b><b class="t2">Step 2 of 2 · Choose <em>Chart</em></b><b class="t3">Done: your chart is in</b></div>
+        <svg class="cursor" viewBox="0 0 24 24"><path d="M4 2.5 L4 19.5 L8.6 15.2 L11.6 21.6 L14.6 20.2 L11.7 14 L18 13.6 Z"/></svg>
+      </div>
+    </div>
+  </section>
+
+  <section id="how" class="steps reveal">
+    <h2>How it works</h2>
+    <ol>
+      <li class="card glass" data-tilt><span class="num">1</span><h3>Ask</h3><p>Type what you want to do, in any app: "add a chart", "share this folder", "turn on dark mode".</p></li>
+      <li class="card glass" data-tilt><span class="num">2</span><h3>Follow the glow</h3><p>The guide cursor glides to the right button and rings it, with one short instruction.</p></li>
+      <li class="card glass" data-tilt><span class="num">3</span><h3>Click it yourself</h3><p>MouseGuide sees that you did it, looks again, and points at the next step until you're done.</p></li>
+    </ol>
+  </section>
+
+  <section id="features" class="features reveal">
+    <h2>One assistant, three ways to help</h2>
+    <div class="grid">
+      <article class="card glass" data-tilt>
+        <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 2.5 L4 19.5 L8.6 15.2 L11.6 21.6 L14.6 20.2 L11.7 14 L18 13.6 Z"/></svg></div>
+        <h3>Live guide</h3>
+        <p>Step-by-step help on your real screen, in any app on Windows or Mac. Prefer reading? Ask for written steps instead.</p>
+      </article>
+      <article class="card glass" data-tilt>
+        <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg></div>
+        <h3>Chat</h3>
+        <p>Complete answers to any question, with web search, files and photos, your Google Calendar and Drive, and skills you save.</p>
+      </article>
+      <article class="card glass" data-tilt>
+        <div class="icon"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></div>
+        <h3>Coding agent</h3>
+        <p>Point it at a project folder. It reads, edits and tests your code, and asks before anything risky. Every change can be undone.</p>
+      </article>
+      <article class="card glass" data-tilt>
+        <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></div>
+        <h3>Private by design</h3>
+        <p>It never clicks for you. Password fields and private apps are never captured, screenshots are never stored, and your chats stay on your computer, encrypted.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="plans" class="plans reveal">
+    <h2>Plans</h2>
+    <div class="grid three">
+      <article class="card glass" data-tilt>
+        <h3>Free</h3><p class="price">$0</p>
+        <ul><li>20 questions a day</li><li>Chat and live guides</li><li>Unlimited with your own free Gemini key</li></ul>
+      </article>
+      <article class="card glass featured" data-tilt>
+        <h3>Pro</h3><p class="price">$18<small> a month</small></p>
+        <ul><li>No question count</li><li>The coding agent</li><li>Usage that frees up as you go</li></ul>
+      </article>
+      <article class="card glass" data-tilt>
+        <h3>Max</h3><p class="price">$70<small> a month</small></p>
+        <ul><li>Everything in Pro</li><li>4 times Pro's usage</li><li>For all-day coding</li></ul>
+      </article>
+    </div>
+    <p class="fine center">Upgrade any time from the app's settings.</p>
+  </section>
+
+  <section class="final reveal">
+    <span class="star3d big" data-star></span>
+    <h2>Get your own guide</h2>
+    <p class="lead">The live guide needs the desktop app. Chat and coding also work in your browser.</p>
+    <div class="cta center">
+      <a class="btn big" href="download/">Download for Windows or Mac</a>
+      <a class="btn big ghost" href="app/">Open the web app</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>© MouseGuide</span>
+  <a href="https://github.com/prompolu/MOUSEGUIDE/blob/HEAD/PRIVACY.md">Privacy</a>
+  <a href="https://github.com/prompolu/MOUSEGUIDE/blob/HEAD/TERMS.md">Terms</a>
+  <a href="download/">Download</a>
+  <a href="app/">Web app</a>
+</footer>
+</body>
+</html>
