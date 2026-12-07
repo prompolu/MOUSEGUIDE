@@ -76,7 +76,7 @@ export function agentSystem(c: AgentContext, rules: string): string {
 How you work:
 - Explore before you change: find the relevant files (Glob, Grep), read them, then make focused changes in the project's own style. Read a file before you edit it.
 - Use Edit for changes to existing files and Write for new files. Paths are relative to the project folder.
-- Write a very long file (over about 500 lines) in parts: Write the first part, then add the rest with Edit. A reply that is too long is cut off and lost.
+- Keep each Write or Edit under about 300 lines (12,000 characters): a longer reply is cut off and lost. For a longer file, Write the first part, then add the rest with Edit in the next steps.
 - ${c.shell ? 'After a change, run the project\'s tests, build or linter when there are some, and fix what you broke.' : 'There is no terminal here (MouseGuide on the web): you cannot run commands. When something needs to be run, tell the user the exact command.'}
 - For work with three or more steps, keep a TodoWrite list up to date.
 - Call independent tools together in one step. Never claim a result you didn't see; if something fails, read the error and fix the cause.
@@ -129,12 +129,19 @@ export function openaiAgentMessages(msgs: AgentMsg[]): Any[] {
         : { role: 'assistant', content: m.text || '…' }]);
 }
 
+export const TOO_LONG = 'Not done: this call was cut off because your reply was too long, so nothing was written. Do it again in smaller parts: Write at most about 200 lines, then add the rest with Edit, one part per step.';
+
 // The answer's text and tool calls. Arguments that aren't a JSON object become {}: the tool then says what's missing.
-export function openaiReply(data: Any, newId: () => string): { text: string; calls: Call[] } {
+// failed: a tool call that was cut off, with its result (TOO_LONG). The app takes the server's result, shows the call as
+// failed and goes on to the next step, where the AI writes it again in parts.
+export function openaiReply(data: Any, newId: () => string): { text: string; calls: Call[]; failed?: Result } {
   const choice = data?.choices?.[0];
   const text = String(choice?.message?.content ?? '').replace(/^[\s\S]*<\/think>/, '').trim();
-  // A tool call cut off in the middle is incomplete: drop it and say so.
-  if (choice?.finish_reason === 'length') return { text: `${text}\n\n[The reply was cut off because it was too long. Say "continue" to have it written in smaller parts.]`.trim(), calls: [] };
+  if (choice?.finish_reason === 'length') {
+    const name = (Array.isArray(choice.message?.tool_calls) ? choice.message.tool_calls : []).map((c: Any) => c?.function?.name).find((n: Any) => TOOL_NAME.test(n ?? ''));
+    if (name) { const id = newId(); return { text, calls: [{ id, name, input: {} }], failed: { id, output: TOO_LONG, error: true } }; }
+    return { text: `${text}\n\n[The reply was cut off because it was too long. Say "continue" to have it written in smaller parts.]`.trim(), calls: [] };
+  }
   const calls = (Array.isArray(choice?.message?.tool_calls) ? choice.message.tool_calls : [])
     .filter((c: Any) => TOOL_NAME.test(c?.function?.name ?? ''))
     .map((c: Any) => {

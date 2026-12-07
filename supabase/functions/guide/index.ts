@@ -209,12 +209,12 @@ async function agentStep(messages: AgentMsg[], tools: ToolDef[], system: string)
     return { message: claudeReply(msg.content, msg.stop_reason), tokens: claudeTokens(msg.usage), cost: claudeCost(msg.usage) };
   }
   const r = await postCoding([{ role: 'system', content: system }, ...openaiAgentMessages(messages)], CODING_KEYS, openaiTools(tools));
-  const message = openaiReply(r.data, () => `call_${crypto.randomUUID().slice(0, 8)}`);
+  const { failed, ...message } = openaiReply(r.data, () => `call_${crypto.randomUUID().slice(0, 8)}`);
   // Nothing to show and nothing to do: the app would show nothing at all, so the user is told to try again.
   if (!message.text && !message.calls.length) throw new CodingBusy('empty reply');
   // Newest part: the user's message, or the last answer and its tool results. On the first step, all of it.
   const fresh = messages.length > 1 ? inputTokens(JSON.stringify(messages.slice(-2))) : Infinity;
-  return { message, tokens: Number(r.data?.usage?.total_tokens) || 0, cost: codingCost(r, fresh) };
+  return { message, failed, tokens: Number(r.data?.usage?.total_tokens) || 0, cost: codingCost(r, fresh) };
 }
 
 const resolveHost = async (host: string) =>
@@ -310,7 +310,7 @@ Deno.serve(withCors(async (req) => {
       const results = await Promise.all(step.message.calls.filter((c) => SERVER_TOOL_NAMES.has(c.name)).map((c) =>
         ++n > MAX_SERVER_CALLS ? { id: c.id, output: 'Too many tool calls in one step: call this again in the next step.', error: true } : serverTool(c, gtoken, spent)));
       await settle(id, step.cost + spent.cost, step.tokens);
-      return json({ message: step.message, results });
+      return json({ message: step.message, results: 'failed' in step && step.failed ? [step.failed, ...results] : results });
     } catch (e) {
       await settle(id, failedCost(e, estimate), 0, true);
       if (e instanceof GeminiBusy || e instanceof CodingBusy || e instanceof Anthropic.RateLimitError || e instanceof Anthropic.APIConnectionTimeoutError) return json({ error: 'busy' }, 503);

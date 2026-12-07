@@ -59,7 +59,7 @@ export const DEEPSEEK_MODEL = 'deepseek-v4-pro';
 // briefly, without thinking; a longer answer (usually a whole file) is written by Lightning, NVIDIA's fast model on
 // the same free key (that page: 349 lines in 15 s).
 export const NEMOTRON_FAST_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
-export const AGENT_ULTRA_TOKENS = 2048;
+export const AGENT_ULTRA_TOKENS = 1024;
 export const AGENT_MAX_TOKENS = 8192;
 const AGENT_MS = 105_000;
 
@@ -74,7 +74,7 @@ export async function postCoding(messages: unknown[], keys: { nvidia?: string; d
   }, keys.nvidia!, ms);
   if (keys.nvidia && tools) {
     try {
-      const data = await nemotron(NEMOTRON_MODEL, AGENT_ULTRA_TOKENS, 50_000);
+      const data = await nemotron(NEMOTRON_MODEL, AGENT_ULTRA_TOKENS, 35_000);
       if (data?.choices?.[0]?.finish_reason !== 'length') return { provider: 'nemotron' as const, data };
     } catch (e) { console.warn('nemotron ultra failed, using lightning:', (e as Error).message); }
     try {

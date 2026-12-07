@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, htmlToText, openaiAgentMessages, openaiReply, openaiTools, privateIp, rssSearch,
+  agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, htmlToText, openaiAgentMessages, openaiReply, openaiTools, privateIp, rssSearch, TOO_LONG,
   searchResult, serverTools, webFetch,
 } from '../supabase/functions/guide/agent.ts';
 
@@ -79,9 +79,13 @@ test('Nemotron and DeepSeek: native tool calls read back; bad ones made safe', (
   // What NVIDIA sent back when the tools were written as text: nothing left, so the server reports it.
   assert.deepEqual(openaiReply({ choices: [{ finish_reason: 'stop', message: { content: '\n\n' } }] }, id), { text: '', calls: [] });
   assert.deepEqual(openaiReply({ choices: [{ message: { content: '<think>plan</think>Done.', tool_calls: null } }] }, id), { text: 'Done.', calls: [] });
+  // A tool call cut off in the middle comes back as failed, with the reason: the app goes on, and the AI retries in parts.
   const cut = openaiReply({ choices: [{ finish_reason: 'length', message: { content: 'Writing', tool_calls: [call('Write', '{"pa')] } }] }, id);
-  assert.deepEqual(cut.calls, []);
-  assert.match(cut.text, /cut off/);
+  assert.deepEqual(cut, { text: 'Writing', calls: [{ id: 'call_3', name: 'Write', input: {} }], failed: { id: 'call_3', output: TOO_LONG, error: true } });
+  // Cut off without a tool call: the text, and what to do.
+  const cutText = openaiReply({ choices: [{ finish_reason: 'length', message: { content: 'A long answer' } }] }, id);
+  assert.deepEqual(cutText.calls, []);
+  assert.match(cutText.text, /^A long answer\n\n\[The reply was cut off/);
   assert.deepEqual(openaiTools([READ]), [{ type: 'function', function: { name: 'Read', description: READ.description, parameters: READ.input_schema } }]);
 });
 
