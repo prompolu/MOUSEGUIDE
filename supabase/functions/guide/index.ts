@@ -45,9 +45,14 @@ const MAX_CHAT_SEARCHES = 3;     // web searches per chat message
 const CODING_KEYS = { nvidia: NVIDIA_KEY, deepseek: DEEPSEEK_KEY };
 // Answer the chat when Gemini is overloaded, in this order (free tiers; see fallbackChat). GROQ_MODEL overrides the model.
 const GROQ_KEY = await key('GROQ_API_KEY');
+const OPENROUTER_KEY = await key('OPENROUTER_API_KEY');
+const OPENROUTER_FREE = ['nvidia/nemotron-3.5-lightning:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
 const FAST: FastProvider[] = [
   ...(GROQ_KEY ? [{ name: 'groq', url: 'https://api.groq.com/openai/v1/chat/completions', key: GROQ_KEY, model: Deno.env.get('GROQ_MODEL') ?? 'openai/gpt-oss-120b', extra: { max_tokens: 4096 } }] : []),
   ...(NVIDIA_KEY ? [{ name: 'nemotron', url: NEMOTRON_URL, key: NVIDIA_KEY, model: NEMOTRON_FAST_MODEL, extra: { chat_template_kwargs: { enable_thinking: false } } }] : []),
+  // OpenRouter tries `models` in order. Only ":free" models, which cost nothing: the account has paid credit too.
+  // (Gemma was often refused upstream, 429, when tested on 7 Dec 2026, so it comes after Lightning.)
+  ...(OPENROUTER_KEY ? [{ name: 'openrouter', url: 'https://openrouter.ai/api/v1/chat/completions', key: OPENROUTER_KEY, model: OPENROUTER_FREE[0], extra: { models: OPENROUTER_FREE, max_tokens: 4096 } }] : []),
 ];
 
 // Safety rules shared by both AIs.
@@ -138,7 +143,7 @@ function chatTools(key: string | null, token: string | null, spent: { tokens: nu
 }
 
 // Google's free tier turns requests away when it is overloaded (503s for hours on 7 Dec 2026). A text-only message is
-// then answered by the FAST providers (Groq, then Lightning on NVIDIA's free credits), with the same tools; never
+// then answered by the FAST providers (Groq, Lightning on NVIDIA's free credits, then OpenRouter's free models), with the same tools; never
 // DeepSeek, which is paid.
 const FALLBACK_ROUNDS = 3;
 const fallbackEstimate = (messages: ChatMessage[], skills: Skill[], about: string) =>
