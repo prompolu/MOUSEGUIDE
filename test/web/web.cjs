@@ -382,6 +382,13 @@ async function mockServer(route) {
   check('screenshots are never stored in the browser', !stored.includes('/9j/') && !stored.includes('data:image'));
   check('conversations are kept in this browser', stored.includes('How do I insert a heading?'));
   check('the bridge is frozen (other scripts can\'t replace it)', await page.evaluate(() => { try { window.mg = {}; } catch { /* strict */ } return Object.isFrozen(window.mg) && window.mg.platform === 'web'; }));
+  // a shared browser: the chats were left by another account, then this one signs in
+  await page.evaluate(() => localStorage.setItem('mg.owner', '"someone-else"'));
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('email')?.textContent === 'Ana');
+  const left = await page.evaluate(() => [localStorage.getItem('mg.conversations'), localStorage.getItem('mg.owner')]);
+  check('another account signing in on this browser doesn\'t get the last one\'s conversations', !left[0]?.includes('How do I insert') && left[1] === '"u1"', JSON.stringify(left));
+  await page.click('#account'); await page.click('#menuSettings');
 
   // ---------- deleting the account wipes this browser ----------
   await page.click('[data-cat="account"]');

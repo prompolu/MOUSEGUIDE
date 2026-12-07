@@ -447,7 +447,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       }
       try { await call('account', { action: 'delete' }); } catch (e) { return { ok: false, message: e.code === 'network' ? S.network : S.serverError }; }
       await sb.auth.signOut({ scope: 'local' });
-      for (const k of ['conversations', 'geminiKey', 'onboarded', 'language', 'skills', 'sidebar']) ls.set(k, undefined); // nothing of the account stays here
+      for (const k of ['conversations', 'geminiKey', 'onboarded', 'language', 'skills', 'sidebar', 'owner']) ls.set(k, undefined); // nothing of the account stays here
       previews.clear();
       for (const l of lives.values()) agent.stop(l);
       lives.clear(); folders.clear(); nextFolder = null;
@@ -468,5 +468,17 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     }),
   });
 
-  sb.auth.onAuthStateChange(() => setTimeout(() => changed(), 0)); // sign-in from another tab, OAuth return, expiry
+  sb.auth.onAuthStateChange((_e, session) => {
+    // A shared browser: another account signing in must not see the last one's chats, key or skills. The same account
+    // signing back in keeps them. (Data saved before this check is adopted by the first account that signs in.)
+    const uid = session?.user.id;
+    if (uid && ls.get('owner', uid) !== uid) {
+      for (const k of ['conversations', 'geminiKey', 'skills']) ls.set(k, undefined);
+      previews.clear();
+      for (const l of lives.values()) agent.stop(l);
+      lives.clear(); folders.clear(); nextFolder = null;
+    }
+    if (uid) ls.set('owner', uid);
+    setTimeout(() => changed(), 0); // sign-in from another tab, OAuth return, expiry
+  });
 })();
