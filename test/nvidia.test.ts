@@ -84,3 +84,30 @@ test('Coding uses Nemotron first and DeepSeek V4 Pro when NVIDIA refuses (credit
   assert.deepEqual(calls[0].body.chat_template_kwargs, { enable_thinking: true });
   assert.equal(calls[0].body.max_tokens, 16000);
 });
+
+test('chat fallbacks are tried in order: Groq busy or refused, then NVIDIA, each with its own options', async (t) => {
+  const { postFast } = await import('../supabase/functions/guide/nvidia.ts');
+  const seen: { url: string; body: any }[] = [];
+  let groq = 429;
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    seen.push({ url, body: JSON.parse(String(init.body)) });
+    return new Response(JSON.stringify({ from: url }), { status: url.includes('groq') ? groq : 200 });
+  });
+  const providers = [
+    { name: 'groq', url: 'https://api.groq.com/x', key: 'g', model: 'gpt-oss', extra: { max_tokens: 4096 } },
+    { name: 'nemotron', url: 'https://nvidia/x', key: 'n', model: 'lightning', extra: { chat_template_kwargs: { enable_thinking: false } } },
+  ];
+  const later = Date.now() + 60_000;
+  for (groq of [429, 400]) {
+    seen.length = 0;
+    assert.deepEqual(await postFast(providers, [], [], later), { from: 'https://nvidia/x' });
+    assert.deepEqual(seen.map((s) => s.body.model), ['gpt-oss', 'lightning']);
+    assert.equal(seen[0].body.max_tokens, 4096);
+    assert.equal(seen[0].body.chat_template_kwargs, undefined);
+    assert.deepEqual(seen[1].body.chat_template_kwargs, { enable_thinking: false });
+  }
+  groq = 200; seen.length = 0;
+  assert.deepEqual(await postFast(providers, [], [], later), { from: 'https://api.groq.com/x' });
+  assert.equal(seen.length, 1);
+  await assert.rejects(postFast(providers, [], [], Date.now() + 5_000), CodingBusy); // no time left: nothing is tried
+});

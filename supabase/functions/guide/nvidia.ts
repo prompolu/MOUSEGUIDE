@@ -101,11 +101,19 @@ export async function postCoding(messages: unknown[], keys: { nvidia?: string; d
   }, keys.deepseek!, left()) };
 }
 
-// A chat answer from Lightning when Gemini is overloaded (see fallbackChat in index.ts): fast, no thinking, free credits.
-export const postFast = (messages: unknown[], key: string, tools: unknown[], ms: number) => post('nemotron', NEMOTRON_URL, {
-  model: NEMOTRON_FAST_MODEL, max_tokens: AGENT_MAX_TOKENS, temperature: 0.6, stream: false,
-  chat_template_kwargs: { enable_thinking: false }, messages, tools,
-}, key, ms);
+// Chat answers when Gemini is overloaded (see fallbackChat in index.ts): OpenAI-compatible APIs on free tiers, tried in
+// order until one answers. `extra` is merged into the request (each API has its own options).
+export interface FastProvider { name: string; url: string; key: string; model: string; extra?: Record<string, unknown> }
+export async function postFast(providers: FastProvider[], messages: unknown[], tools: unknown[], deadline: number) {
+  let last: unknown = new CodingBusy('no provider');
+  for (const p of providers) {
+    if (deadline - Date.now() < 10_000) break;
+    try {
+      return await post(p.name, p.url, { model: p.model, max_tokens: AGENT_MAX_TOKENS, temperature: 0.6, stream: false, messages, tools, ...p.extra }, p.key, deadline - Date.now());
+    } catch (e) { last = e; console.warn(`${p.name} failed:`, (e as Error).message.slice(0, 200)); }
+  }
+  throw last;
+}
 
 // What a Coding answer cost, in µ$ (see costs.ts). `fresh`: tokens of the newest part of the conversation.
 // deno-lint-ignore no-explicit-any

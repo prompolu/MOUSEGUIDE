@@ -93,3 +93,9 @@ test('Nemotron (Gemini overloaded) reads like Gemini: a guide offer, a tool call
   const plain = chatStep(asGemini({ choices: [{ message: { content: '<think>x</think>Paris.' } }] }));
   assert.deepEqual('reply' in plain && plain.reply, { kind: 'answer', text: 'Paris.' });
 });
+
+test('the reply language is named by quoting the latest user message', async () => {
+  const { replyLanguage } = await import('../supabase/functions/guide/chat.ts');
+  const line = replyLanguage([{ role: 'user', text: 'Bonjour' }, { role: 'assistant', text: 'Salut' }, { role: 'user', text: 'How do I\n  turn on dark mode?' }]);
+  assert.match(line, /same language as the user's latest message, which begins: "How do I turn on dark mode\?"$/);
+});
