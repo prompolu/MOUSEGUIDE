@@ -65,7 +65,7 @@ const server = http.createServer((req, res) => {
         agentSteps.push(parsed);
         const last = parsed.messages[parsed.messages.length - 1];
         const done = last.role === 'tool' ? last.results[0].id : null;
-        const next = { null: { id: 'b1', name: 'Bash', input: { command: 'echo hi from $((1+1))' } },
+        const next = { null: { id: 'b1', name: 'Bash', input: { command: process.platform === 'win32' ? 'echo "hi from $(1+1)"' : 'echo hi from $((1+1))' } }, // PowerShell on Windows
           b1: { id: 'e1', name: 'Edit', input: { path: 'hello.py', old_string: 'helo', new_string: 'hello' } },
           e1: { id: 'm1', name: 'mcp__calc__add', input: { a: 2, b: 3 } } }[String(done)];
         return send(200, { message: next ? { text: '', calls: [next] } : { text: 'All done.' } });
