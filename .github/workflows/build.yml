@@ -86,6 +86,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # The electron package fetches its binary on first use, with no time limit: on Windows runners that download
+      # sometimes stalls until the job times out (7 Dec 2026, twice). Fetch it here, 4 minutes a try, 3 tries.
+      - name: Download Electron
+        shell: bash
+        run: |
+          node -e "const { spawnSync } = require('child_process'); for (let i = 1; i <= 3; i++) { if (spawnSync(process.execPath, ['node_modules/electron/install.js'], { stdio: 'inherit', timeout: 240000 }).status === 0) process.exit(0); console.log('Electron download ' + i + ' failed, trying again'); } process.exit(1);"
       - name: End-to-end run
         shell: bash
         env:
