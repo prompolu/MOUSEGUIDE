@@ -60,6 +60,7 @@ export const en = {
   qaExplain: 'Explain this project',
   qaExplainText: 'Explain how this project is organized and how to run it.',
   slashHelp: 'Commands: /init writes AGENTS.md · /review reviews your changes · /compact summarizes the conversation · /undo puts back the last changes · /clear starts over · /ask, /edits, /plan, /auto change permissions · /mcp shows MCP servers · /your-skill uses one of your skills.',
+  slashCommands: { init: 'Write AGENTS.md for this project', review: 'Review your changes', compact: 'Summarize the conversation', undo: 'Put back the last changes', clear: 'Start over', ask: 'Ask before every change', edits: 'Edit files without asking', plan: 'Plan first, change nothing', auto: 'Edit and run commands without asking', mcp: 'Show MCP servers', help: 'List the commands' },
   webAgentNote: 'On the website the agent reads and edits the folder you open, but can\'t run commands or MCP servers: the desktop app can.',
   webNoFolder: 'Opening a folder needs Chrome or Edge on a computer. The desktop app works everywhere.',
   mcpTitle: 'MCP servers',
@@ -248,7 +249,9 @@ export const en = {
   connectorUnavailable: "Not available yet: Google isn't set up on MouseGuide's server.",
   connectorWaiting: 'Finish in your browser, then come back here.',
   skillsTitle: 'Skills',
-  skillsHelp: 'Saved instructions. Type /name at the start of a message to use one, or switch it on for every message.',
+  skillsHelp: 'Saved instructions. Type /name at the start of a message to use one, or switch it on for every message. You can also import SKILL.md files, the format of Claude Code.',
+  importSkill: 'Import SKILL.md files',
+  skillFileBad: 'Couldn’t import {name}: a skill file needs instructions, under 40,000 characters.',
   skillName: 'Name, e.g. email',
   skillInstructions: 'Instructions',
   skillAlways: 'Every message',
@@ -418,6 +421,7 @@ export const fr: typeof en = {
   qaExplain: 'Expliquer ce projet',
   qaExplainText: 'Explique comment ce projet est organisé et comment le lancer.',
   slashHelp: 'Commandes : /init écrit AGENTS.md · /review relit vos modifications · /compact résume la conversation · /undo annule les dernières modifications · /clear recommence · /ask, /edits, /plan, /auto changent les autorisations · /mcp montre les serveurs MCP · /votre-competence utilise une de vos compétences.',
+  slashCommands: { init: 'Écrire AGENTS.md pour ce projet', review: 'Relire vos modifications', compact: 'Résumer la conversation', undo: 'Annuler les dernières modifications', clear: 'Recommencer', ask: 'Demander avant chaque modification', edits: 'Modifier les fichiers sans demander', plan: "Planifier d'abord, sans rien modifier", auto: 'Modifier et lancer des commandes sans demander', mcp: 'Voir les serveurs MCP', help: 'Lister les commandes' },
   webAgentNote: 'Sur le site, l\'agent lit et modifie le dossier que vous ouvrez, mais ne peut pas lancer de commandes ni de serveurs MCP : l\'application de bureau le peut.',
   webNoFolder: 'Ouvrir un dossier demande Chrome ou Edge sur un ordinateur. L\'application de bureau fonctionne partout.',
   mcpTitle: 'Serveurs MCP',
@@ -605,7 +609,9 @@ export const fr: typeof en = {
   connectorUnavailable: "Pas encore disponible : Google n'est pas configuré sur le serveur de MouseGuide.",
   connectorWaiting: 'Terminez dans votre navigateur, puis revenez ici.',
   skillsTitle: 'Compétences',
-  skillsHelp: "Des instructions enregistrées. Tapez /nom au début d'un message pour en utiliser une, ou activez-la pour tous les messages.",
+  skillsHelp: "Des instructions enregistrées. Tapez /nom au début d'un message pour en utiliser une, ou activez-la pour tous les messages. Vous pouvez aussi importer des fichiers SKILL.md, le format de Claude Code.",
+  importSkill: 'Importer des fichiers SKILL.md',
+  skillFileBad: "Impossible d'importer {name} : un fichier de compétence doit contenir des instructions, en moins de 40 000 caractères.",
   skillName: 'Nom, ex. email',
   skillInstructions: 'Instructions',
   skillAlways: 'Tous les messages',
@@ -723,5 +729,7 @@ let chosen: Language = 'auto';
 export const setLanguage = (l: Language) => { chosen = l; };
 const useFrench = () => (chosen === 'auto' ? app.getLocale().toLowerCase().startsWith('fr') : chosen === 'fr');
 export const strings = (): Strings => (useFrench() ? fr : en);
-export const t = (key: string, n?: number): string =>
-  ((strings() as Record<string, string>)[key] ?? key).replace('{n}', String(n ?? ''));
+export const t = (key: string, n?: number): string => {
+  const v = (strings() as unknown as Record<string, unknown>)[key];
+  return (typeof v === 'string' ? v : key).replace('{n}', String(n ?? ''));
+};

@@ -38,7 +38,7 @@ export class CodingBusy extends Error {
 }
 
 // One request to an OpenAI-compatible API, its JSON answer back. Busy (rate limit, outage, timeout) is retried by the user.
-async function post(name: string, url: string, req: unknown, key: string, ms: number) {
+export async function post(name: string, url: string, req: unknown, key: string, ms: number) {
   const res = await fetch(url, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -104,7 +104,7 @@ export async function postCoding(messages: unknown[], keys: { nvidia?: string; d
 // Chat answers when Gemini is overloaded (see fallbackChat in index.ts): OpenAI-compatible APIs on free tiers, tried in
 // order until one answers. `extra` is merged into the request (each API has its own options).
 export interface FastProvider { name: string; url: string; key: string; model: string; extra?: Record<string, unknown> }
-export async function postFast(providers: FastProvider[], messages: unknown[], tools: unknown[], deadline: number) {
+export async function postFast(providers: FastProvider[], messages: unknown[], tools: unknown[] | undefined, deadline: number) {
   let last: unknown = new CodingBusy('no provider');
   for (const p of providers) {
     if (deadline - Date.now() < 10_000) break;

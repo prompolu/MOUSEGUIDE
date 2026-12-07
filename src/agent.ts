@@ -383,12 +383,12 @@ export interface TurnDeps {
   ws: Workspace;
   step: Host['step'];
   save(): void | Promise<void>;
-  userSkills: { name: string; instructions: string }[]; // the skills saved in Settings
+  userSkills: { name: string; instructions: string; description?: string }[]; // the skills saved in Settings
   errorText(e: unknown): string;
 }
 
 export async function contextFor(ws: Workspace, mode: Mode, userSkills: TurnDeps['userSkills']) {
-  const skills = [...await ws.skills().catch(() => []), ...userSkills.map((k) => ({ name: k.name, description: k.instructions.slice(0, 200), body: k.instructions }))];
+  const skills: SkillInfo[] = [...await ws.skills().catch(() => []), ...userSkills.map((k) => ({ name: k.name, description: k.description || k.instructions.slice(0, 200), body: k.instructions }))];
   const context: Context = {
     os: ws.os, folder: ws.root.slice(-200), shell: !!ws.bash, mode, instructions: (await ws.instructions().catch(() => '')).slice(0, 30_000),
     skills: skills.slice(0, 100).map((k) => ({ name: k.name.slice(0, 64), description: k.description.slice(0, 500) })), mcp: ws.mcp?.names() ?? [],
@@ -396,7 +396,8 @@ export async function contextFor(ws: Workspace, mode: Mode, userSkills: TurnDeps
   return { context, skills, tools: toolsFor(!!ws.bash, ws.mcp?.tools() ?? []) };
 }
 
-// The user sends a message: /init and /review become their prompts, /skill-name asks for that skill.
+// The user sends a message: /init and /review become their prompts, and /skill-name sends that skill's instructions with
+// it, so every model follows them (a weaker one might not load the skill itself).
 export async function userTurn(live: Live, text: string, d: TurnDeps) {
   const s = live.state;
   const cmd = text.match(/^\/([a-z0-9-]+)\b\s*([\s\S]*)$/);
@@ -409,7 +410,10 @@ export async function userTurn(live: Live, text: string, d: TurnDeps) {
   try {
     await d.ws.prepare?.();
     const { context, skills, tools } = await contextFor(d.ws, s.mode, d.userSkills);
-    if (cmd && !SLASH_PROMPTS[cmd[1]] && skills.some((k) => k.name === cmd[1])) s.messages[mark - 1] = { role: 'user', text: `${text}\n\n(Load the skill "${cmd[1]}" with the Skill tool first.)`, shown: text };
+    const named = cmd && !SLASH_PROMPTS[cmd[1]] ? skills.find((k) => k.name === cmd[1]) : undefined;
+    if (named) {
+      s.messages[mark - 1] = { role: 'user', text: `${text}\n\nFollow the skill "${named.name}" for this:\n<skill name="${named.name}">\n${named.body}\n</skill>${named.dir ? `\n(This skill's folder: ${named.dir})` : ''}`, shown: text };
+    }
     if (conversationSize(s) > 300_000) await compact(s, hostFor(live, d, skills), tools, context);
     await runTurn(s, hostFor(live, d, skills), tools, () => ({ ...context, mode: s.mode }));
   } catch (e) {

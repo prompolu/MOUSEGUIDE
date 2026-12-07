@@ -347,19 +347,40 @@ export function cleanProfile(v: unknown): Record<string, string> | null {
 // A profile photo from a page: a JPEG, at most 200 KB.
 export const isProfilePhoto = (v: unknown): v is string => typeof v === 'string' && v.startsWith('/9j/') && v.length <= 270_000 && /^[A-Za-z0-9+/=]+$/.test(v);
 
-// ---------- skills: the user's saved instructions ----------
-export interface Skill { id: string; name: string; instructions: string; always: boolean; plugin?: string }
-export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,29}$/;
+// ---------- skills: the user's saved instructions, typed in Settings or imported from a SKILL.md file ----------
+export interface Skill { id: string; name: string; instructions: string; always: boolean; plugin?: string; description?: string }
+export const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+export const MAX_SKILL_TEXT = 40_000; // a whole SKILL.md: most are 5,000-20,000 characters
 export function cleanSkills(v: unknown): Skill[] | null {
-  if (!Array.isArray(v) || v.length > 30) return null;
+  if (!Array.isArray(v) || v.length > 100) return null;
   const out: Skill[] = [];
   for (const k of v) {
     if (!k || typeof k.id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(k.id) || typeof k.name !== 'string' || !SKILL_NAME.test(k.name)
-      || typeof k.instructions !== 'string' || !k.instructions.trim() || k.instructions.length > 2000 || typeof k.always !== 'boolean') return null;
+      || typeof k.instructions !== 'string' || !k.instructions.trim() || k.instructions.length > MAX_SKILL_TEXT || typeof k.always !== 'boolean') return null;
     if (out.some((x) => x.name === k.name)) return null;
-    out.push({ id: k.id, name: k.name, instructions: k.instructions.trim(), always: k.always, ...(typeof k.plugin === 'string' ? { plugin: k.plugin.slice(0, 40) } : {}) });
+    out.push({ id: k.id, name: k.name, instructions: k.instructions.trim(), always: k.always, ...(typeof k.plugin === 'string' ? { plugin: k.plugin.slice(0, 40) } : {}),
+      ...(typeof k.description === 'string' && k.description.trim() ? { description: k.description.trim().slice(0, 500) } : {}) });
   }
   return out;
+}
+// A SKILL.md file (the format of Claude Code and Codex): its header's name and description, then the instructions.
+// The name falls back to the file's (or its folder's) name; null when nothing usable is in it.
+export function skillFromFile(text: string, fileName: string): Omit<Skill, 'id' | 'always'> | null {
+  const m = text.replace(/^\uFEFF/, '').match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+  const lines = (m?.[1] ?? '').split(/\r?\n/);
+  const field = (key: string) => {
+    const i = lines.findIndex((l) => l.startsWith(`${key}:`));
+    if (i < 0) return '';
+    const parts = [lines[i].slice(key.length + 1).trim().replace(/^[>|][-+]?$/, '')];
+    for (const l of lines.slice(i + 1)) { if (!/^\s/.test(l) && l.trim()) break; parts.push(l.trim()); }
+    return parts.join(' ').replace(/\s+/g, ' ').trim().replace(/^(["'])([\s\S]*)\1$/, '$2').trim();
+  };
+  const base = fileName.replace(/\.(md|markdown|txt)$/i, '');
+  const name = (field('name') || base).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64);
+  const instructions = (m ? m[2] : text).trim();
+  if (!SKILL_NAME.test(name) || !instructions || instructions.length > MAX_SKILL_TEXT) return null;
+  const description = field('description').slice(0, 500);
+  return { name, instructions, ...(description ? { description } : {}) };
 }
 // The skills that apply to one message: those switched on, plus any named with /name at its start.
 export function skillsFor(text: string, skills: Skill[]): { name: string; instructions: string }[] {

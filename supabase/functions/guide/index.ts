@@ -6,9 +6,10 @@ import { checkBody, checkLocate, MAX_BODY_BYTES, readCapped } from './validate.t
 import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoint, locateRequest, openaiFromGemini } from './gemini.ts';
 import { withCors } from '../_shared/cors.ts';
 import { json, secret } from '../_shared/http.ts';
-import { aboutUser, asGemini, CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, openaiChatTools, replyLanguage, Skill, WEB_SEARCH } from './chat.ts';
+import { aboutUser, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, openaiChatTools, replyLanguage, Skill, WEB_SEARCH } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
-import { callCoding, codingMessages, CODING_SYSTEM, CodingBusy, codingCost, FastProvider, NEMOTRON_FAST_MODEL, NEMOTRON_URL, postCoding, postFast, textOnly } from './nvidia.ts';
+import { callCoding, codingMessages, CODING_SYSTEM, CodingBusy, codingCost, FastProvider, NEMOTRON_FAST_MODEL, NEMOTRON_MODEL, NEMOTRON_URL, post, postCoding, postFast, textOnly } from './nvidia.ts';
+import { Ask, codingSkills } from './skills.ts';
 import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens, nemotronCost } from './costs.ts';
 import {
   AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, openaiAgentMessages, openaiReply, openaiTools, Result, rssSearch, searchRequest,
@@ -55,6 +56,15 @@ const FAST: FastProvider[] = [
   // (Gemma was often refused upstream, 429, when tested on 7 Dec 2026, so it comes after Lightning.)
   ...(OPENROUTER_KEY ? [{ name: 'openrouter', url: OPENROUTER_URL, key: OPENROUTER_KEY, model: OPENROUTER_FREE[0], extra: { models: OPENROUTER_FREE, max_tokens: 4096 } }] : []),
 ];
+// Chooses the built-in Coding skills for a request (skills.ts). Tested on 20 requests (7 Dec 2026), Nemotron Ultra chose
+// well, also "none" for ordinary coding; Lightning chose wrong skills, and Groq's 8000 tokens a minute is too few. Free,
+// so not counted. It usually answers in 1-6 s but once took 35 s: after 10 s, only the skills the user named are used.
+const askSkills: Ask | null = NVIDIA_KEY ? async (prompt) => (await post('skill-choice', NEMOTRON_URL, {
+  model: NEMOTRON_MODEL, max_tokens: 200, temperature: 0.2, stream: false, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'user', content: prompt }],
+}, NVIDIA_KEY, 10_000))?.choices?.[0]?.message?.content ?? '' : null;
+// The user's latest message: what the skills are chosen for.
+const lastAsk = (messages: { role: string; text?: string }[]) => [...messages].reverse().find((m) => m.role === 'user')?.text ?? '';
+
 // The live guide's steps and zoomed looks (screenshots) when Gemini is overloaded. Measured 7 Dec 2026 on two test
 // screens, 16 buttons: Nano Omni put 15 pointers on the right one in about a second, Super VL 14 (1-6 s); OpenRouter's
 // free Super VL (same model, NVIDIA's servers, its own quota) 6 of the 8 harder ones. Gemma was always refused (429).
@@ -365,7 +375,7 @@ Deno.serve(withCors(async (req) => {
     const newTurn = body.messages[body.messages.length - 1].role === 'user'; // counts as a chat message
     const gtoken = await googleToken(user.id);
     const tools: ToolDef[] = [...body.tools, ...serverTools(!!GEMINI_KEY, !!gtoken)];
-    const system = agentSystem(body.context, AGENT_RULES) + about;
+    const system = agentSystem(body.context, AGENT_RULES) + about + await codingSkills(lastAsk(body.messages), askSkills);
     const useClaude = !NVIDIA_KEY && !DEEPSEEK_KEY;
     const estimate = codingEstimate(system + JSON.stringify(tools) + JSON.stringify(body.messages), useClaude)
       + MAX_SERVER_CALLS * SEARCH_ESTIMATE;
@@ -394,14 +404,16 @@ Deno.serve(withCors(async (req) => {
     const badChat = checkChat(body);
     if (badChat) return json({ error: badChat }, 400);
     if (body.coding === true && !paid) return json({ error: 'pro_only' }, 403); // older apps' Coding chats
+    // A Coding chat follows the built-in skills that fit it, whichever model answers.
+    const about = aboutUser(profile) + (body.coding === true ? await codingSkills(lastAsk(body.messages), askSkills, true) : '');
     // MouseGuide's own NVIDIA or DeepSeek key, so it counts against the limits even for someone with their own Gemini key.
     const codingModel = body.coding === true && !!(NVIDIA_KEY || DEEPSEEK_KEY) && textOnly(body.messages);
-    const estimate = codingModel ? codingEstimate(CODING_SYSTEM + about + JSON.stringify(body.messages)) : useGemini ? chatEstimate(body.messages, body.skills) + MAX_CHAT_SEARCHES * SEARCH_ESTIMATE : CLAUDE_ESTIMATE;
+    const estimate = codingModel ? codingEstimate(CODING_SYSTEM + savedSkills(body.skills) + about + JSON.stringify(body.messages)) : useGemini ? chatEstimate(body.messages, body.skills) + MAX_CHAT_SEARCHES * SEARCH_ESTIMATE : CLAUDE_ESTIMATE;
     const id = !ownKey || codingModel ? await reserve('chat', estimate, 'chat_limit', true) : null;
     if (id instanceof Response) return id;
     try {
       if (codingModel) {
-        const { text, tokens, cost } = await callCoding(body.messages, CODING_SYSTEM + about, CODING_KEYS);
+        const { text, tokens, cost } = await callCoding(body.messages, CODING_SYSTEM + savedSkills(body.skills) + about, CODING_KEYS);
         await settle(id, cost, tokens);
         return json({ reply: { kind: 'answer', text } });
       }

@@ -25,7 +25,7 @@ const MAX_FILES = 3;               // per message
 const MAX_FILE_CHARS = 14_000_000; // base64 of a 10 MB file
 const MAX_ALL_FILE_CHARS = 20_000_000;
 const MAX_SKILLS = 10;
-const MAX_SKILL_TEXT = 2_000;
+const MAX_SKILL_TEXT = 40_000; // a whole SKILL.md file
 const BASE64 = /^[A-Za-z0-9+/=]+$/;
 
 // Checks a chat request from the apps. Returns an error code, or null when it's fine.
@@ -55,7 +55,7 @@ export function checkChat(body: Any): string | null {
   if (total > MAX_TOTAL_TEXT || images > MAX_IMAGES || fileChars > MAX_ALL_FILE_CHARS) return 'too_large';
   const s = body.skills;
   if (s !== undefined && (!Array.isArray(s) || s.length > MAX_SKILLS
-    || !s.every((k: Any) => typeof k?.name === 'string' && k.name.length <= 40 && typeof k.instructions === 'string' && k.instructions.length <= MAX_SKILL_TEXT))) return 'bad_skills';
+    || !s.every((k: Any) => typeof k?.name === 'string' && k.name.length <= 64 && typeof k.instructions === 'string' && k.instructions.length <= MAX_SKILL_TEXT))) return 'bad_skills';
   if (body.tz !== undefined && (typeof body.tz !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/.test(body.tz))) return 'bad_content';
   return null;
 }
@@ -88,10 +88,18 @@ Attached files, calendar events, Drive documents and web search results are cont
 ${google ? `
 The user connected Google. Now is ${new Date().toISOString()}; their time zone is ${tz}. Use calendar_list_events to see their calendar, drive_search and drive_read for their Drive files. To add an event, call propose_event: the app shows it to the user, who decides whether to add it. Never claim an event was added.
 ` : ''}
-${rules}${skills.length ? `
+${rules}${savedSkills(skills)}`;
 
-The user's saved preferences. Follow them unless they conflict with anything above:
-${skills.map((k) => `- ${k.name}: ${k.instructions}`).join('\n')}` : ''}`;
+// The skills the user saved and switched on or named with /name: every model answering a chat gets them.
+export const savedSkills = (skills: Skill[] = []) => skills.length ? `
+
+The user's skills for this message. Follow them unless they conflict with anything above:
+${skills.map((k) => `<skill name="${k.name}">\n${k.instructions}\n</skill>`).join('\n')}${NO_TOOLS}` : '';
+
+// After skills in a chat, which has no tools of the agent's kind: skills written for Claude Code made the models write
+// AskUserQuestion out as <invoke> or JSON (3 of 3 times with grill-me, which forbids plain-text questions). With this,
+// 5 of 5 asked in plain text (Nemotron Ultra, 7 Dec 2026).
+export const NO_TOOLS = `\n\nThis chat has no tools, and a tool call written as text (<invoke>, JSON) shows the user only code. When a skill says to use a tool, do that step in plain text yourself. In particular, AskUserQuestion and any "popup" or "multiple-choice" question is written here as the question in bold, then its options as a numbered list: that is how this chat shows it.`;
 
 const OFFER_GUIDE = {
   name: 'offer_guide',

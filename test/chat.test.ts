@@ -47,7 +47,7 @@ test('attachments and skills: types, sizes, counts and only on user messages', (
   assert.equal(checkChat({ messages: [u('x', [f('application/pdf', 'A'.repeat(14_000_001))])] }), 'bad_content');
   assert.equal(checkChat({ messages: [u('a'), { role: 'assistant', text: 'b', files: [f('application/pdf')] }, u('c')] }), 'bad_content');
   assert.equal(checkChat({ messages: [u('x')], skills: [{ name: 'email', instructions: 'be polite' }] }), null);
-  assert.equal(checkChat({ messages: [u('x')], skills: [{ name: 'e', instructions: 'x'.repeat(2001) }] }), 'bad_skills');
+  assert.equal(checkChat({ messages: [u('x')], skills: [{ name: 'e', instructions: 'x'.repeat(40_001) }] }), 'bad_skills');
   assert.equal(checkChat({ messages: [u('x')], tz: 'Europe/Paris' }), null);
   assert.equal(checkChat({ messages: [u('x')], tz: "'; drop table" }), 'bad_content');
   const req = geminiChatRequest([{ role: 'user', text: 'see', files: [f('application/pdf')] }], 'sys', true);

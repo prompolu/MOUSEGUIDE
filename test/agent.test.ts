@@ -228,6 +228,16 @@ test('a user turn: /init expands, skills load, files change, undo puts them back
   assert.deepEqual(await undo(live, w.fs), []); // nothing more to undo
 });
 
+test('/skill-name sends that skill\'s full text with the message, so any model follows it', async () => {
+  const live = newLive(newState());
+  const d = { ws: ws({}), userSkills: [{ name: 'tone', instructions: 'Be brief.', description: 'Short answers' }], errorText: String, save: () => undefined,
+    step: async () => ({ message: { text: 'Ok.' } }) };
+  await userTurn(live, '/tone explain this', d as never);
+  const first = live.state.messages[0] as { text: string; shown?: string };
+  assert.equal(first.shown, '/tone explain this');
+  assert.match(first.text, /<skill name="tone">\nBe brief\.\n<\/skill>/);
+});
+
 test('a failed first step puts the message back; stop answers a waiting approval', async () => {
   const live = newLive(newState());
   await userTurn(live, 'hello', { ws: ws({}), userSkills: [], errorText: () => 'Busy, try again', save: () => undefined, step: async () => { throw new Error('busy'); } } as never);

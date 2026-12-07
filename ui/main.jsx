@@ -10,6 +10,8 @@ import {
 } from '@mui/material';
 import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
 import { AgentThread, CodingBar, ProChip, ProGate, StopButton } from './coding.jsx';
+import { MAX_SKILL_TEXT, SKILL_NAME, skillFromFile } from '../src/core.ts';
+import BUILT_IN_SKILLS from '../skills/index.json';
 import { AddIcon, ArrowUpwardIcon, AttachFileIcon, ChatIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
 const mg = window.mg;
@@ -494,17 +496,57 @@ function ConnectorsSection({ state, refresh }) {
   );
 }
 
+// The "/" menu, as in Claude Code: while the first word is typed, the commands (in Coding) and skills it can be,
+// names that start with it first. Built-in skills are the server's Coding skills (skills/ in the repository).
+function slashItems(q, coding, skills) {
+  const typed = q.match(/^\/([a-z0-9-]*)$/)?.[1];
+  if (typed === undefined) return [];
+  const all = [
+    ...(coding ? Object.entries(S.slashCommands).map(([name, desc]) => ({ name, desc })) : []),
+    ...skills.map((k) => ({ name: k.name, desc: k.description || k.instructions })),
+    ...(coding ? BUILT_IN_SKILLS.map((k) => ({ name: k.name, desc: k.description })) : []),
+  ];
+  const seen = new Set(), list = all.filter((x) => !seen.has(x.name) && seen.add(x.name));
+  return [...list.filter((x) => x.name.startsWith(typed)), ...list.filter((x) => !x.name.startsWith(typed) && x.name.includes(typed))].slice(0, 8);
+}
+
+function SlashMenu({ items, sel, pick }) {
+  return (
+    <Box component="ul" id="slashMenu" role="listbox" aria-label="/" sx={{ listStyle: 'none', m: 0, p: '6px', borderBottom: 1, borderColor: 'divider', maxHeight: 300, overflowY: 'auto' }}>
+      {items.map((x, i) => (
+        <Box component="li" key={x.name} id={`slash-${i}`} role="option" aria-selected={i === sel} onMouseDown={(e) => { e.preventDefault(); pick(x); }}
+          sx={{ display: 'flex', gap: 1.5, alignItems: 'baseline', p: '6px 12px', borderRadius: '12px', cursor: 'pointer', bgcolor: i === sel ? 'action.selected' : 'transparent', '&:hover': { bgcolor: 'action.hover' } }}>
+          <Typography component="span" sx={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13, flex: 'none' }}>/{x.name}</Typography>
+          <Typography component="span" variant="body2" color="text.secondary" noWrap sx={{ minWidth: 0 }}>{x.desc}</Typography>
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
 function SkillsSection({ state, saveSkills }) {
   const skills = state.skills ?? [];
   const [name, setName] = useState(''), [text, setText] = useState(''), [always, setAlways] = useState(false), [msg, setMsg] = useState('');
   const add = async (e) => {
     e.preventDefault();
     const n = name.trim().toLowerCase().replace(/^\//, ''), instructions = text.trim();
-    if (!/^[a-z0-9][a-z0-9-]{0,29}$/.test(n) || !instructions) return setMsg(S.skillInvalid);
+    if (!SKILL_NAME.test(n) || !instructions) return setMsg(S.skillInvalid);
     if (skills.some((k) => k.name === n)) return setMsg(S.skillTaken);
     const r = await saveSkills([...skills, { id: newId(), name: n, instructions, always }]);
     if (!r?.ok) return setMsg(S.skillInvalid);
     setName(''); setText(''); setAlways(false); setMsg('');
+  };
+  // SKILL.md files: a skill with the same name is replaced (its switch is kept), like installing it again.
+  const importFiles = async (files) => {
+    let next = skills, bad = [];
+    for (const f of files) {
+      const k = f.size <= 4 * MAX_SKILL_TEXT ? skillFromFile(await f.text(), f.name) : null;
+      if (!k) { bad.push(f.name); continue; }
+      const old = next.find((x) => x.name === k.name);
+      next = old ? next.map((x) => (x === old ? { id: old.id, always: old.always, ...k } : x)) : [...next, { id: newId(), always: false, ...k }];
+    }
+    if (next !== skills && !(await saveSkills(next))?.ok) bad = files.map((f) => f.name);
+    setMsg(bad.map((b) => S.skillFileBad.replace('{name}', b)).join(' '));
   };
   return (
     <Section id="skillsSection" title={S.skillsTitle} i={0}>
@@ -513,7 +555,7 @@ function SkillsSection({ state, saveSkills }) {
         {skills.length ? skills.map((k, i) => (
           <Stack component="li" key={k.id} direction="row" sx={{ gap: 2, alignItems: "flex-start", justifyContent: "space-between", py: 1.2, borderTop: 1, borderColor: 'divider', ...enter(i) }}>
             <div><Typography sx={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13 }}>/{k.name}</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{k.instructions}</Typography></div>
+              <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{k.description || k.instructions}</Typography></div>
             <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
               <FormControlLabel control={<Switch checked={k.always} onChange={(e) => saveSkills(skills.map((x) => (x.id === k.id ? { ...x, always: e.target.checked } : x)))} slotProps={{ input: { 'aria-label': `${S.skillAlways}: /${k.name}` } }} />} label={S.skillAlways} />
               <Button className="btn danger" variant="outlined" color="error" onClick={() => saveSkills(skills.filter((x) => x.id !== k.id))}>{S.deleteSkill}</Button>
@@ -522,10 +564,14 @@ function SkillsSection({ state, saveSkills }) {
         )) : <Typography component="li" color="text.secondary" variant="body2">{S.noSkills}</Typography>}
       </Box>
       <Stack component="form" id="skillForm" onSubmit={add} sx={{ gap: 1.5 }}>
-        <TextField id="skillName" label={S.skillName} value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 30, spellCheck: false, autoComplete: 'off' } }} />
-        <TextField id="skillText" label={S.skillInstructions} multiline minRows={3} value={text} onChange={(e) => setText(e.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }} />
+        <TextField id="skillName" label={S.skillName} value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 64, spellCheck: false, autoComplete: 'off' } }} />
+        <TextField id="skillText" label={S.skillInstructions} multiline minRows={3} maxRows={14} value={text} onChange={(e) => setText(e.target.value)} slotProps={{ htmlInput: { maxLength: MAX_SKILL_TEXT } }} />
         <FormControlLabel control={<Switch id="skillAlways" checked={always} onChange={(e) => setAlways(e.target.checked)} />} label={<span id="skillAlwaysLabel">{S.skillAlways}</span>} />
-        <div><Button id="addSkill" className="btn" type="submit" variant="contained" color="secondary">{S.addSkill}</Button></div>
+        <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
+          <Button id="addSkill" className="btn" type="submit" variant="contained" color="secondary">{S.addSkill}</Button>
+          <Button id="importSkill" className="btn" variant="outlined" color="secondary" onClick={() => { const i = document.getElementById('skillFile'); i.value = ''; i.click(); }}>{S.importSkill}</Button>
+          <input type="file" id="skillFile" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden onChange={(e) => importFiles([...e.target.files])} />
+        </Stack>
         <Typography id="skillMsg" role="alert" variant="body2" color="error">{msg}</Typography>
       </Stack>
     </Section>
@@ -1164,6 +1210,7 @@ function App() {
   const [cat, setCat] = useState('account');
   const [menuOpen, setMenuOpen] = useState(false);
   const [question, setQuestion] = useState('');
+  const [slash, setSlash] = useState({ sel: 0, off: false });
   const [share, setShare] = useState(false);
   const [coding, setCoding] = useState(false); // the Coding section: its conversations go to the coding agent
   const [folder, setFolder] = useState(() => (web ? null : localStorage.getItem('mg.codingFolder'))); // for the next Coding conversation
@@ -1306,6 +1353,9 @@ function App() {
   const openConv = async (id) => { setCoding(!!state.conversations.find((c) => c.id === id)?.coding); setMenuOpen(false); seen.current = { id: null, n: 0 }; open(id); setQuestion(''); await refresh(); go('home'); };
   const newChat = () => { open(null); setThread(null); setQuestion(''); setShare(false); refresh(); go('home'); };
   const shareClick = async () => { if (!share && mg.beforeShare && !(await mg.beforeShare())) return; setShare(!share); };
+  const slashList = slashItems(question, coding, state?.skills ?? []); // cheap, and after an early return: no hook
+  const slashOn = slashList.length > 0 && !slash.off;
+  const pickSlash = (x) => { setQuestion(`/${x.name} `); setSlash({ sel: 0, off: true }); document.getElementById('question')?.focus(); };
   const fill = (t) => { setQuestion(t); setTimeout(() => { const q = document.getElementById('question'); q?.focus(); q?.setSelectionRange(t.length, t.length); }, 0); };
   // Switching between Chat and Coding starts a fresh page in that section; the same button again keeps the open one.
   const section = (code) => { if (code !== coding) { setCoding(code); open(null); setThread(null); setQuestion(''); setShare(false); } go('home', null, true); };
@@ -1382,9 +1432,20 @@ function App() {
           <Box component="form" id="compose" className={hide(!locked)} onSubmit={send}
             sx={{ borderRadius: '24px', ...glass(mode), bgcolor: COLORS[mode].box, flex: 'none', transition: 'border-color .2s, box-shadow .2s',
               '&:focus-within': { borderColor: 'secondary.main', boxShadow: `0 0 0 3px ${mode === 'dark' ? 'rgba(163,201,168,.18)' : 'rgba(63,107,74,.14)'}` }, ...enter(4, 'rise', 450) }}>
+            {slashOn && <SlashMenu items={slashList} sel={slash.sel} pick={pickSlash} />}
             <Stack direction="row" sx={{ alignItems: 'flex-end', gap: 0.5, p: '6px 6px 6px 18px' }}>
-              <InputBase id="question" multiline maxRows={7} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder={coding ? S.codingPlaceholder : S.homePlaceholder}
-                inputProps={{ 'aria-label': S.homeSub }} sx={{ flex: 1, fontSize: { xs: 16, md: 14.5 }, py: '8px', '& textarea::placeholder': { color: 'text.secondary', opacity: 1 } }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+              <InputBase id="question" multiline maxRows={7} value={question} onChange={(e) => { setQuestion(e.target.value); setSlash({ sel: 0, off: false }); }} placeholder={coding ? S.codingPlaceholder : S.homePlaceholder}
+                inputProps={{ 'aria-label': S.homeSub, 'aria-controls': slashOn ? 'slashMenu' : undefined, 'aria-activedescendant': slashOn ? `slash-${slash.sel}` : undefined }}
+                sx={{ flex: 1, fontSize: { xs: 16, md: 14.5 }, py: '8px', '& textarea::placeholder': { color: 'text.secondary', opacity: 1 } }} onKeyDown={(e) => {
+                  if (slashOn) {
+                    const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+                    if (d) { e.preventDefault(); setSlash({ sel: (slash.sel + d + slashList.length) % slashList.length, off: false }); return; }
+                    if (e.key === 'Escape') { e.preventDefault(); setSlash({ ...slash, off: true }); return; }
+                    // Tab, or Enter before the name is complete, fills it in; Enter on a complete one sends it.
+                    if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && question !== `/${slashList[slash.sel].name}`)) { e.preventDefault(); pickSlash(slashList[slash.sel]); return; }
+                  }
+                  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+                }} />
               {!agentOn && <><Tooltip title={S.attach}><IconButton id="attach" aria-label={S.attach} sx={{ color: 'text.secondary' }} onClick={() => { const i = document.getElementById('attachFile'); i.value = ''; i.click(); }}>{<AttachFileIcon sx={{ fontSize: 18 }} />}</IconButton></Tooltip>
               <Tooltip title={S.shareScreen}>
                 <IconButton id="share" aria-label={S.shareScreen} aria-pressed={share} onClick={shareClick}

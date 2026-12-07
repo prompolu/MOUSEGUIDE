@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList, cleanProfile, isProfilePhoto, conversationSummary, guideStarMask } from '../src/core.ts';
+import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList, cleanProfile, isProfilePhoto, conversationSummary, guideStarMask, skillFromFile, cleanSkills } from '../src/core.ts';
 
 test('fitSize keeps aspect and limits', () => {
   assert.deepEqual(fitSize(1920, 1080), { width: 1280, height: 720 });
@@ -271,4 +271,14 @@ test('guideStarMask draws the Guide Star: solid petals, empty corners, the same 
   assert.equal(at(n - 1, n - 1), 0);
   assert.equal(at(19, 8), 255); // inside the top petal
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) assert.ok(Math.abs(at(x, y) - at(n - 1 - y, x)) <= 16, `${x},${y}`);
+});
+
+test('a SKILL.md file becomes a saved skill: header name and description, the rest as instructions', () => {
+  assert.deepEqual(skillFromFile('---\nname: Grill Me\ndescription: >-\n  Interview the user\n  about a plan.\n---\n\nAsk one question at a time.\n', 'SKILL.md'),
+    { name: 'grill-me', instructions: 'Ask one question at a time.', description: 'Interview the user about a plan.' });
+  assert.deepEqual(skillFromFile('Just do it well.', 'my-style.md'), { name: 'my-style', instructions: 'Just do it well.' }); // no header
+  assert.equal(skillFromFile('---\nname: x\n---\n', 'a.md'), null); // no instructions
+  assert.equal(skillFromFile('x'.repeat(40_001), 'big.md'), null);
+  const k = { id: 'a1', always: false, ...skillFromFile('---\nname: big\n---\n' + 'y'.repeat(30_000), 'a.md')! };
+  assert.equal(cleanSkills([k])?.[0].instructions.length, 30_000); // a long skill can be saved
 });
