@@ -8,3 +8,6 @@ regexes = [
   '''sb_publishable_[A-Za-z0-9_-]+''',  # Supabase publishable key: ships inside the app, protected by row-level security
   '''AIzaSyD-abcdefghijklmnopqrstuvwxyz12345''',  # fake key in a unit test
 ]
+# Third-party security tutorials copied as Coding skills: their example JWTs, AWS's documented sample keys and
+# "Authorization:" lines are placeholders (checked 7 Dec 2026). Our own code is still scanned.
+paths = ['''^skills/cybersecurity/[^/]+/SKILL\.md$''']

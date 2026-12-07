@@ -170,7 +170,7 @@ const server = http.createServer((req, res) => {
     await main.evaluate((f) => window.mg.invoke('chat:send', { id: null, text: 'hi', share: false, files: f }).catch(() => null), files);
   }
   check('forbidden attachments are refused before anything is sent', seen.filter((x) => x.url.startsWith('/functions/v1/guide')).length === nGuide);
-  for (const skills of [[{ id: 'a', name: 'Bad Name', instructions: 'x', always: false }], [{ id: 'a', name: 'ok', instructions: 'x'.repeat(2001), always: false }], 'x', Array(31).fill(null)]) {
+  for (const skills of [[{ id: 'a', name: 'Bad Name', instructions: 'x', always: false }], [{ id: 'a', name: 'ok', instructions: 'x'.repeat(40_001), always: false }], 'x', Array(31).fill(null)]) {
     await main.evaluate((k) => window.mg.invoke('settings:set', { key: 'skills', value: k }), skills);
   }
   check('malformed skills are refused', (await main.evaluate(() => window.mg.invoke('app:state'))).skills.length === 0);
