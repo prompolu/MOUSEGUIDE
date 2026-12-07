@@ -126,6 +126,9 @@ export function useDark() {
 }
 
 const GLOBAL = (theme) => ({
+  // The browser draws native parts (select lists, scrollbars) in this scheme: without it, a dark page forced over a
+  // light system got white select lists with white text.
+  ':root': { colorScheme: theme.palette.mode },
   '.hidden': { display: 'none !important' },
   '.sr-only': { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' },
   ':focus-visible': { outline: `2px solid ${theme.palette.secondary.main}`, outlineOffset: 2 },
