@@ -3,7 +3,7 @@
 import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { checkBody, checkLocate, MAX_BODY_BYTES, readCapped } from './validate.ts';
-import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoint, locateRequest } from './gemini.ts';
+import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoint, locateRequest, openaiFromGemini } from './gemini.ts';
 import { withCors } from '../_shared/cors.ts';
 import { json, secret } from '../_shared/http.ts';
 import { aboutUser, asGemini, CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, openaiChatTools, replyLanguage, Skill, WEB_SEARCH } from './chat.ts';
@@ -46,13 +46,23 @@ const CODING_KEYS = { nvidia: NVIDIA_KEY, deepseek: DEEPSEEK_KEY };
 // Answer the chat when Gemini is overloaded, in this order (free tiers; see fallbackChat). GROQ_MODEL overrides the model.
 const GROQ_KEY = await key('GROQ_API_KEY');
 const OPENROUTER_KEY = await key('OPENROUTER_API_KEY');
+const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const OPENROUTER_FREE = ['nvidia/nemotron-3.5-lightning:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
 const FAST: FastProvider[] = [
   ...(GROQ_KEY ? [{ name: 'groq', url: 'https://api.groq.com/openai/v1/chat/completions', key: GROQ_KEY, model: Deno.env.get('GROQ_MODEL') ?? 'openai/gpt-oss-120b', extra: { max_tokens: 4096 } }] : []),
   ...(NVIDIA_KEY ? [{ name: 'nemotron', url: NEMOTRON_URL, key: NVIDIA_KEY, model: NEMOTRON_FAST_MODEL, extra: { chat_template_kwargs: { enable_thinking: false } } }] : []),
   // OpenRouter tries `models` in order. Only ":free" models, which cost nothing, even if credit is added later.
   // (Gemma was often refused upstream, 429, when tested on 7 Dec 2026, so it comes after Lightning.)
-  ...(OPENROUTER_KEY ? [{ name: 'openrouter', url: 'https://openrouter.ai/api/v1/chat/completions', key: OPENROUTER_KEY, model: OPENROUTER_FREE[0], extra: { models: OPENROUTER_FREE, max_tokens: 4096 } }] : []),
+  ...(OPENROUTER_KEY ? [{ name: 'openrouter', url: OPENROUTER_URL, key: OPENROUTER_KEY, model: OPENROUTER_FREE[0], extra: { models: OPENROUTER_FREE, max_tokens: 4096 } }] : []),
+];
+// The live guide's steps and zoomed looks (screenshots) when Gemini is overloaded. Measured 7 Dec 2026 on two test
+// screens, 16 buttons: Nano Omni put 15 pointers on the right one in about a second, Super VL 14 (1-6 s); OpenRouter's
+// free Super VL (same model, NVIDIA's servers, its own quota) 6 of the 8 harder ones. Gemma was always refused (429).
+const VISION_OPTS = { tool_choice: 'required', max_tokens: 1024, temperature: 0.2 };
+const VISION: FastProvider[] = [
+  ...(NVIDIA_KEY ? ['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', 'nvidia/nemotron-3.5-super-vl-120b-a12b'].map((model) => (
+    { name: model.split('/')[1], url: NEMOTRON_URL, key: NVIDIA_KEY, model, extra: { ...VISION_OPTS, chat_template_kwargs: { enable_thinking: false } } })) : []),
+  ...(OPENROUTER_KEY ? [{ name: 'openrouter-vl', url: OPENROUTER_URL, key: OPENROUTER_KEY, model: 'nvidia/nemotron-3.5-super-vl:free', extra: VISION_OPTS }] : []),
 ];
 
 // Safety rules shared by both AIs.
@@ -169,6 +179,17 @@ async function fallbackChat(messages: ChatMessage[], skills: Skill[], userId: st
   }
   return { reply: { kind: 'answer' as const, text: '' }, ...spent };
 }
+
+// Sends a guide step or zoomed look to Gemini; when it's overloaded, a VISION model answers in Gemini's shape (not with
+// the user's own key: their use isn't counted). If those fail too, it's still "busy".
+const askVision = (ownKey: string | null, deadline: number) => async (req: unknown) => {
+  try { return await callGemini(req, ownKey ?? GEMINI_KEY!, GEMINI_MODEL); } catch (e) {
+    if (!(e instanceof GeminiBusy) || ownKey || !VISION.length || deadline - Date.now() < 20_000) throw e;
+    console.warn('guide busy, answered by a vision fallback:', e.message.slice(0, 200));
+    const { messages, tools } = openaiFromGemini(req);
+    try { return asGemini(await postFast(VISION, messages, tools, deadline)); } catch { throw e; }
+  }
+};
 
 // Returns the reply, and the tokens and cost (µ$) of every round, which count against the user's limits.
 async function chatReply(messages: ChatMessage[], ownKey: string | null, skills: Skill[], userId: string, tz: string, about: string) {
@@ -427,7 +448,7 @@ Deno.serve(withCors(async (req) => {
     const id = ownKey ? null : await reserve('guide', GEMINI_ESTIMATE, 'daily_limit');
     if (id instanceof Response) return id;
     try {
-      const data = await callGemini(locateRequest(body.target, body.goal, body.image), ownKey ?? GEMINI_KEY!, GEMINI_MODEL);
+      const data = await askVision(ownKey, started + 140_000)(locateRequest(body.target, body.goal, body.image));
       await settle(id, geminiCost(data?.usageMetadata), Number(data?.usageMetadata?.totalTokenCount) || 0);
       return json({ point: locatedPoint(data) });
     } catch (e) {
@@ -464,7 +485,7 @@ Deno.serve(withCors(async (req) => {
 
   try {
     const { tokens, cost, ...message } = useGemini
-      ? await askGemini(body.messages, GEMINI_SYSTEM + about, ownKey ?? GEMINI_KEY!, GEMINI_MODEL)
+      ? await askGemini(body.messages, GEMINI_SYSTEM + about, askVision(ownKey, started + 140_000))
       : await askClaude(body.messages, about);
     await settle(id, cost, tokens);
     // Gemini only looks at the latest screenshot, so the app can stop re-sending the older ones.

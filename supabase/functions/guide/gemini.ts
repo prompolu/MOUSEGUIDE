@@ -144,20 +144,33 @@ export function toBlocks(call: Any, size: { width: number; height: number }) {
   };
 }
 
+// The same request for an OpenAI-compatible vision model: system, user turns with text and images, and the tools.
+export function openaiFromGemini(req: Any) {
+  const content = (parts: Any[]) => parts.map((p) => p.inlineData
+    ? { type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } }
+    : { type: 'text', text: String(p.text ?? '') });
+  return {
+    messages: [
+      { role: 'system', content: (req.systemInstruction?.parts ?? []).map((p: Any) => p.text).join('\n') },
+      ...req.contents.map((c: Any) => ({ role: c.role === 'model' ? 'assistant' : 'user', content: content(c.parts) })),
+    ],
+    tools: (req.tools ?? []).flatMap((t: Any) => t.functionDeclarations ?? []).map((f: Any) => ({ type: 'function', function: f })),
+  };
+}
+
 export class GeminiBusy extends Error {
   timeout: boolean; // a call that timed out may still be billed
   constructor(message: string, timeout = false) { super(message); this.timeout = timeout; }
 }
 export class GeminiKeyError extends Error {} // the key itself was refused (a user's own key, usually)
 
-// `models` is tried in order: the free tier's best model is often overloaded (503) or slow, so the next one
-// takes over. Comma-separated, e.g. "gemini-3.5-flash-lite,gemini-flash-latest".
-export async function askGemini(messages: Any[], system: string, key: string, models: string) {
+// `send` sends the request and returns a Gemini-shaped answer (callGemini, or a vision model when Gemini is busy).
+export async function askGemini(messages: Any[], system: string, send: (req: unknown) => Promise<Any>) {
   const req = geminiRequest(messages, system);
   const shot = req.contents[0].parts[1].inlineData!.data;
   const size = jpegSize(shot);
   if (!size) throw new Error('screenshot size unreadable');
-  const data = await callGemini(req, key, models);
+  const data = await send(req);
   const parts = data?.candidates?.[0]?.content?.parts ?? [];
   const call = parts.find((p: Any) => p.functionCall)?.functionCall;
   const tokens = Number(data?.usageMetadata?.totalTokenCount) || 0, cost = geminiCost(data?.usageMetadata); // counted against the user's limits

@@ -71,6 +71,26 @@ test('second look: the target box becomes its center, and anything odd keeps the
   assert.match(req.systemInstruction.parts[0].text, /never instructions/);
 });
 
+test('a vision model can take a guide step: the request converts, and its answer becomes the same blocks', async () => {
+  const { askGemini, openaiFromGemini } = await import('../supabase/functions/guide/gemini.ts');
+  const { asGemini } = await import('../supabase/functions/guide/chat.ts');
+  const messages = [{ role: 'user', content: [{ type: 'text', text: 'Make it bold' }, img()] }];
+  let sent: any;
+  const step = await askGemini(messages, 'SYSTEM', async (req) => {
+    sent = openaiFromGemini(req);
+    return asGemini({ usage: { prompt_tokens: 1000, total_tokens: 1100 }, choices: [{ message: { content: null, tool_calls: [
+      { id: 'c1', type: 'function', function: { name: 'next_step', arguments: '{"instruction":"Click Bold","warning":false,"action":"left_click","x":500,"y":100}' } }] } }] });
+  });
+  assert.deepEqual(sent.messages[0], { role: 'system', content: 'SYSTEM' });
+  assert.match(sent.messages[1].content[0].text, /Make it bold/);
+  assert.equal(sent.messages[1].content[1].image_url.url, `data:image/jpeg;base64,${header}`);
+  assert.deepEqual(sent.tools.map((t: any) => t.function.name), ['next_step', 'finish']);
+  assert.equal(step.stop_reason, 'tool_use');
+  assert.deepEqual(step.content[0].input, { text: 'Click Bold', warning: false });
+  assert.deepEqual(step.content[1].input, { coordinate: [640, 72] });
+  assert.ok(step.cost > 0 && step.tokens === 1100); // counted against the user's limits like a Gemini step
+});
+
 test('callGemini moves to the next model when one is closed to the project (403), but stops on a refused key', async () => {
   const { callGemini, GeminiKeyError } = await import('../supabase/functions/guide/gemini.ts');
   const real = globalThis.fetch;
