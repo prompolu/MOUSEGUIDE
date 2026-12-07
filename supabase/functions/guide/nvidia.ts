@@ -53,29 +53,52 @@ async function post(name: string, url: string, req: unknown, key: string, ms: nu
 export const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
 export const DEEPSEEK_MODEL = 'deepseek-v4-pro';
 
-// Nemotron on NVIDIA's free credits first; DeepSeek V4 Pro (paid) once those run out, or when NVIDIA is busy or down.
-// A long, reasoned answer can take a while and the function stops at 150 s, so a slow Nemotron failure isn't retried.
+// An agent step must end well inside the function's time limit: a worker is stopped 150 s after it started, which can
+// be before this request's 150 s. Ultra writes about 47 tokens a second (measured 7 Dec 2026), so a whole web page in
+// one step took 2-4 minutes and failed, whatever the prompt said about writing in parts. So Ultra answers a step
+// briefly, without thinking; a longer answer (usually a whole file) is written by Lightning, NVIDIA's fast model on
+// the same free key (that page: 349 lines in 15 s).
+export const NEMOTRON_FAST_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
+export const AGENT_ULTRA_TOKENS = 2048;
+export const AGENT_MAX_TOKENS = 8192;
+const AGENT_MS = 105_000;
+
 // tools: OpenAI-style tool definitions (the Coding agent).
 export async function postCoding(messages: unknown[], keys: { nvidia?: string; deepseek?: string }, tools?: unknown[]) {
   const start = Date.now();
-  if (keys.nvidia) {
+  const budget = tools ? AGENT_MS : 140_000, left = () => budget - (Date.now() - start);
+  const nemotron = (model: string, max_tokens: number, ms: number) => post('nemotron', NEMOTRON_URL, {
+    model, max_tokens, temperature: 0.6, stream: false,
+    chat_template_kwargs: { enable_thinking: !tools }, // a chat answer reasons first; an agent step must be quick
+    messages, ...(tools ? { tools } : {}),
+  }, keys.nvidia!, ms);
+  if (keys.nvidia && tools) {
     try {
-      return { provider: 'nemotron' as const, data: await post('nemotron', NEMOTRON_URL, {
-        model: NEMOTRON_MODEL, max_tokens: 16000, temperature: 0.6, stream: false,
-        chat_template_kwargs: { enable_thinking: true }, // reasons before answering: what coding and hard tasks need
-        messages, ...(tools ? { tools } : {}),
-      }, keys.nvidia, 140_000) };
+      const data = await nemotron(NEMOTRON_MODEL, AGENT_ULTRA_TOKENS, 50_000);
+      if (data?.choices?.[0]?.finish_reason !== 'length') return { provider: 'nemotron' as const, data };
+    } catch (e) { console.warn('nemotron ultra failed, using lightning:', (e as Error).message); }
+    try {
+      return { provider: 'nemotron' as const, data: await nemotron(NEMOTRON_FAST_MODEL, AGENT_MAX_TOKENS, left()) };
+    } catch (e) {
+      if (!keys.deepseek || left() < 30_000) throw e;
+      console.warn('nemotron failed, using deepseek:', (e as Error).message);
+    }
+  } else if (keys.nvidia) {
+    // Nemotron on NVIDIA's free credits first; DeepSeek V4 Pro (paid) once those run out, or when NVIDIA is busy or
+    // down. A long, reasoned answer can take a while, so a slow Nemotron failure isn't retried.
+    try {
+      return { provider: 'nemotron' as const, data: await nemotron(NEMOTRON_MODEL, 16000, budget) };
     } catch (e) {
       if (!keys.deepseek || Date.now() - start > 30_000) throw e;
       console.warn('nemotron failed, using deepseek:', (e as Error).message);
     }
   }
   return { provider: 'deepseek' as const, data: await post('deepseek', DEEPSEEK_URL, {
-    model: DEEPSEEK_MODEL, max_tokens: 16000, stream: false, messages,
+    model: DEEPSEEK_MODEL, max_tokens: tools ? AGENT_MAX_TOKENS : 16000, stream: false, messages,
     // With tools, DeepSeek's thinking mode refuses (400) a conversation that doesn't send back all its earlier
     // reasoning, which the app doesn't keep: so the agent runs without it.
     ...(tools ? { tools, thinking: { type: 'disabled' } } : {}),
-  }, keys.deepseek!, 140_000 - (Date.now() - start)) };
+  }, keys.deepseek!, left()) };
 }
 
 // What a Coding answer cost, in µ$ (see costs.ts). `fresh`: tokens of the newest part of the conversation.

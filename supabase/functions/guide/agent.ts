@@ -76,6 +76,7 @@ export function agentSystem(c: AgentContext, rules: string): string {
 How you work:
 - Explore before you change: find the relevant files (Glob, Grep), read them, then make focused changes in the project's own style. Read a file before you edit it.
 - Use Edit for changes to existing files and Write for new files. Paths are relative to the project folder.
+- Write a very long file (over about 500 lines) in parts: Write the first part, then add the rest with Edit. A reply that is too long is cut off and lost.
 - ${c.shell ? 'After a change, run the project\'s tests, build or linter when there are some, and fix what you broke.' : 'There is no terminal here (MouseGuide on the web): you cannot run commands. When something needs to be run, tell the user the exact command.'}
 - For work with three or more steps, keep a TodoWrite list up to date.
 - Call independent tools together in one step. Never claim a result you didn't see; if something fails, read the error and fix the cause.
@@ -108,7 +109,7 @@ export function claudeReply(content: Any[], stop: string | null): { text: string
   let text = raw.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
   if (stop === 'max_tokens') {
     // A tool call cut off in the middle is incomplete: drop it and say so.
-    return { text: `${text}\n\n[The reply was cut off because it was too long.]`.trim(), calls: [], raw: raw.filter((b) => b.type !== 'tool_use') };
+    return { text: `${text}\n\n[The reply was cut off because it was too long. Say "continue" to have it written in smaller parts.]`.trim(), calls: [], raw: raw.filter((b) => b.type !== 'tool_use') };
   }
   if (stop === 'refusal') text = '';
   const calls = raw.filter((b) => b.type === 'tool_use').map((b) => ({ id: String(b.id), name: String(b.name), input: isObj(b.input) ? b.input : {} }));
@@ -133,7 +134,7 @@ export function openaiReply(data: Any, newId: () => string): { text: string; cal
   const choice = data?.choices?.[0];
   const text = String(choice?.message?.content ?? '').replace(/^[\s\S]*<\/think>/, '').trim();
   // A tool call cut off in the middle is incomplete: drop it and say so.
-  if (choice?.finish_reason === 'length') return { text: `${text}\n\n[The reply was cut off because it was too long.]`.trim(), calls: [] };
+  if (choice?.finish_reason === 'length') return { text: `${text}\n\n[The reply was cut off because it was too long. Say "continue" to have it written in smaller parts.]`.trim(), calls: [] };
   const calls = (Array.isArray(choice?.message?.tool_calls) ? choice.message.tool_calls : [])
     .filter((c: Any) => TOOL_NAME.test(c?.function?.name ?? ''))
     .map((c: Any) => {
