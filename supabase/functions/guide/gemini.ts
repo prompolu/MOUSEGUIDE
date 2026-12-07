@@ -168,26 +168,33 @@ export async function askGemini(messages: Any[], system: string, key: string, mo
 // One generateContent call, trying each model in turn. On the free tier every model has its own daily quota, so
 // when one is used up (429), overloaded (503), slow, retired (404), not open to this project (403) or rejects an
 // option (400), the next one answers. A refused key stops at once: the next model would refuse it too.
-export async function callGemini(req: unknown, key: string, models: string): Promise<Any> {
-  let last = 'no model';
-  let busy = false, timedOut = false;
-  for (const model of models.split(',').map((m) => m.trim()).filter(Boolean)) {
-    let res: Response;
-    try {
-      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify(req),
-        signal: AbortSignal.timeout(25_000),
-      });
-    } catch { busy = timedOut = true; last = `${model}: timeout`; continue; }
-    if (res.ok) return res.json();
-    const text = (await res.text()).slice(0, 300);
-    if ([400, 401, 403].includes(res.status) && /api[_ ]?key/i.test(text)) throw new GeminiKeyError('gemini key rejected');
-    if (res.status === 429 || res.status === 503) busy = true;
-    last = `${model}: ${res.status} ${text}`;
-    if (![400, 403, 404, 429, 500, 503].includes(res.status)) break;
+// Google's "high demand" 503 passes in seconds: when every model answered only that, the list is tried once more.
+export async function callGemini(req: unknown, key: string, models: string, retryMs = 2_000): Promise<Any> {
+  const tried: string[] = []; // every model's status, for the log
+  let busy = false, timedOut = false, overloaded = 0;
+  const list = models.split(',').map((m) => m.trim()).filter(Boolean);
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass) { if (overloaded < list.length) break; await new Promise((r) => setTimeout(r, retryMs)); overloaded = 0; }
+    for (const model of list) {
+      let res: Response;
+      try {
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify(req),
+          signal: AbortSignal.timeout(25_000),
+        });
+      } catch { busy = timedOut = true; tried.push(`${model}: timeout`); continue; }
+      if (res.ok) return res.json();
+      const text = (await res.text()).slice(0, 300);
+      if ([400, 401, 403].includes(res.status) && /api[_ ]?key/i.test(text)) throw new GeminiKeyError('gemini key rejected');
+      if (res.status === 429 || res.status === 503) busy = true;
+      if (res.status === 503) overloaded++;
+      tried.push(`${model}: ${res.status} ${(text.match(/"message":\s*"([^"]*)/)?.[1] ?? text).slice(0, 120)}`);
+      if (![400, 403, 404, 429, 500, 503].includes(res.status)) { pass = 2; break; }
+    }
   }
+  const last = tried.join('; ') || 'no model';
   if (busy) throw new GeminiBusy(`gemini busy (${last})`, timedOut);
   throw new Error(`gemini failed (${last})`);
 }

@@ -86,6 +86,22 @@ test('callGemini moves to the next model when one is closed to the project (403)
     globalThis.fetch = (async (url: string) => { asked.push(String(url)); return new Response('API key not valid', { status: 400 }); }) as typeof fetch;
     await assert.rejects(callGemini({}, 'k', 'a,b'), GeminiKeyError);
     assert.equal(asked.length, 1);
+    // Every model overloaded (503): the list is tried once more, and that answer is used.
+    asked.length = 0;
+    globalThis.fetch = (async (url: string) => {
+      asked.push(String(url).match(/models\/([^:]+)/)![1]);
+      return asked.length <= 2 ? new Response('{"error":{"message":"high demand"}}', { status: 503 }) : Response.json({ ok: 2 });
+    }) as typeof fetch;
+    assert.deepEqual(await callGemini({}, 'k', 'a,b', 0), { ok: 2 });
+    assert.deepEqual(asked, ['a', 'b', 'a']);
+    // A model out of quota (429) won't come back in seconds: no second pass, and the log names every model.
+    asked.length = 0;
+    globalThis.fetch = (async (url: string) => {
+      asked.push(String(url).match(/models\/([^:]+)/)![1]);
+      return new Response('{"error":{"message":"quota"}}', { status: asked.length === 1 ? 429 : 503 });
+    }) as typeof fetch;
+    await assert.rejects(callGemini({}, 'k', 'a,b', 0), /a: 429 quota; b: 503 quota/);
+    assert.deepEqual(asked, ['a', 'b']);
   } finally {
     globalThis.fetch = real;
   }
