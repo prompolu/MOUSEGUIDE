@@ -55,21 +55,27 @@ export const DEEPSEEK_MODEL = 'deepseek-v4-pro';
 
 // Nemotron on NVIDIA's free credits first; DeepSeek V4 Pro (paid) once those run out, or when NVIDIA is busy or down.
 // A long, reasoned answer can take a while and the function stops at 150 s, so a slow Nemotron failure isn't retried.
-export async function postCoding(messages: unknown[], keys: { nvidia?: string; deepseek?: string }) {
+// tools: OpenAI-style tool definitions (the Coding agent).
+export async function postCoding(messages: unknown[], keys: { nvidia?: string; deepseek?: string }, tools?: unknown[]) {
   const start = Date.now();
   if (keys.nvidia) {
     try {
       return { provider: 'nemotron' as const, data: await post('nemotron', NEMOTRON_URL, {
         model: NEMOTRON_MODEL, max_tokens: 16000, temperature: 0.6, stream: false,
         chat_template_kwargs: { enable_thinking: true }, // reasons before answering: what coding and hard tasks need
-        messages,
+        messages, ...(tools ? { tools } : {}),
       }, keys.nvidia, 140_000) };
     } catch (e) {
       if (!keys.deepseek || Date.now() - start > 30_000) throw e;
       console.warn('nemotron failed, using deepseek:', (e as Error).message);
     }
   }
-  return { provider: 'deepseek' as const, data: await post('deepseek', DEEPSEEK_URL, { model: DEEPSEEK_MODEL, max_tokens: 16000, stream: false, messages }, keys.deepseek!, 140_000 - (Date.now() - start)) };
+  return { provider: 'deepseek' as const, data: await post('deepseek', DEEPSEEK_URL, {
+    model: DEEPSEEK_MODEL, max_tokens: 16000, stream: false, messages,
+    // With tools, DeepSeek's thinking mode refuses (400) a conversation that doesn't send back all its earlier
+    // reasoning, which the app doesn't keep: so the agent runs without it.
+    ...(tools ? { tools, thinking: { type: 'disabled' } } : {}),
+  }, keys.deepseek!, 140_000 - (Date.now() - start)) };
 }
 
 // What a Coding answer cost, in µ$ (see costs.ts). `fresh`: tokens of the newest part of the conversation.

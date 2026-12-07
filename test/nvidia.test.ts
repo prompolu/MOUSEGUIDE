@@ -50,4 +50,13 @@ test('Coding uses Nemotron first and DeepSeek V4 Pro when NVIDIA refuses (credit
   calls.length = 0;
   assert.equal((await postCoding(msgs, { deepseek: 'd' })).provider, 'deepseek');
   assert.equal(calls.length, 1);
+
+  // The Coding agent's tools go to both; DeepSeek then runs without thinking (it would want its reasoning back).
+  const tools = [{ type: 'function', function: { name: 'Read' } }];
+  calls.length = 0;
+  nvidia = 500;
+  await postCoding(msgs, both, tools);
+  assert.deepEqual(calls.map((c) => c.body.tools), [tools, tools]);
+  assert.deepEqual(calls[1].body.thinking, { type: 'disabled' });
+  assert.equal(calls[0].body.thinking, undefined);
 });

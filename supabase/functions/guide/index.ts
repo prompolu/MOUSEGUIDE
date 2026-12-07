@@ -6,13 +6,13 @@ import { checkBody, checkLocate, MAX_BODY_BYTES, readCapped } from './validate.t
 import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoint, locateRequest } from './gemini.ts';
 import { withCors } from '../_shared/cors.ts';
 import { json, secret } from '../_shared/http.ts';
-import { aboutUser, CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, Skill } from './chat.ts';
+import { aboutUser, CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, Skill, WEB_SEARCH } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
-import { callCoding, CODING_SYSTEM, CodingBusy, codingCost, codingReply, postCoding, textOnly } from './nvidia.ts';
+import { callCoding, CODING_SYSTEM, CodingBusy, codingCost, postCoding, textOnly } from './nvidia.ts';
 import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens } from './costs.ts';
 import {
-  AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, nemotronAgentMessages, parseToolCalls, Result, searchRequest,
-  searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, toolPrompt, webFetch,
+  AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, openaiAgentMessages, openaiReply, openaiTools, Result, searchRequest,
+  searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, webFetch,
 } from './agent.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -41,6 +41,7 @@ const GEMINI_ESTIMATE = 3_000;
 const CLAUDE_ESTIMATE = 100_000;
 const MAX_SERVER_CALLS = 5;      // web searches, calendar and Drive reads per agent step
 const SEARCH_ESTIMATE = 5_000;   // one web search's Gemini call
+const MAX_CHAT_SEARCHES = 3;     // web searches per chat message
 const CODING_KEYS = { nvidia: NVIDIA_KEY, deepseek: DEEPSEEK_KEY };
 
 // Safety rules shared by both AIs.
@@ -107,17 +108,32 @@ const anthropic = ANTHROPIC_KEY ? new Anthropic({ apiKey: ANTHROPIC_KEY }) : nul
 async function chatReply(messages: ChatMessage[], ownKey: string | null, skills: Skill[], userId: string, tz: string, about: string) {
   let tokens = 0, cost = 0;
   if (ownKey || PROVIDER === 'gemini') {
+    const key = ownKey ?? GEMINI_KEY!;
     const token = await googleToken(userId);
-    const req = geminiChatRequest(messages, CHAT_SYSTEM(RULES, skills, !!token, tz) + about, !!token);
-    // The AI may look things up (calendar, Drive) a few times before answering; the server runs those reads itself.
+    const req = geminiChatRequest(messages, CHAT_SYSTEM(RULES, skills, !!token, tz, true) + about, !!token, true);
+    let searches = 0;
+    // deno-lint-ignore no-explicit-any
+    const run = async (c: { name: string; args: any }) => {
+      if (c.name === WEB_SEARCH.name) {
+        // At most MAX_CHAT_SEARCHES, so a message can't cost more than it reserved.
+        if (++searches > MAX_CHAT_SEARCHES) return { error: 'No more searches for this message: answer with what you found.' };
+        const q = String(c.args?.query ?? '').trim().slice(0, 400);
+        if (!q) return { error: 'Give a search query.' };
+        const data = await callGemini(searchRequest(q), key, GEMINI_MODEL);
+        tokens += Number(data?.usageMetadata?.totalTokenCount) || 0;
+        cost += geminiCost(data?.usageMetadata);
+        return { result: searchResult(data) };
+      }
+      return token ? runTool(c.name, c.args, token) : { error: 'Google isn\'t connected (Settings, Connectors).' };
+    };
+    // The AI may look things up (the web, calendar, Drive) a few times before answering; the server runs those itself.
     for (let round = 0; round < 5; round++) {
-      const data = await callGemini(req, ownKey ?? GEMINI_KEY!, GEMINI_MODEL);
+      const data = await callGemini(req, key, GEMINI_MODEL);
       tokens += Number(data?.usageMetadata?.totalTokenCount) || 0;
       cost += geminiCost(data?.usageMetadata);
       const step = chatStep(data);
       if ('reply' in step) return { reply: step.reply, tokens, cost };
-      if (!token) break;
-      const results = await Promise.all(step.calls.map(async (c) => ({ functionResponse: { name: c.name, response: await runTool(c.name, c.args, token) } })));
+      const results = await Promise.all(step.calls.map(async (c) => ({ functionResponse: { name: c.name, response: await run(c) } })));
       req.contents.push(step.content, { role: 'user', parts: results });
     }
     return { reply: { kind: 'answer' as const, text: '' }, tokens, cost };
@@ -168,8 +184,7 @@ async function askClaude(messages: any[], about: string) {
   return { content: msg.content, stop_reason: msg.stop_reason, tokens: claudeTokens(msg.usage), cost: claudeCost(msg.usage) };
 }
 
-// One step of the Coding agent: Nemotron 3 Ultra, then DeepSeek V4 Pro, writing tool calls as text; Claude with native
-// tool calls only without their keys.
+// One step of the Coding agent: Nemotron 3 Ultra, then DeepSeek V4 Pro; Claude only without their keys.
 async function agentStep(messages: AgentMsg[], tools: ToolDef[], system: string) {
   if (anthropic && !NVIDIA_KEY && !DEEPSEEK_KEY) {
     const msg = await anthropic.beta.messages.create({
@@ -187,11 +202,13 @@ async function agentStep(messages: AgentMsg[], tools: ToolDef[], system: string)
     }, { timeout: 110_000, maxRetries: 0 });
     return { message: claudeReply(msg.content, msg.stop_reason), tokens: claudeTokens(msg.usage), cost: claudeCost(msg.usage) };
   }
-  const r = await postCoding([{ role: 'system', content: system + toolPrompt(tools) }, ...nemotronAgentMessages(messages)], CODING_KEYS);
-  const { text, tokens } = codingReply(r.data);
+  const r = await postCoding([{ role: 'system', content: system }, ...openaiAgentMessages(messages)], CODING_KEYS, openaiTools(tools));
+  const message = openaiReply(r.data, () => `call_${crypto.randomUUID().slice(0, 8)}`);
+  // Nothing to show and nothing to do: the app would show nothing at all, so the user is told to try again.
+  if (!message.text && !message.calls.length) throw new CodingBusy('empty reply');
   // Newest part: the user's message, or the last answer and its tool results. On the first step, all of it.
   const fresh = messages.length > 1 ? inputTokens(JSON.stringify(messages.slice(-2))) : Infinity;
-  return { message: parseToolCalls(text, tools, () => `call_${crypto.randomUUID().slice(0, 8)}`), tokens, cost: codingCost(r, fresh) };
+  return { message, tokens: Number(r.data?.usage?.total_tokens) || 0, cost: codingCost(r, fresh) };
 }
 
 const resolveHost = async (host: string) =>
@@ -299,7 +316,7 @@ Deno.serve(withCors(async (req) => {
     if (body.coding === true && !paid) return json({ error: 'pro_only' }, 403); // older apps' Coding chats
     // MouseGuide's own NVIDIA or DeepSeek key, so it counts against the limits even for someone with their own Gemini key.
     const codingModel = body.coding === true && !!(NVIDIA_KEY || DEEPSEEK_KEY) && textOnly(body.messages);
-    const estimate = codingModel ? codingEstimate(CODING_SYSTEM + about + JSON.stringify(body.messages)) : useGemini ? chatEstimate(body.messages, body.skills) : CLAUDE_ESTIMATE;
+    const estimate = codingModel ? codingEstimate(CODING_SYSTEM + about + JSON.stringify(body.messages)) : useGemini ? chatEstimate(body.messages, body.skills) + MAX_CHAT_SEARCHES * SEARCH_ESTIMATE : CLAUDE_ESTIMATE;
     const id = !ownKey || codingModel ? await reserve('chat', estimate, 'chat_limit', true) : null;
     if (id instanceof Response) return id;
     try {

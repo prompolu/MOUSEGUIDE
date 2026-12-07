@@ -54,6 +54,9 @@ test('attachments and skills: types, sizes, counts and only on user messages', (
   assert.deepEqual(req.contents[0].parts.slice(1), [{ text: '[Attached file: a.pdf]' }, { inlineData: { mimeType: 'application/pdf', data: 'QUJD' } }]);
   assert.ok(req.tools[0].functionDeclarations.some((d: any) => d.name === 'drive_read'));
   assert.ok(!geminiChatRequest([{ role: 'user', text: 'x' }], 'sys').tools[0].functionDeclarations.some((d: any) => d.name === 'drive_read'));
+  const names = (r: any) => r.tools[0].functionDeclarations.map((d: any) => d.name);
+  assert.deepEqual(names(geminiChatRequest([{ role: 'user', text: 'news?' }], 'sys', false, true)), ['offer_guide', 'web_search']);
+  assert.ok(!names(geminiChatRequest([{ role: 'user', text: 'x' }], 'sys')).includes('web_search'));
 });
 
 test('events: sane times only; tool calls vs final replies', () => {
@@ -66,6 +69,8 @@ test('events: sane times only; tool calls vs final replies', () => {
   const parts = (p: any[]) => ({ candidates: [{ content: { role: 'model', parts: p } }] });
   const step1 = chatStep(parts([{ functionCall: { name: 'calendar_list_events', args: { time_min: 'a', time_max: 'b' } } }]));
   assert.ok('calls' in step1 && step1.calls[0].name === 'calendar_list_events');
+  const search = chatStep(parts([{ functionCall: { name: 'web_search', args: { query: 'nvidia news' } } }]));
+  assert.ok('calls' in search && search.calls[0].name === 'web_search'); // the server runs it, then asks again
   const step2 = chatStep(parts([{ functionCall: { name: 'propose_event', args: { summary: 'Gym', start: '2026-12-01T18:00:00Z', end: '2026-12-01T19:00:00Z', intro: 'Here it is' } } }]));
   assert.deepEqual('reply' in step2 && step2.reply, { kind: 'event', text: 'Here it is', event: { summary: 'Gym', start: '2026-12-01T18:00:00Z', end: '2026-12-01T19:00:00Z' } });
   const step3 = chatStep(parts([{ functionCall: { name: 'delete_everything', args: {} } }, { text: 'ok' }]));

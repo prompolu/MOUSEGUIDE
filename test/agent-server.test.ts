@@ -1,13 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, encodeCall, htmlToText, nemotronAgentMessages, parseToolCalls, privateIp,
-  searchResult, serverTools, toolPrompt, webFetch,
+  agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, htmlToText, openaiAgentMessages, openaiReply, openaiTools, privateIp,
+  searchResult, serverTools, webFetch,
 } from '../supabase/functions/guide/agent.ts';
 
 const ctx = { os: 'macOS', folder: 'shop', shell: true, mode: 'ask', instructions: '', skills: [], mcp: [] };
 const READ = { name: 'Read', description: 'Reads a file', input_schema: { type: 'object', properties: { path: { type: 'string' }, offset: { type: 'integer' } }, required: ['path'] } };
-const TODO = { name: 'TodoWrite', description: 'List', input_schema: { type: 'object', properties: { todos: { type: 'array' } } } };
 const body = (over: Record<string, unknown> = {}) => ({ mode: 'agent', messages: [{ role: 'user', text: 'hi' }], tools: [READ], context: ctx, ...over });
 
 test('agent requests are checked', () => {
@@ -68,31 +67,39 @@ test('Claude\'s reply: text, calls and the blocks to replay; a cut-off call is d
   assert.equal(claudeReply([{ type: 'text', text: 'no' }], 'refusal').text, '');
 });
 
-test('Nemotron: tool calls written as text, read back with the right types', () => {
+test('Nemotron and DeepSeek: native tool calls read back; bad ones made safe', () => {
   let n = 0;
   const id = () => `call_${++n}`;
-  const answer = '<think>plan</think>Let me look.\n<tool_call>\n<function=Read>\n<parameter=path>\nsrc/a.ts\n</parameter>\n<parameter=offset>\n10\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function=TodoWrite>\n<parameter=todos>\n[{"content":"x","status":"pending"}]\n</parameter>\n</function>\n</tool_call>';
-  assert.deepEqual(parseToolCalls(answer, [READ, TODO], id), {
+  const call = (name: string, args: string) => ({ id: 'x', type: 'function', function: { name, arguments: args } });
+  const data = { choices: [{ finish_reason: 'tool_calls', message: { content: 'Let me look.', tool_calls: [call('Read', '{"path":"src/a.ts","offset":10}'), call('Write', 'not json'), call('bad name!', '{}')] } }] };
+  assert.deepEqual(openaiReply(data, id), {
     text: 'Let me look.',
-    calls: [{ id: 'call_1', name: 'Read', input: { path: 'src/a.ts', offset: 10 } }, { id: 'call_2', name: 'TodoWrite', input: { todos: [{ content: 'x', status: 'pending' }] } }],
+    calls: [{ id: 'call_1', name: 'Read', input: { path: 'src/a.ts', offset: 10 } }, { id: 'call_2', name: 'Write', input: {} }],
   });
-  assert.deepEqual(parseToolCalls('Just an answer.', [READ], id), { text: 'Just an answer.', calls: [] });
-  // A multi-line string keeps its inner lines; an unclosed final tool_call still counts.
-  const c = { id: 'z', name: 'Write', input: { path: 'a.py', content: 'def f():\n    return 1\n' } };
-  assert.deepEqual(parseToolCalls(encodeCall(c).replace('</tool_call>', ''), [], () => 'z').calls, [{ ...c, input: { path: 'a.py', content: 'def f():\n    return 1\n' } }]);
-  assert.match(toolPrompt([READ]), /<tools>\n\{"type":"function","function":\{"name":"Read"/);
-  assert.equal(toolPrompt([]), '');
+  // What NVIDIA sent back when the tools were written as text: nothing left, so the server reports it.
+  assert.deepEqual(openaiReply({ choices: [{ finish_reason: 'stop', message: { content: '\n\n' } }] }, id), { text: '', calls: [] });
+  assert.deepEqual(openaiReply({ choices: [{ message: { content: '<think>plan</think>Done.', tool_calls: null } }] }, id), { text: 'Done.', calls: [] });
+  const cut = openaiReply({ choices: [{ finish_reason: 'length', message: { content: 'Writing', tool_calls: [call('Write', '{"pa')] } }] }, id);
+  assert.deepEqual(cut.calls, []);
+  assert.match(cut.text, /cut off/);
+  assert.deepEqual(openaiTools([READ]), [{ type: 'function', function: { name: 'Read', description: READ.description, parameters: READ.input_schema } }]);
 });
 
-test('Nemotron gets the conversation as text turns', () => {
-  assert.deepEqual(nemotronAgentMessages([
+test('Nemotron and DeepSeek get the conversation with native tool turns', () => {
+  assert.deepEqual(openaiAgentMessages([
     { role: 'user', text: 'go' },
-    { role: 'assistant', text: 'ok', calls: [{ id: 'a', name: 'Read', input: { path: 'x' } }] },
+    { role: 'assistant', text: '', calls: [{ id: 'a', name: 'Read', input: { path: 'x' } }, { id: 'b', name: 'Bash', input: { command: 'ls' } }] },
     { role: 'tool', results: [{ id: 'a', output: 'X' }, { id: 'b', output: 'nope', error: true }] },
+    { role: 'assistant', text: '' },
   ]), [
     { role: 'user', content: 'go' },
-    { role: 'assistant', content: 'ok\n<tool_call>\n<function=Read>\n<parameter=path>\nx\n</parameter>\n</function>\n</tool_call>' },
-    { role: 'user', content: '<tool_response>\nX\n</tool_response>\n<tool_response>\nError: nope\n</tool_response>' },
+    { role: 'assistant', content: '', tool_calls: [
+      { id: 'a', type: 'function', function: { name: 'Read', arguments: '{"path":"x"}' } },
+      { id: 'b', type: 'function', function: { name: 'Bash', arguments: '{"command":"ls"}' } },
+    ] },
+    { role: 'tool', tool_call_id: 'a', content: 'X' },
+    { role: 'tool', tool_call_id: 'b', content: 'Error: nope' },
+    { role: 'assistant', content: '…' },
   ]);
 });
 

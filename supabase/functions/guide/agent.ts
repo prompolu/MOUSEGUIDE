@@ -1,7 +1,7 @@
 // The Coding section's agent, one step per request: the app sends the conversation (its own message format, see
 // src/agent.ts) and the tools it can run on the user's computer; the AI's next message comes back, with the results
-// of any tool the server runs itself (web search and fetch, Google). Claude uses its native tool calls; Nemotron
-// writes them as text, in the XML format it was trained on. No imports, so Node tests can load it.
+// of any tool the server runs itself (web search and fetch, Google). Claude, Nemotron and DeepSeek all use their
+// native tool calls. No imports, so Node tests can load it.
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -115,73 +115,33 @@ export function claudeReply(content: Any[], stop: string | null): { text: string
   return { text, calls, raw };
 }
 
-// ---------- Nemotron: tools as text ----------
-export function toolPrompt(tools: ToolDef[]): string {
-  if (!tools.length) return '';
-  return `
+// ---------- Nemotron and DeepSeek: OpenAI-style tool calls ----------
+// Not as text in the answer: NVIDIA's server takes tool calls out of the answer text and drops them.
+export const openaiTools = (tools: ToolDef[]) =>
+  tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
 
-# Tools
-
-You may call one or more functions to assist with the user query.
-
-You are provided with function signatures within <tools></tools> XML tags:
-<tools>
-${tools.map((t) => JSON.stringify({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })).join('\n')}
-</tools>
-
-If you choose to call a function ONLY reply in the following format with NO suffix:
-
-<tool_call>
-<function=example_function_name>
-<parameter=example_parameter_1>
-value_1
-</parameter>
-<parameter=example_parameter_2>
-This is the value for the second parameter
-that can span
-multiple lines
-</parameter>
-</function>
-</tool_call>
-
-<IMPORTANT>
-Reminder:
-- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags
-- Required parameters MUST be specified
-- Array and object parameters are written as JSON
-- You may call several functions at once: one <tool_call> block each
-- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after
-- Results come back in <tool_response> blocks. When the work is done, reply without a function call
-</IMPORTANT>`;
+export function openaiAgentMessages(msgs: AgentMsg[]): Any[] {
+  return msgs.flatMap((m): Any[] => m.role === 'user' ? [{ role: 'user', content: m.text || '…' }]
+    : m.role === 'tool' ? m.results.map((r) => ({ role: 'tool', tool_call_id: r.id, content: `${r.error ? 'Error: ' : ''}${r.output}` || '(no output)' }))
+      : [m.calls?.length
+        ? { role: 'assistant', content: m.text, tool_calls: m.calls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.input) } })) }
+        : { role: 'assistant', content: m.text || '…' }]);
 }
 
-export const encodeCall = (c: Call) =>
-  `<tool_call>\n<function=${c.name}>\n${Object.entries(c.input).map(([k, v]) => `<parameter=${k}>\n${typeof v === 'string' ? v : JSON.stringify(v)}\n</parameter>\n`).join('')}</function>\n</tool_call>`;
-
-export function nemotronAgentMessages(msgs: AgentMsg[]): { role: string; content: string }[] {
-  return msgs.map((m) => m.role === 'user' ? { role: 'user', content: m.text || '…' }
-    : m.role === 'tool' ? { role: 'user', content: m.results.map((r) => `<tool_response>\n${r.error ? 'Error: ' : ''}${r.output}\n</tool_response>`).join('\n') }
-      : { role: 'assistant', content: [m.text, ...(m.calls ?? []).map(encodeCall)].filter(Boolean).join('\n') || '…' });
-}
-
-// The calls written in Nemotron's answer, and the text before them.
-export function parseToolCalls(answer: string, tools: ToolDef[], newId: () => string): { text: string; calls: Call[] } {
-  const body = answer.replace(/^[\s\S]*<\/think>/, '');
-  const calls: Call[] = [];
-  const re = /<tool_call>\s*<function=([^>\s]+)\s*>([\s\S]*?)<\/function>(?:\s*<\/tool_call>)?/g;
-  for (const m of body.matchAll(re)) {
-    const props = (tools.find((t) => t.name === m[1])?.input_schema?.properties ?? {}) as Record<string, { type?: string }>;
-    const input: Record<string, unknown> = {};
-    for (const p of m[2].matchAll(/<parameter=([^>\s]+)\s*>\n?([\s\S]*?)\n?<\/parameter>/g)) {
-      const type = props[p[1]]?.type;
-      let v: unknown = p[2];
-      if (type && type !== 'string') { try { v = JSON.parse(p[2]); } catch { /* keep the text */ } }
-      input[p[1]] = v;
-    }
-    calls.push({ id: newId(), name: m[1], input });
-  }
-  const first = body.indexOf('<tool_call>');
-  return { text: (first >= 0 ? body.slice(0, first) : body).trim(), calls };
+// The answer's text and tool calls. Arguments that aren't a JSON object become {}: the tool then says what's missing.
+export function openaiReply(data: Any, newId: () => string): { text: string; calls: Call[] } {
+  const choice = data?.choices?.[0];
+  const text = String(choice?.message?.content ?? '').replace(/^[\s\S]*<\/think>/, '').trim();
+  // A tool call cut off in the middle is incomplete: drop it and say so.
+  if (choice?.finish_reason === 'length') return { text: `${text}\n\n[The reply was cut off because it was too long.]`.trim(), calls: [] };
+  const calls = (Array.isArray(choice?.message?.tool_calls) ? choice.message.tool_calls : [])
+    .filter((c: Any) => TOOL_NAME.test(c?.function?.name ?? ''))
+    .map((c: Any) => {
+      let input: unknown;
+      try { input = JSON.parse(c.function.arguments || '{}'); } catch { /* not JSON */ }
+      return { id: newId(), name: String(c.function.name), input: isObj(input) ? input : {} };
+    });
+  return { text, calls };
 }
 
 // ---------- WebFetch, safely: public addresses only ----------
