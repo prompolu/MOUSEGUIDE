@@ -1,6 +1,7 @@
 // Returns a Stripe page for the signed-in user: checkout to start Pro or Max, or the portal to switch plans or cancel.
 import Stripe from 'npm:stripe@23.2.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
+import { json } from '../_shared/http.ts';
 
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
 const stripe = stripeKey ? new Stripe(stripeKey) : null; // null until the Stripe secrets are set
@@ -8,9 +9,6 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
 const landing = `${Deno.env.get('SUPABASE_URL')}/functions/v1/stripe-webhook`;
 // STRIPE_PRICE_ID: the Pro price's earlier name.
 const PRICES: Record<string, string | undefined> = { pro: Deno.env.get('STRIPE_PRICE_PRO') ?? Deno.env.get('STRIPE_PRICE_ID'), max: Deno.env.get('STRIPE_PRICE_MAX') };
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);

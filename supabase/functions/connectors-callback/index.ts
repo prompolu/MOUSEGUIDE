@@ -3,10 +3,10 @@
 // at most. It stores the encrypted refresh token and sends the browser to a "you can go back" page.
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { encrypt, GOOGLE_SCOPES } from '../_shared/google.ts';
+import { secret } from '../_shared/http.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-const secret = async (name: string) => Deno.env.get(name) ?? (await admin.rpc('app_secret', { p_name: name })).data ?? undefined;
-const [ID, SECRET, KEY] = await Promise.all(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'CONNECTOR_KEY'].map(secret));
+const [ID, SECRET, KEY] = await Promise.all(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'CONNECTOR_KEY'].map((n) => secret(admin, n)));
 const DONE = 'https://prompolu.github.io/MOUSEGUIDE/connected.html';
 const back = (result: string) => new Response(null, { status: 302, headers: { Location: `${DONE}?result=${result}`, 'Cache-Control': 'no-store' } });
 

@@ -5,6 +5,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { checkBody, checkLocate, MAX_BODY_BYTES, readCapped } from './validate.ts';
 import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoint, locateRequest } from './gemini.ts';
 import { withCors } from '../_shared/cors.ts';
+import { json, secret } from '../_shared/http.ts';
 import { aboutUser, CHAT_SYSTEM, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, Skill } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
 import { callCoding, CODING_SYSTEM, CodingBusy, codingCost, codingReply, postCoding, textOnly } from './nvidia.ts';
@@ -16,31 +17,24 @@ import {
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
-// A key comes from the function's secrets, or else from the database's encrypted Vault (readable only by this server).
-async function secret(name: string): Promise<string | undefined> {
-  const fromEnv = Deno.env.get(name);
-  if (fromEnv) return fromEnv;
-  const { data, error } = await admin.rpc('app_secret', { p_name: name });
-  if (error) console.error('vault read failed', name, error.message);
-  return data ?? undefined;
-}
+const key = (name: string) => secret(admin, name);
 
 // Which AI guides users: Google Gemini (free tier) when GEMINI_API_KEY is set, else Claude. AI_PROVIDER overrides.
-const GEMINI_KEY = await secret('GEMINI_API_KEY');
+const GEMINI_KEY = await key('GEMINI_API_KEY');
 const PROVIDER = Deno.env.get('AI_PROVIDER') ?? (GEMINI_KEY ? 'gemini' : 'claude');
 // Tried in order. The fast model answers in about a second; each model has its own free daily quota, so the
-// others take over when it's used up or down.
-const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL')
-  ?? 'gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash-lite,gemini-flash-latest';
+// others take over when it's used up or down. Each named once: an alias of a model already listed would wait on the
+// same model twice. (2.5 Flash-Lite is left out: Google serves it only to projects that already used 2.5.)
+const GEMINI_MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-latest';
 const CLAUDE_MODEL = 'claude-opus-5-5';
 // Every token Claude read or wrote, cached input included: with caching on, input_tokens is only the uncached tail,
 // so leaving the cache out undercounted an agent run badly.
 const claudeTokens = (u: Anthropic.Usage | Anthropic.Beta.BetaUsage) =>
   u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + u.output_tokens;
 // Coding conversations go to NVIDIA Nemotron when this key is set (see nvidia.ts); without it or DeepSeek's they stay on Gemini.
-const NVIDIA_KEY = await secret('NVIDIA_API_KEY');
+const NVIDIA_KEY = await key('NVIDIA_API_KEY');
 // Coding moves to DeepSeek V4 Pro (paid) when NVIDIA's free credits run out, or NVIDIA is busy or down.
-const DEEPSEEK_KEY = await secret('DEEPSEEK_API_KEY');
+const DEEPSEEK_KEY = await key('DEEPSEEK_API_KEY');
 // Reservations (µ$) for calls whose cost can't be worked out from the request: one guide step or zoomed look (a
 // screenshot and a short answer) and one Claude chat or guide step. Settled to the real cost when the call ends.
 const GEMINI_ESTIMATE = 3_000;
@@ -95,7 +89,7 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
 ];
 
 // Google Calendar + Drive, once the owner set the Google client secrets (see README) and the user connected Google.
-const [G_ID, G_SECRET, G_KEY] = await Promise.all(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'CONNECTOR_KEY'].map(secret));
+const [G_ID, G_SECRET, G_KEY] = await Promise.all(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'CONNECTOR_KEY'].map(key));
 const GOOGLE: GoogleConfig | null = G_ID && G_SECRET && G_KEY
   ? { clientId: G_ID, clientSecret: G_SECRET, key: G_KEY, redirectUri: `${Deno.env.get('SUPABASE_URL')}/functions/v1/connectors-callback` } : null;
 async function googleToken(userId: string): Promise<string | null> {
@@ -106,11 +100,8 @@ async function googleToken(userId: string): Promise<string | null> {
 }
 
 // Claude guides when it's the provider, and runs the Coding agent only without NVIDIA and DeepSeek keys.
-const ANTHROPIC_KEY = await secret('ANTHROPIC_API_KEY');
+const ANTHROPIC_KEY = await key('ANTHROPIC_API_KEY');
 const anthropic = ANTHROPIC_KEY ? new Anthropic({ apiKey: ANTHROPIC_KEY }) : null;
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 // Returns the reply, and the tokens and cost (µ$) of every round, which count against the user's limits.
 async function chatReply(messages: ChatMessage[], ownKey: string | null, skills: Skill[], userId: string, tz: string, about: string) {

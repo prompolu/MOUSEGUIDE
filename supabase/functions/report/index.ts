@@ -1,9 +1,8 @@
 // Receives crash and error reports from the desktop app (signed-in users only, 50 a day each).
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
+import { json } from '../_shared/http.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 
 Deno.serve(async (req) => {

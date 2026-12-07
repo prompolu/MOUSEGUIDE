@@ -2,10 +2,9 @@
 // Face ID / Touch ID / Windows Hello (a Supabase passkey, which raises the session to "aal2") or the 6-digit PIN.
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { withCors } from '../_shared/cors.ts';
+import { json } from '../_shared/http.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
 // Is the AI key still accepted by Google? Listing models is free and uses no quota.
 async function aiHealth(): Promise<'ok' | 'key_rejected' | 'unreachable' | 'no_key'> {

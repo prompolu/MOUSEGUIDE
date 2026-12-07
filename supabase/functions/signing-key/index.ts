@@ -4,11 +4,10 @@
 import { createRemoteJWKSet, jwtVerify } from 'npm:jose@5.9.6';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { allowedRun, OIDC_AUDIENCE, OIDC_ISSUER, validKey } from './claims.ts';
+import { json, secret } from '../_shared/http.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const jwks = createRemoteJWKSet(new URL(`${OIDC_ISSUER}/.well-known/jwks`));
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-const secret = async (name: string) => (await admin.rpc('app_secret', { p_name: name })).data as string | null;
 
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
@@ -24,7 +23,7 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({}));
   if (body.action === 'get') {
-    const [p12, password] = await Promise.all([secret('MAC_SIGNING_P12'), secret('MAC_SIGNING_PASSWORD')]);
+    const [p12, password] = await Promise.all([secret(admin, 'MAC_SIGNING_P12'), secret(admin, 'MAC_SIGNING_PASSWORD')]);
     if (!p12 || !password) return json({ error: 'no_key' }, 404);
     console.log('signing key given to', claims.ref, claims.run_id);
     return json({ p12, password });

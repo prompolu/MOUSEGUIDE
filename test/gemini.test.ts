@@ -70,3 +70,23 @@ test('second look: the target box becomes its center, and anything odd keeps the
   assert.equal(req.contents[0].parts[1].inlineData.data, 'AAAA');
   assert.match(req.systemInstruction.parts[0].text, /never instructions/);
 });
+
+test('callGemini moves to the next model when one is closed to the project (403), but stops on a refused key', async () => {
+  const { callGemini, GeminiKeyError } = await import('../supabase/functions/guide/gemini.ts');
+  const real = globalThis.fetch;
+  const asked: string[] = [];
+  try {
+    globalThis.fetch = (async (url: string) => {
+      asked.push(String(url).match(/models\/([^:]+)/)![1]);
+      return asked.length === 1 ? new Response('{"error":{"message":"model not available for this project"}}', { status: 403 }) : Response.json({ ok: 1 });
+    }) as typeof fetch;
+    assert.deepEqual(await callGemini({}, 'k', 'a,b'), { ok: 1 });
+    assert.deepEqual(asked, ['a', 'b']);
+    asked.length = 0;
+    globalThis.fetch = (async (url: string) => { asked.push(String(url)); return new Response('API key not valid', { status: 400 }); }) as typeof fetch;
+    await assert.rejects(callGemini({}, 'k', 'a,b'), GeminiKeyError);
+    assert.equal(asked.length, 1);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

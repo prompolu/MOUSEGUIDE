@@ -4,13 +4,11 @@ import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { withCors } from '../_shared/cors.ts';
 import { accessToken, authUrl, createEvent, decrypt, GoogleConfig } from '../_shared/google.ts';
 import { checkEvent } from '../guide/chat.ts';
+import { json, secret } from '../_shared/http.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-const secret = async (name: string) => Deno.env.get(name) ?? (await admin.rpc('app_secret', { p_name: name })).data ?? undefined;
 
-const [ID, SECRET, KEY] = await Promise.all(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'CONNECTOR_KEY'].map(secret));
+const [ID, SECRET, KEY] = await Promise.all(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'CONNECTOR_KEY'].map((n) => secret(admin, n)));
 const GOOGLE: GoogleConfig | null = ID && SECRET && KEY
   ? { clientId: ID, clientSecret: SECRET, key: KEY, redirectUri: `${Deno.env.get('SUPABASE_URL')}/functions/v1/connectors-callback` } : null;
 

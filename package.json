@@ -19,7 +19,6 @@
     "uiohook-napi": "1.5.5"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "1.14.0",
     "@electric-sql/pglite": "0.6.1",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
@@ -33,7 +32,6 @@
     "lucide-react": "1.88.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "stripe": "^23.2.0",
     "typescript": "5.9.3"
   },
   "build": {

@@ -151,7 +151,7 @@ export class GeminiBusy extends Error {
 export class GeminiKeyError extends Error {} // the key itself was refused (a user's own key, usually)
 
 // `models` is tried in order: the free tier's best model is often overloaded (503) or slow, so the next one
-// takes over. Comma-separated, e.g. "gemini-flash-lite-latest,gemini-flash-latest".
+// takes over. Comma-separated, e.g. "gemini-3.5-flash-lite,gemini-flash-latest".
 export async function askGemini(messages: Any[], system: string, key: string, models: string) {
   const req = geminiRequest(messages, system);
   const shot = req.contents[0].parts[1].inlineData!.data;
@@ -166,7 +166,8 @@ export async function askGemini(messages: Any[], system: string, key: string, mo
 }
 
 // One generateContent call, trying each model in turn. On the free tier every model has its own daily quota, so
-// when one is used up (429), overloaded (503), slow, retired (404) or rejects an option (400), the next one answers.
+// when one is used up (429), overloaded (503), slow, retired (404), not open to this project (403) or rejects an
+// option (400), the next one answers. A refused key stops at once: the next model would refuse it too.
 export async function callGemini(req: unknown, key: string, models: string): Promise<Any> {
   let last = 'no model';
   let busy = false, timedOut = false;
@@ -185,7 +186,7 @@ export async function callGemini(req: unknown, key: string, models: string): Pro
     if ([400, 401, 403].includes(res.status) && /api[_ ]?key/i.test(text)) throw new GeminiKeyError('gemini key rejected');
     if (res.status === 429 || res.status === 503) busy = true;
     last = `${model}: ${res.status} ${text}`;
-    if (![400, 404, 429, 500, 503].includes(res.status)) break;
+    if (![400, 403, 404, 429, 500, 503].includes(res.status)) break;
   }
   if (busy) throw new GeminiBusy(`gemini busy (${last})`, timedOut);
   throw new Error(`gemini failed (${last})`);
