@@ -98,6 +98,7 @@ function createAsk() {
 async function createBubble() {
   bubble = new BrowserWindow({
     ...panel, width: BUBBLE, height: BUBBLE, transparent: true, frame: false, resizable: false, focusable: false,
+    acceptFirstMouse: true, // macOS: one click opens it, even while another app is in front
     skipTaskbar: true, hasShadow: false, alwaysOnTop: true, show: false, webPreferences,
   });
   bubble.setAlwaysOnTop(true, 'floating');
@@ -127,6 +128,7 @@ function openMain() {
   const area = screen.getPrimaryDisplay().workAreaSize; // room for all three columns, but never bigger than the screen
   mainWin = new BrowserWindow({
     width: Math.min(1280, area.width), height: Math.min(800, area.height), minWidth: 760, minHeight: 520, show: false, title: 'MouseGuide',
+    acceptFirstMouse: true, // macOS: the first click on the window (e.g. Live guide) works, not just brings it forward
     backgroundColor: dark ? '#111312' : '#f2f4f1',
     ...(mac
       ? { titleBarStyle: 'hiddenInset' as const }
