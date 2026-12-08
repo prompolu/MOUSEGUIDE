@@ -128,7 +128,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     const c = update(id, (c) => {
       c.messages.push({ role: 'user', text, ...(shot ? { shared: true } : {}), ...(files.length ? { files: files.map((f) => f.name) } : {}) });
       c.pending = true;
-      delete c.error; delete c.draft;
+      delete c.error; delete c.draft; delete c.errorCode;
     });
     changed(id);
     try {
@@ -155,6 +155,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         c.pending = false;
         c.draft = text;
         c.error = S[core.errorKey(code)];
+        c.errorCode = code;
       });
     }
     changed(id);

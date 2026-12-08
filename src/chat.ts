@@ -18,6 +18,7 @@ export interface Conversation {
   messages: ChatMsg[];
   pending?: boolean; // waiting for the AI's reply
   error?: string;    // why the last message wasn't answered
+  errorCode?: string; // the server's code for it: a limit gets a card with the ways to keep going
   draft?: string;    // that unanswered message, put back in the box
   coding?: boolean;  // started in Coding: answered by the coding model
   agent?: AgentState; // a Coding conversation with the agent (see coder.ts)
@@ -92,7 +93,7 @@ export async function send(id: string | null, text: string, share: boolean, ui: 
   const c = await update(cid, (c) => {
     c.messages.push({ role: 'user', text, ...(image ? { shared: true } : {}), ...(files.length ? { files: files.map((f) => f.name) } : {}) });
     c.pending = true;
-    c.error = c.draft = undefined;
+    c.error = c.draft = c.errorCode = undefined;
   });
   ui.changed(cid);
   if (!c) return cid;
@@ -117,6 +118,7 @@ export async function send(id: string | null, text: string, share: boolean, ui: 
       c.pending = false;
       c.draft = text;
       c.error = t(errorKey(code));
+      c.errorCode = code;
     });
   }
   ui.changed(cid);

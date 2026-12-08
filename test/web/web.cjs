@@ -74,6 +74,7 @@ async function mockServer(route) {
       if (done === 'c1') return json(200, { message: { text: '', calls: [{ id: 'c2', name: 'Edit', input: { path: 'hello.py', old_string: 'print("helo")', new_string: `print("hello") ${XSS}` } }] } });
       return json(200, { message: { text: 'Fixed the typo in **hello.py**.' } });
     }
+    if (JSON.stringify(body.messages ?? '').includes('LIMIT-TEST')) return json(429, { error: 'chat_limit' }); // today's free questions are used up
     chatN++;
     if (chatN === 1) return json(200, { reply: { kind: 'answer', text: `Hello ${XSS}\n- item ${XSS}\n---\n\`\`\`\nls -la ${XSS}\n\`\`\`` } });
     if (chatN === 3) return json(200, { reply: { kind: 'answer', text: 'Your PDF says hello.' } });
@@ -294,6 +295,18 @@ async function mockServer(route) {
   check('pressing Add creates exactly that event', created.event.summary.startsWith('Dentist') && created.event.start === '2026-12-01T10:00:00+01:00');
   await page.click('#thread .event .link');
   check('"Open in Google Calendar" opens the event', (await page.evaluate(() => window.__opened.splice(0)))[0] === 'https://www.google.com/calendar/event?eid=abc');
+
+  // ---------- the daily limit offers the ways to keep going, and can be put away ----------
+  await page.fill('#question', 'LIMIT-TEST one more question');
+  await page.press('#question', 'Enter');
+  await page.waitForSelector('#limitCard');
+  const lim = await page.evaluate(() => ({ title: document.getElementById('limitTitle').textContent, key: !!document.getElementById('limitOwnKey'), buy: !!document.getElementById('limitUpgrade'), err: getComputedStyle(document.getElementById('chatError')).display, draft: document.getElementById('question').value }));
+  check('a used-up day shows the limit card, not an error line', /20 free questions/.test(lim.title) && lim.err === 'none', JSON.stringify(lim));
+  check('the card offers the free own key (no purchase on the website) and keeps the message', lim.key && !lim.buy && lim.draft === 'LIMIT-TEST one more question', JSON.stringify(lim));
+  await page.screenshot({ path: path.join(OUT, 'web-limit-card.png') });
+  await page.click('#limitLater');
+  check('"Not now" puts the card away', !(await page.$('#limitCard')));
+  await page.fill('#question', '');
 
   // ---------- the sidebar folds to its icons; your name opens the account menu ----------
   await page.click('#sidebarToggle'); await page.waitForTimeout(400);

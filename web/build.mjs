@@ -39,9 +39,34 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}app`, { recursive: true });
 writeFileSync(`${out}app/index.html`, html);
 // The home and download pages around it.
-for (const f of ['index.html', 'site.css', 'site.js', 'wallpaper.svg']) copyFileSync(`${root}web/home/${f}`, out + f);
+const SITE = 'https://prompolu.github.io/MOUSEGUIDE/';
+const version = JSON.parse(read('package.json')).version;
+for (const f of ['site.css', 'site.js', 'wallpaper.svg', 'social.jpg']) copyFileSync(`${root}web/home/${f}`, out + f);
+for (const f of ['llms.txt', 'pricing.md']) writeFileSync(out + f, read(`web/home/${f}`).replaceAll('{{version}}', version));
+// Structured data for search and AI engines, built from what the page shows (its plans and FAQ), so the two can't disagree.
+const home = read('web/home/index.html');
+const text = (h) => h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+const plans = [...home.matchAll(/<h3>(Free|Pro|Max)<\/h3><p class="price">\$(\d+)/g)].map(([, name, price]) => ({ '@type': 'Offer', name, price, priceCurrency: 'USD' }));
+const faq = [...home.matchAll(/<details class="qa"><summary>(.*?)<\/summary><p>(.*?)<\/p><\/details>/g)].map(([, q, a]) => ({ '@type': 'Question', name: text(q), acceptedAnswer: { '@type': 'Answer', text: text(a) } }));
+if (plans.length !== 3 || faq.length < 5) throw new Error(`home page: found ${plans.length} plans and ${faq.length} questions`);
+const ld = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'WebSite', '@id': `${SITE}#site`, name: 'MouseGuide', url: SITE },
+    { '@type': 'Organization', '@id': `${SITE}#org`, name: 'MouseGuide', url: SITE, logo: `${SITE}apple-touch-icon.png`, sameAs: ['https://github.com/prompolu/MOUSEGUIDE'] },
+    {
+      '@type': 'SoftwareApplication', name: 'MouseGuide', url: SITE, applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'Windows 10, Windows 11, macOS 12 or later, web browser', softwareVersion: version,
+      description: text(/<meta name="description" content="([^"]+)"/.exec(home)[1]), image: `${SITE}social.jpg`,
+      downloadUrl: `${SITE}download/`, publisher: { '@id': `${SITE}#org` }, offers: plans,
+    },
+    { '@type': 'FAQPage', mainEntity: faq },
+  ],
+};
+writeFileSync(`${out}index.html`, home.replace('</head>', `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>\n</head>`));
+writeFileSync(`${out}sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', 'download/', 'privacy/', 'terms/'].map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
 mkdirSync(`${out}download`);
-writeFileSync(`${out}download/index.html`, read('web/home/download.html').replaceAll('{{version}}', JSON.parse(read('package.json')).version));
+writeFileSync(`${out}download/index.html`, read('web/home/download.html').replaceAll('{{version}}', version));
 // The privacy and terms pages, from the same Markdown as on GitHub (only what those two files use: headings, lists,
 // one table, bold, italics, links).
 const md = (text) => {
@@ -73,9 +98,13 @@ const md = (text) => {
   }
   return html.join('\n');
 };
-for (const [file, dir, title] of [['PRIVACY.md', 'privacy', 'Privacy policy'], ['TERMS.md', 'terms', 'Terms of use']]) {
+const DOCS = [
+  ['PRIVACY.md', 'privacy', 'Privacy policy', 'What MouseGuide collects, why, who it is sent to, and what never leaves your computer.'],
+  ['TERMS.md', 'terms', 'Terms of use', 'The terms for using MouseGuide, the AI assistant that shows you where to click.'],
+];
+for (const [file, dir, title, description] of DOCS) {
   mkdirSync(`${out}${dir}`);
-  writeFileSync(`${out}${dir}/index.html`, read('web/home/doc.html').replace('{{title}}', title).replace('{{body}}', () => md(read(file))));
+  writeFileSync(`${out}${dir}/index.html`, read('web/home/doc.html').replace('{{title}}', title).replace('{{description}}', description).replace('{{dir}}', dir).replace('{{body}}', () => md(read(file))));
 }
 writeFileSync(`${out}config.js`, `window.MG_CONFIG = ${JSON.stringify({ url: cfg.supabaseUrl, key: cfg.supabaseAnonKey, strings: { en, fr } })};\n`);
 // The app's pure logic, compiled as CommonJS: give it its own `exports` and publish it as window.mgCore.

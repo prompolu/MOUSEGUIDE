@@ -1,0 +1,23 @@
+# MouseGuide
+
+> MouseGuide is a screen-aware AI assistant for Mac, Windows and the web that shows you where to click. Ask how to do something and a second, glowing cursor points to each click on your real screen, step by step, in any app. It also answers questions in chat (with web search, files, Google Calendar and Drive) and has a coding agent that reads, edits and tests code in your projects. Version {{version}}.
+
+MouseGuide never clicks or types for you in chat or the live guide: you make every click yourself. Screenshots are sent to Google Gemini only during a live guide or when you share your screen, and are not kept. Password fields, password managers, banking apps and private zones are never sent.
+
+## Pages
+
+- [Home](https://prompolu.github.io/MOUSEGUIDE/): what MouseGuide does, plans and frequently asked questions
+- [Download](https://prompolu.github.io/MOUSEGUIDE/download/): the free desktop app for Windows 10 and 11, and macOS 12 or later
+- [Web app](https://prompolu.github.io/MOUSEGUIDE/app/): chat and written steps in the browser, nothing to install
+- [Pricing](https://prompolu.github.io/MOUSEGUIDE/pricing.md): plans and limits in plain text
+- [Privacy policy](https://prompolu.github.io/MOUSEGUIDE/privacy/): what is collected, why, and who it is sent to
+- [Terms of use](https://prompolu.github.io/MOUSEGUIDE/terms/)
+
+## Features
+
+- Live guide: points to each click on screen, checks each step is done, then shows the next one. Desktop app only.
+- Written steps: the same help as a numbered checklist, in the desktop and web app.
+- Chat: answers with web search, reads photos, PDFs and text files, and sees a screenshot when you share one.
+- Coding agent (Pro and Max): works in a project folder with files, terminal, search and its own browser; asks before changes by default; every turn can be undone.
+- Skills and plugins: saved instructions called with /name, plus hundreds of built-in skills for design, security and marketing.
+- Languages: English and French.
