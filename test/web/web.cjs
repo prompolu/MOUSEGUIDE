@@ -511,6 +511,13 @@ async function mockServer(route) {
   const [file] = await Promise.all([h.waitForEvent('download'), h.click('#dl-windows')]);
   check('download: the button downloads the file without leaving the page', file.suggestedFilename() === 'MouseGuide-Windows.exe' && h.url() === `${HOME}download/` && await h.isVisible('[data-os="windows"] .started'), `${file.suggestedFilename()} ${h.url()}`);
   check('download: the page shows the app version, not a GitHub link', /Version \d+\.\d+\.\d+ · Free/.test(await h.textContent('main')) && !(await h.$('main a[href*="github.com/prompolu/MOUSEGUIDE/releases"]:not([href*="/download/"])')));
+  // Privacy and terms are pages on the site, built from PRIVACY.md and TERMS.md.
+  await h.goto(`${HOME}privacy/`);
+  const priv = await h.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, rows: document.querySelectorAll('.doc tbody tr').length, star: document.querySelector('.doc strong')?.textContent, raw: /\*\*|\]\(/.test(document.querySelector('main').textContent) }));
+  check('privacy: the policy is a page on the site, table included', priv.h1 === 'MouseGuide privacy policy' && priv.rows >= 9 && !!priv.star && !priv.raw, JSON.stringify(priv));
+  await h.goto(`${HOME}terms/`);
+  const terms = await h.evaluate(() => ({ items: document.querySelectorAll('.doc ol li').length, privacy: document.querySelector('.doc ol a')?.getAttribute('href') }));
+  check('terms: the terms are a page on the site, linking to the privacy page', terms.items === 7 && terms.privacy === '../privacy/', JSON.stringify(terms));
   await h.goto(`${HOME}?code=abc`);
   await h.waitForURL(/\/MOUSEGUIDE\/app\/\?code=abc/, { timeout: 5000 }).catch(() => {});
   check('home: a sign-in that lands on the home page is passed on to the web app', /\/app\/\?code=abc/.test(h.url()), h.url());
