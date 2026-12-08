@@ -137,10 +137,10 @@ function CardHead({ children }) {
 // A step number in a small circle, lined up with the first line of its text (both 24 px high).
 const stepDot = (now) => ({ width: 24, height: 24, borderRadius: '50%', boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center',
   fontSize: 12, fontWeight: 600, lineHeight: 1, border: '1.5px solid', borderColor: now ? 'secondary.main' : 'divider', color: now ? 'secondary.main' : 'text.secondary' });
-// A limit reached in chat: say what happened and offer the ways to keep going at once (a bigger plan, or the free
-// own-key route for the daily count), with an easy "Not now". Shown once per unanswered message.
+// A limit reached in chat: say what happened and offer the bigger plan right there, with an easy "Not now".
+// Shown once per unanswered message.
 const LIMITS = { chat_limit: 'day', daily_limit: 'day', usage_limit: 'usage' };
-function LimitCard({ kind, state, go, close }) {
+function LimitCard({ kind, state, close }) {
   const upsell = state.billingEnabled && ({ free: 'pro', pro: 'max' }[state.plan ?? 'free'] ?? null);
   return (
     <Stack id="limitCard" role="region" aria-labelledby="limitTitle" sx={(t) => ({ ...glass(t.palette.mode), borderRadius: '20px', p: 2.5, mb: 1.5, alignItems: 'center', textAlign: 'center', gap: 1, flex: 'none', ...enter(0, 'rise') })}>
@@ -148,7 +148,6 @@ function LimitCard({ kind, state, go, close }) {
       <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460 }}>{kind === 'day' ? S.limitDayText : S.limitUsageText}</Typography>
       <Stack direction="row" sx={{ gap: 1, mt: 0.5, flexWrap: 'wrap', justifyContent: 'center' }}>
         {upsell && <Button id="limitUpgrade" className="btn" variant="contained" color="secondary" onClick={() => mg.invoke('billing:open', { plan: upsell })}>{upsell === 'pro' ? S.upgrade : S.upgradeMax}</Button>}
-        {kind === 'day' && !state.ownKey && <Button id="limitOwnKey" className="btn secondary" variant="outlined" color="secondary" onClick={() => go('settings', 'key')}>{S.limitOwnKey}</Button>}
         <Button id="limitLater" color="inherit" onClick={close} sx={{ color: 'text.secondary' }}>{S.notNow}</Button>
       </Stack>
     </Stack>
@@ -1446,7 +1445,7 @@ function App() {
             {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} inPanel={panel === 'guide' && i === guideAt} typeIt={i >= typeFrom} />)}
             {thread?.pending && !thread.agent && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}><Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} /></Box><Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.thinkingChat}</Box></Box>}
           </Box>
-          {limit && limitSeen !== limitAt && <LimitCard kind={limit} state={state} go={go} close={() => setLimitSeen(limitAt)} />}
+          {limit && limitSeen !== limitAt && <LimitCard kind={limit} state={state} close={() => setLimitSeen(limitAt)} />}
           <Typography id="chatError" className={hide(!!thread?.error && !limit)} role="alert" color="error" variant="body2" sx={{ mb: 1 }}>
             <span id="chatErrorText">{thread?.error ?? ''}</span> <LinkButton id="retry" onClick={() => question.trim() && send()}>{S.retry}</LinkButton>
           </Typography>

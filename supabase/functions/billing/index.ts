@@ -2,6 +2,7 @@
 import Stripe from 'npm:stripe@23.2.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { json } from '../_shared/http.ts';
+import { withCors } from '../_shared/cors.ts';
 
 const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
 const stripe = stripeKey ? new Stripe(stripeKey) : null; // null until the Stripe secrets are set
@@ -10,7 +11,8 @@ const landing = `${Deno.env.get('SUPABASE_URL')}/functions/v1/stripe-webhook`;
 // STRIPE_PRICE_ID: the Pro price's earlier name.
 const PRICES: Record<string, string | undefined> = { pro: Deno.env.get('STRIPE_PRICE_PRO') ?? Deno.env.get('STRIPE_PRICE_ID'), max: Deno.env.get('STRIPE_PRICE_MAX') };
 
-Deno.serve(async (req) => {
+// withCors: the website opens checkout too.
+Deno.serve(withCors(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   const { action, plan = 'pro' } = await req.json().catch(() => ({}));
   // The app hides the plan buttons until Stripe is set up with both prices.
@@ -58,4 +60,4 @@ Deno.serve(async (req) => {
     console.error('stripe', (e as Error).message);
     return json({ error: 'server' }, 502);
   }
-});
+}));

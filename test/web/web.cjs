@@ -58,6 +58,10 @@ async function mockServer(route) {
     return photoBytes ? route.fulfill({ status: 200, contentType: 'image/jpeg', headers: { 'access-control-allow-origin': '*' }, body: photoBytes }) : json(404, { error: 'not found' });
   }
   if (u.pathname === '/functions/v1/account') return json(200, { ok: true });
+  if (u.pathname === '/functions/v1/billing') {
+    const b = JSON.parse(req.postData() || '{}');
+    return json(200, b.action === 'status' ? { enabled: true } : { url: `https://checkout.stripe.com/c/pay/${b.action}-${b.plan}` });
+  }
   if (u.pathname === '/functions/v1/connectors') {
     const b = JSON.parse(req.postData() || '{}');
     if (b.action === 'status') return json(200, { google: { available: true, connected: true, email: 'me@gmail.com' } });
@@ -175,7 +179,7 @@ async function mockServer(route) {
   check('the Coding button says it is part of Pro', /Pro/.test(await page.textContent('#codingNav')));
   await page.click('#codingNav');
   await page.waitForFunction(() => document.getElementById('listTitle').textContent === 'Coding' && !document.querySelector('#history .conv'));
-  check('on the free plan, Coding shows what it is and that it is part of Pro, with no message box', await page.isVisible('#codingPro') && await page.isHidden('#compose') && await page.isHidden('#codingBar') && /part of Pro/.test(await page.textContent('#codingPro')) && await page.isVisible('#codingProWeb'));
+  check('on the free plan, Coding shows what it is and that it is part of Pro, with no message box', await page.isVisible('#codingPro') && await page.isHidden('#compose') && await page.isHidden('#codingBar') && /part of Pro/.test(await page.textContent('#codingPro')) && await page.isVisible('#codingUpgrade'));
   await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'web-coding-pro.png') });
   profileRow.plan = 'pro'; // upgraded (on the desktop app): Coding opens once the app sees the plan
@@ -296,14 +300,17 @@ async function mockServer(route) {
   await page.click('#thread .event .link');
   check('"Open in Google Calendar" opens the event', (await page.evaluate(() => window.__opened.splice(0)))[0] === 'https://www.google.com/calendar/event?eid=abc');
 
-  // ---------- the daily limit offers the ways to keep going, and can be put away ----------
+  // ---------- the daily limit offers Pro, and can be put away ----------
   await page.fill('#question', 'LIMIT-TEST one more question');
   await page.press('#question', 'Enter');
   await page.waitForSelector('#limitCard');
-  const lim = await page.evaluate(() => ({ title: document.getElementById('limitTitle').textContent, key: !!document.getElementById('limitOwnKey'), buy: !!document.getElementById('limitUpgrade'), err: getComputedStyle(document.getElementById('chatError')).display, draft: document.getElementById('question').value }));
+  const lim = await page.evaluate(() => ({ title: document.getElementById('limitTitle').textContent, text: document.getElementById('limitCard').textContent, buy: document.getElementById('limitUpgrade')?.textContent, err: getComputedStyle(document.getElementById('chatError')).display, draft: document.getElementById('question').value }));
   check('a used-up day shows the limit card, not an error line', /20 free questions/.test(lim.title) && lim.err === 'none', JSON.stringify(lim));
-  check('the card offers the free own key (no purchase on the website) and keeps the message', lim.key && !lim.buy && lim.draft === 'LIMIT-TEST one more question', JSON.stringify(lim));
+  check('the card offers Pro, not an own key, and keeps the message', /Pro/.test(lim.buy ?? '') && !/Gemini|key/i.test(lim.text) && lim.draft === 'LIMIT-TEST one more question', JSON.stringify(lim));
   await page.screenshot({ path: path.join(OUT, 'web-limit-card.png') });
+  await page.click('#limitUpgrade');
+  await page.waitForFunction(() => window.__opened.some((u) => u.startsWith('https://')));
+  check('"Get Pro" opens the Pro checkout page', (await page.evaluate(() => window.__opened.splice(0))).includes('https://checkout.stripe.com/c/pay/checkout-pro'));
   await page.click('#limitLater');
   check('"Not now" puts the card away', !(await page.$('#limitCard')));
   await page.fill('#question', '');
