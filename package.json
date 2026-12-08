@@ -7,7 +7,7 @@
   "scripts": {
     "build": "tsc -p . && node ui/build.mjs",
     "start": "npm run build && electron .",
-    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test": "node --experimental-strip-types --experimental-test-module-mocks --test test/*.test.ts",
     "test:security": "npm run build && xvfb-run -a -s \"-screen 0 1280x800x24\" node test/security/desktop.cjs",
     "test:web": "npm run build && node web/build.mjs && node test/web/web.cjs && node test/web/dashboard.cjs",
     "e2e": "npm run build && xvfb-run -a -s \"-screen 0 1280x800x24\" node test/e2e/smoke.cjs && xvfb-run -a -s \"-screen 0 1280x800x24\" electron --no-sandbox test/e2e/browser.cjs",

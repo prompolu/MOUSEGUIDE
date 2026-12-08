@@ -292,3 +292,18 @@ test('a SKILL.md file becomes a saved skill: header name and description, the re
   const k = { id: 'a1', always: false, ...skillFromFile('---\nname: big\n---\n' + 'y'.repeat(30_000), 'a.md')! };
   assert.equal(cleanSkills([k])?.[0].instructions.length, 30_000); // a long skill can be saved
 });
+
+test('after a restart a guide left running shows as stopped, and nothing is pending', async () => {
+  const { settleAfterRestart } = await import('../src/core.ts');
+  const c = settleAfterRestart({
+    pending: true, agent: { pending: { id: 'x' } },
+    messages: [{ role: 'assistant' as const, text: 'a', guide: 'running' as const }, { role: 'assistant' as const, text: 'b', guide: 'done' as const }],
+  }, 'No answer');
+  assert.equal(c.pending, false);
+  assert.equal(c.agent?.pending, undefined);
+  assert.deepEqual(c.messages.map((m) => m.guide), ['stopped', 'done']);
+  assert.equal(c.draft, undefined);
+  // a question whose answer never came goes back in the box, with an error, ready to send again
+  const q = settleAfterRestart({ pending: true, messages: [{ role: 'user' as const, text: 'how do I?' }] }, 'No answer');
+  assert.deepEqual([q.messages.length, q.draft, q.error], [0, 'how do I?', 'No answer']);
+});

@@ -78,7 +78,7 @@ export function browserAllows(url: string, root: string): boolean {
     const [a, b] = [Number(v4[1]), Number(v4[2])];
     return !(a === 0 || a === 10 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127));
   }
-  return !(h === '::' || /^f[cd]|^fe[89ab]|^::ffff:/.test(h) || /\.(local|internal|lan|home\.arpa)$/.test(h));
+  return !(h === '::' || (h.includes(':') && /^f[cd]|^fe[89ab]|^::ffff:/.test(h)) || /\.(local|internal|lan|home\.arpa)$/.test(h)); // IPv6 prefixes only on addresses: fcc.gov is public
 }
 // The address to open for what the AI wrote: a full URL, a local server ("localhost:3000"), a file in the project, or
 // a site ("example.com").
@@ -101,9 +101,16 @@ const EDITS = new Set(['Write', 'Edit']);
 // ---------- permissions ----------
 // Commands that can destroy data or the system: asked about in every mode, never "always allowed".
 export const dangerous = (cmd: string) =>
-  /\brm\s+-[a-z]*[rf][a-z]*\s+(\/|~|\*|\$HOME)(\s|$)|\bsudo\b|\bmkfs|\bdd\s+if=|:\(\)\s*\{|\b(curl|wget|iwr|Invoke-WebRequest)\b[^|]*\|\s*(ba|z)?sh\b|\|\s*iex\b|\bgit\s+push\b[^;&|]*(--force|\s-f\b)|\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)|\b(shutdown|reboot)\b|\bformat\s+[a-z]:|Remove-Item\b.*-Recurse|\bchmod\s+-R\s+777\b|>\s*\/dev\/sd/i.test(cmd);
-// "Always allow" remembers a command by its first two words; a command that chains or redirects is asked about each time.
-export const commandPrefix = (cmd: string) => cmd.trim().split(/\s+/).slice(0, 2).join(' ');
+  /\brm\s+(?:-{1,2}[a-z-]+\s+)+(?:\/|~\/?|\*|\$HOME\/?|\.{1,2}\/?)(?:\s|$)|\bsudo\b|\bmkfs|\bdd\s+if=|:\(\)\s*\{|\b(curl|wget|iwr|Invoke-WebRequest)\b[^|]*\|\s*(ba|z)?sh\b|\|\s*iex\b|\bgit\s+push\b[^;&|]*(--force|\s-f\b)|\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)|\b(shutdown|reboot)\b|\bformat\s+[a-z]:|Remove-Item\b.*-Recurse|\bchmod\s+-R\s+777\b|>\s*\/dev\/sd/i.test(cmd);
+// "Always allow" remembers a command by its first two words ("npm test"); a command that chains or redirects is asked
+// about each time. Programs that run whatever follows them (a shell, an interpreter, rm or find on any path) are
+// remembered whole: allowing "rm -r build" or "bash -c 'make'" must not allow "rm -r src" or "bash -c 'anything'".
+const WHOLE = /^(bash|sh|zsh|fish|dash|node|deno|python3?|py|perl|ruby|php|pwsh|powershell(\.exe)?|cmd(\.exe)?|env|xargs|find|rm|npx|eval|exec|source|\.)$/i;
+export const commandPrefix = (cmd: string) => {
+  const w = cmd.trim().split(/\s+/);
+  if (WHOLE.test(w[0])) return w.join(' ');
+  return w.slice(0, /^(npm|yarn|pnpm|bun)$/i.test(w[0]) && /^(run|exec|dlx|x)$/i.test(w[1] ?? '') ? 3 : 2).join(' '); // "npm run build", not every script
+};
 const chained = (cmd: string) => /[;&|`<>\n\r]|\$\(/.test(cmd); // a line break runs a second command too
 
 export type Verdict = 'run' | 'ask' | 'block';
@@ -164,7 +171,7 @@ export const IGNORED = new Set(['.git', 'node_modules', 'dist', 'build', 'out', 
 
 // ---------- file tools, over the desktop's disk or the website's opened folder ----------
 export interface Fs {
-  read(rel: string): Promise<string>;                          // throws if it's missing or not a file
+  read(rel: string): Promise<string>;                          // throws if it's missing ("… does not exist.") or not a file
   write(rel: string, text: string): Promise<void>;             // creates folders on the way
   remove(rel: string): Promise<void>;
   list(rel: string): Promise<{ name: string; dir: boolean }[]>;
@@ -214,7 +221,9 @@ export async function fileTool(fs: Fs, root: string, c: Call, changed?: (rel: st
   if (c.name === 'Write' || c.name === 'Edit') {
     if (!rel) throw new Error('Give a file path.');
     if (/(^|\/)\.git(\/|$)/.test(rel)) throw new Error('Files inside .git are not edited directly.');
-    const before = await fs.read(rel).catch(() => null);
+    // Only a missing file is "new": one that can't be read (too big, no permission) must not be overwritten
+    // with no copy, or Undo would delete it.
+    const before = await fs.read(rel).catch((e: Error) => { if (/does not exist\.$/.test(e.message)) return null; throw e; });
     let next: string;
     if (c.name === 'Write') next = String(i.content ?? '');
     else {
@@ -527,9 +536,13 @@ export function stop(live: Live) { live.stop = true; live.abort?.abort(); answer
 export async function undo(live: Live, fs: Fs): Promise<string[]> {
   const turn = live.changes.pop();
   if (!turn?.length || live.running) { if (turn) live.changes.push(turn); return []; }
-  for (const { rel, before } of [...turn].reverse()) { if (before === null) await fs.remove(rel).catch(() => undefined); else await fs.write(rel, before); }
-  const files = turn.map((x) => x.rel);
-  live.state.messages.push({ role: 'user', text: `[The user undid your last changes. These files are back as they were before: ${files.join(', ')}]`, note: true });
+  // Each file on its own: one that fails must not leave the others changed, and the AI is told the truth.
+  const failed: string[] = [];
+  for (const { rel, before } of [...turn].reverse()) {
+    try { if (before === null) await fs.remove(rel); else await fs.write(rel, before); } catch { failed.push(rel); }
+  }
+  const files = turn.map((x) => x.rel).filter((r) => !failed.includes(r));
+  live.state.messages.push({ role: 'user', text: `[The user undid your last changes. These files are back as they were before: ${files.join(', ') || 'none'}${failed.length ? `. These could not be put back: ${failed.join(', ')}` : ''}]`, note: true });
   return files;
 }
 

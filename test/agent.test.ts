@@ -9,7 +9,7 @@ import {
 function memFs(files: Record<string, string>): Fs & { files: Record<string, string> } {
   return {
     files,
-    async read(rel) { if (!(rel in files)) throw new Error('ENOENT'); return files[rel]; },
+    async read(rel) { if (!(rel in files)) throw new Error(`${rel} does not exist.`); if (files[rel] === 'TOO BIG') throw new Error('This file is over 5 MB.'); return files[rel]; },
     async write(rel, text) { files[rel] = text; },
     async remove(rel) { delete files[rel]; },
     async list(rel) {
@@ -66,6 +66,15 @@ test('permissions: plan blocks edits, ask asks, always remembers, danger always 
     assert.equal(decide('auto', call('Bash', { command: c }), allow), 'ask', c);
   }
   assert.ok(!dangerous('rm -rf dist'));
+  for (const c of ['rm -r -f ~', 'rm --recursive --force ~/', 'rm -rf .', 'rm -rf $HOME/']) assert.ok(dangerous(c), c); // flags split or spelled out
+  // interpreters and rm are remembered whole, "npm run" with its script
+  remember(allow, call('Bash', { command: 'rm -r build' }));
+  assert.equal(decide('ask', call('Bash', { command: 'rm -r src' }), allow), 'ask');
+  assert.equal(decide('ask', call('Bash', { command: 'rm -r build' }), allow), 'run');
+  remember(allow, call('Bash', { command: "bash -c 'make'" }));
+  assert.equal(decide('ask', call('Bash', { command: "bash -c 'rm -r src'" }), allow), 'ask');
+  remember(allow, call('Bash', { command: 'npm run build' }));
+  assert.equal(decide('ask', call('Bash', { command: 'npm run deploy' }), allow), 'ask');
   assert.equal(decide('ask', call('mcp__github__create_issue', {}), allow), 'ask');
   remember(allow, call('mcp__github__create_issue', {}));
   assert.equal(decide('ask', call('mcp__github__create_issue', {}), allow), 'run');
@@ -94,6 +103,8 @@ test('the browser: looking runs, clicking and typing are asked about, and it rea
   for (const no of ['http://192.168.1.1/', 'http://10.0.0.5', 'http://172.20.1.1', 'http://169.254.169.254/latest/meta-data', 'http://0.0.0.0:80', 'http://[fd00::1]/', 'http://[::ffff:10.0.0.1]/',
     'http://printer.local/', 'file:///etc/passwd', 'file:///home/a/proj2/x.html', 'file:///home/a/proj/../secret', 'javascript:alert(1)', 'chrome://settings', 'ftp://x.com']) assert.ok(!browserAllows(no, root), no);
   assert.ok(browserAllows('file:///C:/Users/a/proj/index.html', 'C:\\Users\\a\\proj'));
+  for (const ok of ['https://fcc.gov/', 'https://fda.gov/', 'https://fcbarcelona.com/']) assert.ok(browserAllows(ok, root), ok); // not IPv6 addresses
+  assert.ok(!browserAllows('http://[fd00::1]/', root));
 });
 
 test('edits need an exact, unique match', () => {
@@ -123,6 +134,9 @@ test('file tools on a project folder', async () => {
   await assert.rejects(fileTool(fs, '/p', call('Read', { path: '../etc/passwd' })), /outside the project/);
   await assert.rejects(fileTool(fs, '/p', call('Edit', { path: 'nope.ts', old_string: 'a', new_string: 'b' })), /does not exist/);
   await assert.rejects(fileTool(fs, '/p', call('Write', { path: '.git/config', content: '' })), /\.git/);
+  fs.files['big.bin'] = 'TOO BIG'; // a file that exists but can't be read is never overwritten blind
+  await assert.rejects(fileTool(fs, '/p', call('Write', { path: 'big.bin', content: 'x' })), /over 5 MB/);
+  assert.equal(fs.files['big.bin'], 'TOO BIG');
   await assert.rejects(fileTool(fs, '/p', call('Grep', { pattern: '(' })), /Invalid regular expression/);
 });
 
@@ -249,6 +263,14 @@ test('a user turn: /init expands, skills load, files change, undo puts them back
   assert.deepEqual(w.fs.files, { 'a.txt': 'old' });
   assert.match((live.state.messages.at(-1) as { text: string }).text, /undid your last changes/);
   assert.deepEqual(await undo(live, w.fs), []); // nothing more to undo
+  // one file that can't be put back doesn't stop the others, and the AI is told which one
+  const live2 = newLive(newState());
+  live2.changes.push([{ rel: 'x.txt', before: 'X' }, { rel: 'locked.txt', before: 'L' }]);
+  const fs2 = memFs({ 'x.txt': 'changed', 'locked.txt': 'changed' });
+  fs2.write = async (rel, text) => { if (rel === 'locked.txt') throw new Error('EPERM'); fs2.files[rel] = text; };
+  assert.deepEqual(await undo(live2, fs2), ['x.txt']);
+  assert.equal(fs2.files['x.txt'], 'X');
+  assert.match((live2.state.messages.at(-1) as { text: string }).text, /could not be put back: locked\.txt/);
 });
 
 test('/skill-name sends that skill\'s full text with the message, so any model follows it', async () => {

@@ -118,6 +118,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     const files = core.cleanAttachments(d?.files);
     if (!text || !files) return null;
     let id = typeof d.id === 'string' && conversations().some((c) => c.id === d.id) ? d.id : null;
+    if (id && conversations().find((c) => c.id === id)?.pending) return id; // one question at a time
     if (!id) {
       id = crypto.randomUUID();
       saveAll([{ id, title: text.slice(0, 80), updated: '', messages: [], ...(d.coding === true ? { coding: true } : {}) }, ...conversations()]);

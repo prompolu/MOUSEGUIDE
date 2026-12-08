@@ -214,34 +214,48 @@ async function moveMainAside() {
 
 async function startTask(question: string): Promise<TaskStatus | null> {
   if (busy || !question.trim()) return null;
-  if (!(await backend.currentEmail())) { openMain(); return null; }
-  busy = true;
-  ask.hide();
-  await moveMainAside(); // the user needs to see their own screen
-  bubble.webContents.send('bubble:busy', true);
-  overlay.showInactive();
-  const onControls = (p: Point) => !!controlsRect && p.x >= controlsRect.x && p.x <= controlsRect.x + controlsRect.width
-    && p.y >= controlsRect.y && p.y <= controlsRect.y + controlsRect.height;
-  const status = await runTask(question.trim(), {
-    status: (text) => overlay.webContents.send('overlay:status', text),
-    step: (s) => {
-      // Desktop points -> the overlay page, from where the window really is (not where it was asked to be).
-      const b = overlay.getBounds();
-      const rel = (p?: Point) => p && { x: p.x - b.x, y: p.y - b.y };
-      overlay.webContents.send('overlay:step', { ...s, at: rel(s.at), from: rel(s.from) });
-    },
-    finish: (text) => {
-      busy = false;
-      bubble.webContents.send('bubble:busy', false);
-      if (!text) return overlay.hide();
-      overlay.webContents.send('overlay:finish', text);
-      setTimeout(() => { if (!busy) overlay.hide(); }, 8000);
-    },
-    hideForCapture,
-    moveTo: (b) => place(overlay, b),
-    onControls,
-  });
-  return status;
+  busy = true; // before any await: a double click must not start two guides at once
+  if (!(await backend.currentEmail().catch(() => null))) { busy = false; openMain(); return null; }
+  try {
+    ask.hide();
+    await moveMainAside(); // the user needs to see their own screen
+    if (mac) {
+      // Hidden windows leave MouseGuide the active app, so the user's first click in their own app only brought it
+      // forward and was lost. Hand activation back; the bubble and overlay show again without taking it.
+      const bubbleShown = bubble.isVisible();
+      app.hide();
+      if (bubbleShown) bubble.showInactive();
+    }
+    bubble.webContents.send('bubble:busy', true);
+    overlay.showInactive();
+    const onControls = (p: Point) => !!controlsRect && p.x >= controlsRect.x && p.x <= controlsRect.x + controlsRect.width
+      && p.y >= controlsRect.y && p.y <= controlsRect.y + controlsRect.height;
+    const status = await runTask(question.trim(), {
+      status: (text) => overlay.webContents.send('overlay:status', text),
+      step: (s) => {
+        // Desktop points -> the overlay page, from where the window really is (not where it was asked to be).
+        const b = overlay.getBounds();
+        const rel = (p?: Point) => p && { x: p.x - b.x, y: p.y - b.y };
+        overlay.webContents.send('overlay:step', { ...s, at: rel(s.at), from: rel(s.from) });
+      },
+      finish: (text) => {
+        busy = false;
+        bubble.webContents.send('bubble:busy', false);
+        if (!text) return overlay.hide();
+        overlay.webContents.send('overlay:finish', text);
+        setTimeout(() => { if (!busy) overlay.hide(); }, 8000);
+      },
+      hideForCapture,
+      moveTo: (b) => place(overlay, b),
+      onControls,
+    });
+    return status;
+  } catch (e) { // anything before the guide's own finish(): don't stay busy (no Ask, no new guide) forever
+    busy = false;
+    bubble.webContents.send('bubble:busy', false);
+    overlay.hide();
+    throw e;
+  }
 }
 
 // Chat hooks: re-render the main window on the right conversation, and move it aside to share the screen.

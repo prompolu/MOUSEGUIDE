@@ -308,6 +308,19 @@ export interface ChatMsg {
   event?: CalendarEvent & { status?: 'added' | 'cancelled' | 'failed'; link?: string }; // drafted by the AI, added only if the user confirms
 }
 
+// After MouseGuide restarts nothing is in flight: a reply won't come, an approval is gone, a live guide has stopped
+// (left as 'running', the guide's message would show a spinner and no way out forever). An unanswered message goes
+// back in the box with `error`, as when sending fails, so the user can send it again.
+export function settleAfterRestart<C extends { pending?: boolean; agent?: { pending?: unknown }; messages: ChatMsg[]; draft?: string; error?: string }>(c: C, error: string): C {
+  const messages = c.messages.map((m) => (m.guide === 'running' ? { ...m, guide: 'stopped' as const } : m));
+  const lost = c.pending && messages.at(-1)?.role === 'user' ? messages.pop() : undefined;
+  return {
+    ...c, pending: false, messages,
+    ...(lost ? { draft: lost.text, error } : {}),
+    ...(c.agent ? { agent: { ...c.agent, pending: undefined } } : {}),
+  };
+}
+
 // One row of the conversation list: a guide (and how it went) or a plain chat. Shared with the website.
 export type ConversationStatus = 'running' | 'done' | 'stopped' | 'failed' | 'written' | 'steps';
 export function conversationSummary(c: { id: string; title: string; updated: string; messages: ChatMsg[]; coding?: boolean }) {

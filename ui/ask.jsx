@@ -26,7 +26,7 @@ function Ask() {
         <Typography component="label" htmlFor="question" id="title" sx={{ fontWeight: 600, display: 'block', mx: 0.3, mb: 1, WebkitAppRegion: 'drag', cursor: 'default' }}>{S.homeSub}</Typography>
         <Paper variant="outlined" sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, p: '8px 8px 8px 14px', borderRadius: 3, '&:focus-within': { borderColor: 'secondary.main' } }}>
           <InputBase id="question" inputRef={ref} fullWidth multiline maxRows={5} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={S.homePlaceholder} sx={{ fontSize: 16 }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
           <IconButton id="go" type="submit" aria-label={S.go}
             sx={{ width: 40, height: 40, color: 'secondary.contrastText', bgcolor: 'secondary.main', transition: 'transform .15s', '&:hover': { bgcolor: 'secondary.dark', transform: 'scale(1.06)' } }}>
             <ArrowUpwardIcon />

@@ -11,15 +11,24 @@ let writing: Promise<void> = Promise.resolve();
 
 async function load(): Promise<Record<string, unknown>> {
   let raw: string;
-  try { raw = await fs.readFile(file(), 'utf8'); } catch { return {}; }
+  try { raw = await fs.readFile(file(), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') await keepAside(e); return {}; }
   try {
     const parsed = JSON.parse(raw);
     if (typeof parsed?.enc !== 'string') return parsed;
     return JSON.parse((await safeStorage.decryptStringAsync(Buffer.from(parsed.enc, 'base64'))).result);
   } catch (e) {
-    console.error('settings unreadable, starting fresh', (e as Error).message); // e.g. copied from another computer
+    await keepAside(e); // e.g. copied from another computer, or the Keychain was locked
     return {};
   }
+}
+
+// Never write over a file we couldn't read: a locked Keychain would otherwise wipe every chat and the sign-in.
+// It is moved aside (still encrypted); if even that fails, nothing is saved this run.
+let frozen = false;
+async function keepAside(e: unknown) {
+  const aside = `${file()}.unreadable-${Date.now()}`;
+  console.error('settings unreadable, starting fresh; kept as', aside, (e as Error).message);
+  await fs.rename(file(), aside).catch(() => { frozen = true; });
 }
 
 const all = () => (cache ??= load());
@@ -33,6 +42,7 @@ export async function set(key: string, value: unknown): Promise<void> {
   if (value === undefined) delete data[key]; else data[key] = value;
   const json = JSON.stringify(data);
   writing = writing.then(async () => {
+    if (frozen) throw new Error('the settings file could not be read or moved aside');
     const encrypt = await safeStorage.isAsyncEncryptionAvailable();
     // The real app never writes the session or chats readable: better unsaved than exposed.
     if (!encrypt && app.isPackaged && process.platform !== 'linux') throw new Error('no OS key store');

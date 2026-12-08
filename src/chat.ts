@@ -6,7 +6,7 @@ import type { TaskStatus } from './guide';
 import { t } from './i18n';
 import * as privacy from './privacy';
 import * as store from './store';
-import { apiWindow, Attachment, ChatMsg, errorKey, Skill, skillsFor } from './core';
+import { apiWindow, Attachment, ChatMsg, errorKey, settleAfterRestart, Skill, skillsFor } from './core';
 import type { AgentState } from './agent';
 
 // Chat conversations, kept only on this computer inside the encrypted settings file. Screenshots the user
@@ -50,8 +50,7 @@ export function update(id: string, fn: (c: Conversation) => void): Promise<Conve
 
 export async function resetPending() {
   const all = await list();
-  // An approval the agent was waiting for when MouseGuide closed is gone too.
-  if (all.some((c) => c.pending || c.agent?.pending)) await store.set(KEY, all.map((c) => ({ ...c, pending: false, ...(c.agent ? { agent: { ...c.agent, pending: undefined } } : {}) })));
+  if (all.some((c) => c.pending || c.agent?.pending || c.messages.some((m) => m.guide === 'running'))) await store.set(KEY, all.map((c) => settleAfterRestart(c, t(errorKey('network')))));
 }
 
 export interface ChatUi {
@@ -67,8 +66,10 @@ export async function create(title: string, extra: Partial<Conversation> = {}): 
 }
 
 export async function send(id: string | null, text: string, share: boolean, ui: ChatUi, files: Attachment[] = [], coding = false): Promise<string> {
-  if (!id || !(await get(id))) id = await create(text, coding ? { coding } : {});
-  const cid = id;
+  const existing = id ? await get(id) : null;
+  // One question at a time: a second one would interleave, and a failure would pop the wrong message.
+  if (existing?.pending) return existing.id;
+  const cid = existing?.id ?? await create(text, coding ? { coding } : {});
 
   // "Share my screen": the same privacy checks and private zones as the live guide.
   let image: string | undefined;
@@ -150,7 +151,8 @@ export async function choose(id: string, index: number, choice: 'live' | 'writte
   });
   ui.changed(id);
   if (!task) return;
-  const status = await startLive(task);
+  // An error must not leave the message on "Running" with no way out.
+  const status = await startLive(task).catch((e) => { console.error('live guide', e); return 'failed' as const; });
   await update(id, (c) => { const m = c.messages[index]; if (m) m.guide = status ?? undefined; });
   ui.changed(id);
 }

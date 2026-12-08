@@ -23,7 +23,9 @@ Deno.serve(withCors(async (req) => {
   const user = auth?.user;
   if (!user) return json({ error: 'auth' }, 401);
 
-  const { data: profile } = await admin.from('profiles').select('plan, stripe_customer_id').eq('id', user.id).maybeSingle();
+  const { data: profile, error: readError } = await admin.from('profiles').select('plan, stripe_customer_id').eq('id', user.id).maybeSingle();
+  // Unread profile looks like Free: a subscriber would get a second checkout instead of the portal.
+  if (readError) { console.error('read profile', readError.message); return json({ error: 'server' }, 500); }
   let customer = profile?.stripe_customer_id as string | undefined;
 
   try {

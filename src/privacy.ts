@@ -48,7 +48,9 @@ function windowsCheck(): Promise<Front> {
     ps.on('error', fail); // e.g. PowerShell missing: report "couldn't check" instead of crashing
   }
   return new Promise((resolve) => {
+    const hung = setTimeout(() => ps?.kill(), 5000); // a stuck UI Automation call: restart PowerShell, report "couldn't check"
     pending.push((line) => {
+      clearTimeout(hung);
       try { resolve(JSON.parse(line)); } catch { resolve(null); }
     });
     ps!.stdin.write('check\n');
@@ -68,10 +70,11 @@ end tell`;
 
 async function macCheck(): Promise<Front> {
   const [front, io] = await Promise.all([
-    run('/usr/bin/osascript', ['-e', OSA]).then((r) => r.stdout).catch(() => null),
-    run('/usr/sbin/ioreg', ['-l', '-w', '0', '-d', '1']).then((r) => r.stdout).catch(() => ''),
+    // Time limits: osascript waits as long as the Automation permission prompt stays open; the guide must not.
+    run('/usr/bin/osascript', ['-e', OSA], { timeout: 5000 }).then((r) => r.stdout).catch(() => null),
+    run('/usr/sbin/ioreg', ['-l', '-w', '0', '-d', '1'], { timeout: 5000, maxBuffer: 16 * 1024 * 1024 }).then((r) => r.stdout).catch(() => null),
   ]);
-  if (front === null) return null; // Automation/Accessibility permission missing
+  if (front === null || io === null) return null; // permission missing or no answer: paused, never unchecked
   const [app = '', title = '', pid = ''] = front.trim().split('\n');
   // Secure Event Input is on while a password field has focus, but some apps (terminals, password managers) hold it
   // too. Only the app in front holding it means the user is typing a password where the guide would look.

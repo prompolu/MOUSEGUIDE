@@ -31,14 +31,17 @@ export interface Ui {
 class Stopped extends Error {}
 type Control = 'stop' | 'retry';
 let control: ((c: Control) => void) | null = null;
-export const sendControl = (c: Control) => control?.(c);
+// Stop pressed while nothing waits (taking the screenshot, the privacy check) is kept for the next wait, not lost.
+let stopAsked = false;
+export const sendControl = (c: Control) => { if (control) control(c); else if (c === 'stop') stopAsked = true; };
+const takeStop = () => { const s = stopAsked; stopAsked = false; return s; };
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const ZOOM = { width: 480, height: 300 }; // the second look's area around a click target, in screen points
 
 // Waits ms, or throws Stopped if the user presses Stop first.
 function pause(ms: number): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (takeStop()) return reject(new Stopped());
     const mine = (c: Control) => { if (c === 'stop') { clearTimeout(timer); control = null; reject(new Stopped()); } };
     const timer = setTimeout(() => { if (control === mine) control = null; resolve(); }, ms);
     control = mine;
@@ -48,6 +51,7 @@ function pause(ms: number): Promise<void> {
 // A stopped task's request keeps running in the background; it must not clear the next task's controls.
 function stoppable<T>(p: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
+    if (takeStop()) return reject(new Stopped());
     const mine = (c: Control) => { if (c === 'stop') reject(new Stopped()); };
     control = mine;
     p.then(resolve, reject).finally(() => { if (control === mine) control = null; });
@@ -58,6 +62,7 @@ type Outcome = { done: Done } | { retry: true };
 
 function waitForUser(ins: Instruction, ui: Ui): Promise<Outcome> {
   return new Promise((resolve, reject) => {
+    if (takeStop()) return reject(new Stopped());
     const det = createDetector(ins);
     const finish = (o: Outcome) => { cleanup(); resolve(o); };
     const timer = setInterval(() => { const d = det.tick(Date.now()); if (d) finish({ done: d }); }, 200);
@@ -77,6 +82,7 @@ const NOT_WORKING = 'The user pressed "Not working?": this step did not work for
 export type TaskStatus = 'done' | 'stopped' | 'failed';
 
 export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
+  stopAsked = false; // a Stop from before this task isn't for it
   const mac = process.platform === 'darwin';
   const cursorDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   let display = cursorDisplay();
@@ -155,7 +161,7 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
     if (ins.waitFor === 'none') return { content: [{ type: 'text', text: 'Moved the guide pointer.' }] };
     const out = await waitForUser(ins, ui);
     if ('retry' in out) return { is_error: true, failed: true, content: [{ type: 'text', text: NOT_WORKING }] };
-    await sleep(600); // let the app react before the next screenshot
+    await pause(1500); // let the app react (menus open, pages load) before the next screenshot: 600 ms often caught the old screen
     return { content: [{ type: 'text', text: doneText(ins, out.done) }] };
   }
 

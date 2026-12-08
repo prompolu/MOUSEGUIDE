@@ -17,7 +17,8 @@ function Zones() {
   zonesRef.current = zones;
   useEffect(() => {
     mg.on('zones:init', (z) => setZones(Array.isArray(z) ? z : []));
-    const key = (e) => { if (e.key === 'Enter') mg.send('zones:save', zonesRef.current); if (e.key === 'Escape') mg.send('zones:cancel'); };
+    // Enter on a focused button is that button's own click (Cancel must not save).
+    const key = (e) => { if (e.key === 'Enter' && !e.target.closest('button')) mg.send('zones:save', zonesRef.current); if (e.key === 'Escape') mg.send('zones:cancel'); };
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, []);

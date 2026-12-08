@@ -348,6 +348,7 @@ async function mockServer(route) {
   await page.fill('#question', '/gri');
   await page.waitForSelector('#slashMenu');
   check('typing / lists the matching skills', /\/grill-me/.test(await page.textContent('#slashMenu')));
+  check('the / menu is announced: the box is a combobox, expanded', await page.$eval('#question', (e) => e.getAttribute('role') === 'combobox' && e.getAttribute('aria-expanded') === 'true'));
   await page.screenshot({ path: path.join(OUT, 'web-slash-menu.png') });
   await page.press('#question', 'Tab');
   check('Tab fills in the chosen skill', (await page.inputValue('#question')) === '/grill-me ' && !(await page.$('#slashMenu')));
@@ -356,6 +357,17 @@ async function mockServer(route) {
   await page.waitForFunction(() => document.querySelectorAll('#thread .msg.assistant').length >= 1);
   const sk = JSON.parse(sent.filter((x) => x.path === '/functions/v1/guide').pop().body).skills.map((k) => k.name).sort().join(',');
   check('/pirate and the always-on plugin skill go with the message', sk === 'beginner,pirate', sk);
+  const guideCalls = () => sent.filter((x) => x.path === '/functions/v1/guide').length;
+  const g0 = guideCalls();
+  const extra = await page.evaluate(async () => { // a conversation still waiting for its answer takes no second question
+    const read = () => JSON.parse(localStorage.getItem('mg.conversations'));
+    const all = read(); all[0].pending = true; localStorage.setItem('mg.conversations', JSON.stringify(all));
+    await window.mg.invoke('chat:send', { id: all[0].id, text: 'again' });
+    const after = read(); const n = after[0].messages.length - all[0].messages.length;
+    after[0].pending = false; localStorage.setItem('mg.conversations', JSON.stringify(after));
+    return n;
+  });
+  check('one question at a time: a second send while waiting is not sent', extra === 0 && guideCalls() === g0, `${extra} messages, ${guideCalls() - g0} requests`);
   // ---------- conversation list: search and filter; the home question box ----------
   await page.fill('#searchChats', 'pirate');
   check('search finds conversations by title', (await page.locator('#history .conv').count()) === 1 && (await page.textContent('#history .conv')).includes('/pirate'));
@@ -490,6 +502,13 @@ async function mockServer(route) {
   await p2.waitForFunction(() => document.querySelector('aside').getBoundingClientRect().right <= 0, null, { timeout: 3000 }).catch(() => {});
   const sideClosed = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().right);
   check('phone: tapping outside closes the sidebar', sideClosed <= 0, `right edge at ${sideClosed}`);
+  await p2.waitForFunction(() => getComputedStyle(document.querySelector('aside')).visibility === 'hidden', null, { timeout: 3000 }).catch(() => {});
+  check('phone: the closed sidebar is out of the Tab order', await p2.evaluate(() => getComputedStyle(document.querySelector('aside')).visibility === 'hidden'));
+  await p2.click('#menu');
+  await p2.waitForFunction(() => document.querySelector('aside').getBoundingClientRect().left >= -1, null, { timeout: 3000 }).catch(() => {});
+  await p2.focus('#chatNav'); await p2.keyboard.press('Escape');
+  await p2.waitForFunction(() => getComputedStyle(document.querySelector('aside')).visibility === 'hidden', null, { timeout: 3000 }).catch(() => {});
+  check('phone: Escape closes the sidebar', await p2.evaluate(() => getComputedStyle(document.querySelector('aside')).visibility === 'hidden'));
   check('phone: no sideways scrolling', noScroll);
 
   // ---------- another site can't frame it ----------

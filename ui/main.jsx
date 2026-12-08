@@ -1349,6 +1349,7 @@ function App() {
       if (await sendAgent(q)) { setQuestion(''); refresh(); }
       return;
     }
+    if (thread?.pending) return; // one question at a time; the text stays in the box
     setQuestion('');
     const files = attachments;
     setAttachments([]); setAttachMsg('');
@@ -1402,8 +1403,9 @@ function App() {
         display: 'flex', position: 'relative', ...glass(mode), bgcolor: COLORS[mode].rail, minHeight: 0, zIndex: 20, WebkitAppRegion: 'no-drag',
         '@media (min-width: 900px)': { m: '10px 0 10px 10px', borderRadius: '20px' },
         // On phones the menu slides over the chat: nearly opaque there, so no message shows through it.
-        '@media (max-width: 899.95px)': { position: 'fixed', top: 0, bottom: 0, left: 0, width: 'min(372px, 92vw)', bgcolor: COLORS[mode].card, border: 0, transform: menuOpen ? 'none' : 'translateX(-102%)', transition: 'transform .25s cubic-bezier(.2,.8,.2,1)', boxShadow: 8 },
-      }}>
+        '@media (max-width: 899.95px)': { position: 'fixed', top: 0, bottom: 0, left: 0, width: 'min(372px, 92vw)', bgcolor: COLORS[mode].card, border: 0, transform: menuOpen ? 'none' : 'translateX(-102%)', transition: 'transform .25s cubic-bezier(.2,.8,.2,1), visibility .25s', boxShadow: 8,
+          visibility: menuOpen ? 'visible' : 'hidden' }, // closed: out of the Tab order and hidden from screen readers too
+      }} onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false); }}>
         <Stack sx={{ width: { md: slim ? 64 : 264 }, flex: { xs: 1, md: 'none' }, minWidth: 0, pt: `${TOP + 10}px`, px: slim ? 1.5 : 2, pb: 1.5, transition: 'width .22s cubic-bezier(.2,.8,.2,1), padding .22s' }}>
           <Stack direction="row" sx={{ alignItems: 'center', justifyContent: slim ? 'center' : 'flex-start', gap: 1, pl: slim ? 0 : 1, pb: 1.5, minHeight: 40 }}>
             {!slim && <><Logo size={22} /><Typography sx={{ fontWeight: 700, fontSize: 15, letterSpacing: '-0.01em' }}>MouseGuide</Typography></>}
@@ -1456,16 +1458,16 @@ function App() {
             {slashOn && <SlashMenu items={slashList} sel={slash.sel} pick={pickSlash} />}
             <Stack direction="row" sx={{ alignItems: 'flex-end', gap: 0.5, p: '6px 6px 6px 18px' }}>
               <InputBase id="question" multiline maxRows={7} value={question} onChange={(e) => { setQuestion(e.target.value); setSlash({ sel: 0, off: false }); }} placeholder={coding ? S.codingPlaceholder : S.homePlaceholder}
-                inputProps={{ 'aria-label': S.homeSub, 'aria-controls': slashOn ? 'slashMenu' : undefined, 'aria-activedescendant': slashOn ? `slash-${slash.sel}` : undefined }}
+                inputProps={{ 'aria-label': S.homeSub, role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': slashOn, 'aria-controls': slashOn ? 'slashMenu' : undefined, 'aria-activedescendant': slashOn ? `slash-${slash.sel}` : undefined }}
                 sx={{ flex: 1, fontSize: { xs: 16, md: 14.5 }, py: '8px', '& textarea::placeholder': { color: 'text.secondary', opacity: 1 } }} onKeyDown={(e) => {
                   if (slashOn) {
                     const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
                     if (d) { e.preventDefault(); setSlash({ sel: (slash.sel + d + slashList.length) % slashList.length, off: false }); return; }
                     if (e.key === 'Escape') { e.preventDefault(); setSlash({ ...slash, off: true }); return; }
                     // Tab, or Enter before the name is complete, fills it in; Enter on a complete one sends it.
-                    if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && question !== `/${slashList[slash.sel].name}`)) { e.preventDefault(); pickSlash(slashList[slash.sel]); return; }
+                    if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && question !== `/${slashList[slash.sel].name}`)) { e.preventDefault(); pickSlash(slashList[slash.sel]); return; }
                   }
-                  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } // not while an IME is composing
                 }} />
               {!agentOn && <><Tooltip title={S.attach}><IconButton id="attach" aria-label={S.attach} sx={{ color: 'text.secondary' }} onClick={() => { const i = document.getElementById('attachFile'); i.value = ''; i.click(); }}>{<AttachFileIcon sx={{ fontSize: 18 }} />}</IconButton></Tooltip>
               <Tooltip title={S.shareScreen}>
@@ -1501,7 +1503,7 @@ function App() {
             ))}
           </Stack>
           <Typography id="attachMsg" className={`attach-msg ${hide(!!attachMsg)}`} role="alert" variant="body2" color="error" sx={{ m: '6px 6px 0' }}>{attachMsg}</Typography>
-          <Typography id="homeNote" className={hide(!chatting)} sx={{ fontSize: 12, color: 'text.secondary', mt: 3, textAlign: 'center', ...enter(9, 'fade') }}>{S.privacyNote}</Typography>
+          <Typography id="homeNote" className={hide(!chatting)} sx={{ fontSize: 12, color: 'text.secondary', mt: 3, textAlign: 'center', ...enter(9, 'fade') }}>{coding ? S.codingNote : S.privacyNote}</Typography>
         </Box>
 
         <Settings key={`settings-${view}-${cat}`} shown={view === 'settings'} cat={cat} state={state} refresh={refresh} onSignedOut={signedOut} setPerms={(p) => setState({ ...state, perms: p })} saveSkills={saveSkills} />

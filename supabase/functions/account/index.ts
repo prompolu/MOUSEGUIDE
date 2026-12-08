@@ -19,7 +19,9 @@ Deno.serve(withCors(async (req) => {
   const { action } = await req.json().catch(() => ({}));
   if (action !== 'delete') return json({ error: 'bad_action' }, 400);
 
-  const { data: profile } = await admin.from('profiles').select('stripe_customer_id').eq('id', user.id).maybeSingle();
+  const { data: profile, error: readError } = await admin.from('profiles').select('stripe_customer_id').eq('id', user.id).maybeSingle();
+  // Unread profile = unknown subscription: deleting now could leave the card being charged with no account.
+  if (readError) { console.error('read profile', readError.message); return json({ error: 'server' }, 500); }
   const customer = profile?.stripe_customer_id as string | undefined;
   if (customer) {
     if (!stripe) return json({ error: 'billing_not_configured' }, 503); // never leave a paid subscription running
