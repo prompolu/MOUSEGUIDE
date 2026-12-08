@@ -66,7 +66,7 @@ From their titles, H1s, meta descriptions and page names (`/blog/<slug>`, `/comp
 **Already there (this release):** a title and H1 on "where to click"; meta descriptions; canonical links; a social image; `SoftwareApplication` + `FAQPage` + `Organization` structured data; a 9-question FAQ; `llms.txt`; `pricing.md`; `sitemap.xml`.
 
 **Advantages to say everywhere (true today):**
-- **Free plan** (20 a day) **and unlimited with your own free Gemini key.** Guidy costs $69, HeyClicky and Alway $20/month, Jarvis from $20/month.
+- **Free plan** (20 a day, no credit card). Guidy costs $69, HeyClicky and Alway $20/month, Jarvis from $20/month.
 - **Mac, Windows *and* a web app.** Most rivals are one platform, or desktop only.
 - **Pro at $18/month** sits under the $20/month most rivals charge.
 - **Also a coding agent** (no direct rival combines it with guidance).

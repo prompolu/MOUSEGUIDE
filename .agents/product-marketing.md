@@ -15,7 +15,7 @@ An AI assistant for Mac, Windows and the web. **Positioning: the AI that shows y
 3. Developers who also want a coding agent (Pro and Max).
 
 ## Plans (source of truth: `web/home/index.html`, `web/home/pricing.md`)
-- Free: $0, 20 questions a day, chat and live guides; no daily limit with your own free Gemini key. No credit card.
+- Free: $0, 20 questions a day, chat and live guides. No credit card. Pro is the way past the daily limit: the own-Gemini-key setting still exists in the app but is not marketed.
 - Pro: $18 a month. No question count, the coding agent.
 - Max: $70 a month. 4 times Pro's usage.
 Upgrade, switch or cancel any time in Settings, Account.

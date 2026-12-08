@@ -6,7 +6,6 @@ All prices in US dollars. Start free with no credit card; upgrade, switch or can
 - Price: $0
 - Limits: 20 questions a day (each chat message or new live guide), back at midnight UTC
 - Features: chat with web search and files, live guides, written steps, skills
-- No daily limit on chat and live guides with your own free Gemini key from Google AI Studio
 
 ## Pro
 - Price: $18 a month
