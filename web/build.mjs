@@ -39,7 +39,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}app`, { recursive: true });
 writeFileSync(`${out}app/index.html`, html);
 // The home and download pages around it.
-for (const f of ['index.html', 'site.css', 'site.js']) copyFileSync(`${root}web/home/${f}`, out + f);
+for (const f of ['index.html', 'site.css', 'site.js', 'wallpaper.svg']) copyFileSync(`${root}web/home/${f}`, out + f);
 mkdirSync(`${out}download`);
 copyFileSync(`${root}web/home/download.html`, `${out}download/index.html`);
 writeFileSync(`${out}config.js`, `window.MG_CONFIG = ${JSON.stringify({ url: cfg.supabaseUrl, key: cfg.supabaseAnonKey, strings: { en, fr } })};\n`);

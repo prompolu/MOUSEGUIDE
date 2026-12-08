@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-<title>MouseGuide — a live guide for any app on your computer</title>
-<meta name="description" content="Ask how to do something, and a glowing cursor shows you each click on your real screen. Chat, live guides and a coding agent, on Windows, Mac and the web.">
+<title>MouseGuide — your AI assistant for chat, live guides and code</title>
+<meta name="description" content="Ask anything in chat, get a live guide that shows each click on your real screen, or let the coding agent work on your projects. For Mac, Windows and the web.">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="site.css">
@@ -17,8 +17,9 @@
 <header class="nav glass">
   <a class="brand" href="./"><span class="star3d small" data-star></span>MouseGuide</a>
   <nav aria-label="Main">
-    <a href="#how">How it works</a>
-    <a href="#features">Features</a>
+    <a href="#chat">Chat</a>
+    <a href="#guide">Live guide</a>
+    <a href="#coding">Coding</a>
     <a href="#plans">Plans</a>
   </nav>
   <div class="nav-cta">
@@ -30,70 +31,199 @@
 <main id="main">
   <section class="hero">
     <div class="hero-text">
-      <p class="eyebrow">For Windows, Mac and the web</p>
-      <h1>Ask how. <span class="accent">See where to click.</span></h1>
-      <p class="lead">MouseGuide puts a second, glowing cursor on your real screen. It glides to the exact button, rings it and tells you what to do. You click with your own mouse, and it shows you the next step.</p>
-      <div class="cta">
+      <p class="eyebrow">For Mac, Windows and the web</p>
+      <h1>One assistant for <span class="accent">everything on your computer</span></h1>
+      <p class="lead">Ask anything in chat. Get a live guide that shows each click on your real screen. Hand your code to an agent that reads, edits and tests it. MouseGuide does all three.</p>
+      <div class="cta center">
         <a class="btn big" href="download/">Download the app</a>
         <a class="btn big ghost" href="app/">Use it in the browser</a>
       </div>
-      <p class="fine">Free to start. It never clicks or types for you: it only shows the way.</p>
     </div>
 
-    <!-- The product in one picture: a question, then the guide cursor showing each click in an app. -->
-    <div class="stage" aria-hidden="true">
-      <div class="scene" data-tilt>
-        <div class="window glass">
-          <div class="titlebar"><i></i><i></i><i></i><span>Sales report</span></div>
-          <div class="menubar"><b>File</b><b>Edit</b><b class="m-insert">Insert</b><b>View</b><b>Help</b></div>
-          <div class="menu glass"><b>Table</b><b class="m-chart">Chart</b><b>Picture</b></div>
-          <div class="sheet">
-            <span></span><span>Q1</span><span>Q2</span><span>Q3</span><span>Q4</span>
-            <span>North</span><span>12</span><span>18</span><span>15</span><span>22</span>
-            <span>South</span><span>9</span><span>11</span><span>16</span><span>19</span>
+    <!-- A MacBook playing the three ways MouseGuide helps. site.js drives it; the tabs below jump to a scene. -->
+    <div class="mac" aria-label="MouseGuide at work on a Mac: chat, live guide and coding agent">
+      <div class="laptop" data-tilt-mac>
+        <div class="lid">
+          <div class="screen">
+            <div class="desk" aria-hidden="true">
+              <div class="mbar">
+                <b class="app-name">Sheets</b><span class="mi">File</span><span class="mi">Edit</span><span class="mi m-insert">Insert</span><span class="mi">Format</span><span class="mi">View</span>
+                <span class="mbar-right">
+                  <span class="star3d tray" data-star></span>
+                  <svg viewBox="0 0 28 14" class="ic batt"><rect x="1" y="2" width="22" height="10" rx="3"/><rect x="3" y="4" width="15" height="6" rx="1.5" class="fill"/><path d="M25 5.5v3"/></svg>
+                  <svg viewBox="0 0 24 24" class="ic"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1.2"/></svg>
+                  <svg viewBox="0 0 24 24" class="ic"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>
+                  <svg viewBox="0 0 24 24" class="ic"><rect x="3" y="5" width="18" height="6" rx="3"/><rect x="3" y="13" width="18" height="6" rx="3"/><circle cx="8" cy="8" r="1.6"/><circle cx="16" cy="16" r="1.6"/></svg>
+                  <span>Mon 7 Dec&nbsp;&nbsp;9:41</span>
+                </span>
+              </div>
+              <div class="dd glass"><span>Table</span><span class="m-chart">Chart</span><span>Shape</span><hr><span>Image…</span></div>
+
+              <!-- the desktop: two files and a folder window left open behind -->
+              <div class="dicon d-one"><svg viewBox="0 0 40 48"><path d="M6 2h20l10 10v32a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="#f4f4f5"/><path d="M26 2v10h10" fill="#d4d4d8"/><rect x="4" y="30" width="22" height="10" rx="2" fill="#e5484d"/><text x="15" y="38" font-size="7" font-weight="700" fill="#fff" text-anchor="middle" font-family="system-ui">PDF</text></svg><span>Q4 plan.pdf</span></div>
+              <div class="dicon d-two"><svg viewBox="0 0 48 40"><rect x="2" y="4" width="44" height="32" rx="3" fill="#f4f4f5"/><rect x="5" y="7" width="38" height="26" fill="#5b8fd6"/><path d="M5 33l12-12 8 8 6-5 12 9z" fill="#3f6b4a"/><circle cx="34" cy="14" r="3" fill="#ffd36e"/></svg><span>Trip photo.jpg</span></div>
+              <div class="win w-files inactive">
+                <div class="wbar"><i class="tl"></i><i class="tl"></i><i class="tl"></i><span>Documents</span></div>
+                <div class="files"><aside><b>Favourites</b><span>Recents</span><span>Desktop</span><span class="sel">Documents</span><span>Downloads</span></aside>
+                  <div class="fgrid"><i class="fo"></i><i class="fo"></i><i class="fd"></i><i class="fd"></i><i class="fd"></i><i class="fo"></i></div></div>
+              </div>
+
+              <!-- Scene: live guide in a spreadsheet -->
+              <div class="win w-sheet">
+                <div class="tbar"><i class="tl"></i><i class="tl"></i><i class="tl"></i><div class="ttl"><b>Sales report</b><small>Edited just now</small></div><span class="tb">125%</span><span class="tb share">Share</span></div>
+                <div class="sheet">
+                  <span class="h"></span><span class="h">A</span><span class="h">B</span><span class="h">C</span><span class="h">D</span><span class="h">E</span><span class="h">F</span>
+                  <span class="h">1</span><span></span><span class="b">Q1</span><span class="b">Q2</span><span class="b">Q3</span><span class="b">Q4</span><span></span>
+                  <span class="h">2</span><span class="b">North</span><span class="cell-on">12</span><span>18</span><span>15</span><span>22</span><span></span>
+                  <span class="h">3</span><span class="b">South</span><span>9</span><span>11</span><span>16</span><span>19</span><span></span>
+                  <span class="h">4</span><span class="b">West</span><span>7</span><span>13</span><span>12</span><span>17</span><span></span>
+                  <span class="h">5</span><span></span><span></span><span></span><span></span><span></span><span></span>
+                  <span class="h">6</span><span></span><span></span><span></span><span></span><span></span><span></span>
+                  <span class="h">7</span><span></span><span></span><span></span><span></span><span></span><span></span>
+                  <span class="h">8</span><span></span><span></span><span></span><span></span><span></span><span></span>
+                  <span class="h">9</span><span></span><span></span><span></span><span></span><span></span><span></span>
+                  <span class="h">10</span><span></span><span></span><span></span><span></span><span></span><span></span>
+                  <span class="h">11</span><span></span><span></span><span></span><span></span><span></span><span></span>
+                  <span class="h">12</span><span></span><span></span><span></span><span></span><span></span><span></span>
+                  <span class="h">13</span><span></span><span></span><span></span><span></span><span></span><span></span>
+                </div>
+                <div class="chart"><b>Sales by quarter</b><div class="bars"><i></i><i></i><i></i><i></i></div><u></u><u></u><u></u><u></u></div>
+              </div>
+              <div class="askbar glass"><span class="star3d tiny" data-star></span><span class="typed"></span><span class="caret"></span></div>
+
+              <!-- Scene: chat -->
+              <div class="win w-chat">
+                <div class="wbar"><i class="tl"></i><i class="tl"></i><i class="tl"></i><span>MouseGuide</span></div>
+                <div class="chat">
+                  <aside><b>Today</b><span class="sel">This week&rsquo;s meetings</span><span>Trip to Lisbon</span><b>Yesterday</b><span>Fix my Wi-Fi</span><span>Excel formula</span></aside>
+                  <div class="thread">
+                    <p class="me">What's on my calendar this week?</p>
+                    <div class="ai">
+                      <span class="dots"><i></i><i></i><i></i></span>
+                      <p class="ln">You have <b>3 meetings</b> this week:</p>
+                      <p class="ln li">Mon 10:00 · Team sync</p>
+                      <p class="ln li">Wed 14:30 · Design review</p>
+                      <p class="ln li">Fri 09:00 · Call with Sam</p>
+                      <p class="ln chip">From Google Calendar</p>
+                      <p class="ln">Thursday is free. Shall I block two hours for focus time?</p>
+                    </div>
+                    <div class="input"><span class="typed"></span><span class="caret"></span><i class="send"></i></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Scene: coding agent -->
+              <div class="win w-code">
+                <div class="wbar"><i class="tl"></i><i class="tl"></i><i class="tl"></i><span>Coding · my-app</span></div>
+                <div class="code">
+                  <p class="me">Add a dark mode switch to the settings page</p>
+                  <div class="tool ln"><b>Read</b><span>src/settings.tsx</span></div>
+                  <div class="tool ln"><b>Edit</b><span>src/settings.tsx</span><em class="add">+14</em><em class="del">−2</em>
+                    <pre><span class="del">-  &lt;Row label="Theme" /&gt;</span>
+<span class="add">+  &lt;Switch label="Dark mode"</span>
+<span class="add">+    checked={dark} onChange={setDark} /&gt;</span></pre></div>
+                  <div class="tool ln"><b>Bash</b><span>npm test</span><em class="ok">42 passed</em></div>
+                  <div class="tool ln"><b>Browser</b><span>localhost:3000/settings</span><em class="ok">switch works</em></div>
+                  <p class="ln done">Done: the switch is on the settings page, and every test passes. <u>Undo</u></p>
+                  <div class="input"><span class="typed"></span><span class="caret"></span><span class="mode">Ask before changes</span></div>
+                </div>
+              </div>
+
+              <div class="ring"></div>
+              <div class="bubble glass"></div>
+              <svg class="cur gc" viewBox="0 0 24 24"><path d="M4 2.5 L4 19.5 L8.6 15.2 L11.6 21.6 L14.6 20.2 L11.7 14 L18 13.6 Z"/></svg>
+              <svg class="cur uc" viewBox="0 0 24 24"><path d="M4 2.5 L4 19.5 L8.6 15.2 L11.6 21.6 L14.6 20.2 L11.7 14 L18 13.6 Z"/></svg>
+              <i class="rip"></i>
+
+              <div class="dock">
+                <i title="Files"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="url(#gF)"/><path d="M8 13a2 2 0 0 1 2-2h7l3 3h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z" fill="#fff"/><path d="M8 17h24v11a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2z" fill="#dbeafe"/></svg></i>
+                <i title="Browser"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#f4f4f5"/><circle cx="20" cy="20" r="13" fill="url(#gB)"/><path d="M7 20h26M20 7c5 4 5 22 0 26M20 7c-5 4-5 22 0 26M9.5 13h21M9.5 27h21" stroke="#fff" stroke-width="1.2" fill="none" opacity=".85"/></svg></i>
+                <i title="Mail"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="url(#gM)"/><rect x="8" y="12" width="24" height="16" rx="2" fill="#fff"/><path d="M8.5 13l11.5 9 11.5-9" stroke="#3b82f6" stroke-width="1.6" fill="none"/></svg></i>
+                <i title="Calendar"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#fff"/><text x="20" y="13" font-size="7.5" font-weight="700" fill="#ef4444" text-anchor="middle" font-family="system-ui">MON</text><text x="20" y="32" font-size="18" font-weight="300" fill="#18181b" text-anchor="middle" font-family="system-ui">7</text></svg></i>
+                <i title="Notes"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#fffbea"/><rect width="40" height="11" rx="9" fill="#fcd34d"/><rect y="6" width="40" height="5" fill="#fcd34d"/><path d="M8 18h24M8 24h24M8 30h16" stroke="#d4d4d8" stroke-width="1.2"/></svg></i>
+                <i title="Terminal"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#27272a"/><rect x="1" y="1" width="38" height="38" rx="8" fill="none" stroke="#52525b"/><path d="M10 14l6 5-6 5" stroke="#e4e4e7" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 25h9" stroke="#e4e4e7" stroke-width="2" stroke-linecap="round"/></svg></i>
+                <i title="Sheets" class="run run-sheet"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="url(#gS)"/><rect x="9" y="10" width="22" height="20" rx="2" fill="#fff"/><path d="M9 16h22M9 22h22M16 10v20M23 10v20" stroke="#22a35a" stroke-width="1.3"/></svg></i>
+                <i title="MouseGuide" class="run mg"><span class="star3d tiny" data-star></span></i>
+                <b class="sep"></b>
+                <i title="Trash"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="none"/><path d="M11 12h18l-2 21a2 2 0 0 1-2 2H15a2 2 0 0 1-2-2z" fill="rgba(255,255,255,.28)" stroke="rgba(255,255,255,.65)"/><path d="M10 11h20M16 16v14M20 16v14M24 16v14" stroke="rgba(255,255,255,.65)"/></svg></i>
+                <svg width="0" height="0" class="defs"><defs>
+                  <linearGradient id="gF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cc4ff"/><stop offset="1" stop-color="#2f7ae5"/></linearGradient>
+                  <linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5eead4"/><stop offset="1" stop-color="#0e7490"/></linearGradient>
+                  <linearGradient id="gM" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient>
+                  <linearGradient id="gS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ade80"/><stop offset="1" stop-color="#15803d"/></linearGradient>
+                </defs></svg>
+              </div>
+            </div>
+            <i class="notch"></i>
           </div>
-          <div class="chart"><i></i><i></i><i></i><i></i></div>
         </div>
-        <div class="ask glass"><span class="star3d tiny" data-star></span>How do I add a chart?</div>
-        <div class="ring"></div>
-        <div class="tip glass"><b class="t1">Step 1 of 2 · Open <em>Insert</em></b><b class="t2">Step 2 of 2 · Choose <em>Chart</em></b><b class="t3">Done: your chart is in</b></div>
-        <svg class="cursor" viewBox="0 0 24 24"><path d="M4 2.5 L4 19.5 L8.6 15.2 L11.6 21.6 L14.6 20.2 L11.7 14 L18 13.6 Z"/></svg>
+        <div class="base"></div>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Choose what the Mac shows">
+        <button role="tab" data-scene="0">Live guide<i></i></button>
+        <button role="tab" data-scene="1">Chat<i></i></button>
+        <button role="tab" data-scene="2">Coding agent<i></i></button>
       </div>
     </div>
   </section>
 
-  <section id="how" class="steps reveal">
-    <h2>How it works</h2>
-    <ol>
-      <li class="card glass" data-tilt><span class="num">1</span><h3>Ask</h3><p>Type what you want to do, in any app: "add a chart", "share this folder", "turn on dark mode".</p></li>
-      <li class="card glass" data-tilt><span class="num">2</span><h3>Follow the glow</h3><p>The guide cursor glides to the right button and rings it, with one short instruction.</p></li>
-      <li class="card glass" data-tilt><span class="num">3</span><h3>Click it yourself</h3><p>MouseGuide sees that you did it, looks again, and points at the next step until you're done.</p></li>
-    </ol>
+  <section id="chat" class="feature reveal">
+    <div class="ftext">
+      <p class="eyebrow">Chat</p>
+      <h2>Answers to anything, in full</h2>
+      <p class="lead">Every part of your question answered, with the explanations, examples and warnings you need. A thank-you still gets one line.</p>
+    </div>
+    <ul class="points">
+      <li><b>Searches the web</b> for news and anything recent.</li>
+      <li><b>Reads your files:</b> photos, PDFs and text files, three at a time.</li>
+      <li><b>Sees your screen</b> when you share a screenshot, then circles where to click.</li>
+      <li><b>Google Calendar and Drive:</b> it reads your agenda and files, and proposes events you add with one click.</li>
+      <li><b>Skills and plugins:</b> save instructions and call them with <code>/name</code>, or add ready-made packs.</li>
+      <li><b>Kept private:</b> your conversations stay on your computer, encrypted.</li>
+    </ul>
   </section>
 
-  <section id="features" class="features reveal">
-    <h2>One assistant, three ways to help</h2>
-    <div class="grid">
-      <article class="card glass" data-tilt>
-        <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 2.5 L4 19.5 L8.6 15.2 L11.6 21.6 L14.6 20.2 L11.7 14 L18 13.6 Z"/></svg></div>
-        <h3>Live guide</h3>
-        <p>Step-by-step help on your real screen, in any app on Windows or Mac. Prefer reading? Ask for written steps instead.</p>
-      </article>
-      <article class="card glass" data-tilt>
-        <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v10H9l-5 4z"/></svg></div>
-        <h3>Chat</h3>
-        <p>Complete answers to any question, with web search, files and photos, your Google Calendar and Drive, and skills you save.</p>
-      </article>
-      <article class="card glass" data-tilt>
-        <div class="icon"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></div>
-        <h3>Coding agent</h3>
-        <p>Point it at a project folder. It reads, edits and tests your code, and asks before anything risky. Every change can be undone.</p>
-      </article>
-      <article class="card glass" data-tilt>
-        <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></div>
-        <h3>Private by design</h3>
-        <p>It never clicks for you. Password fields and private apps are never captured, screenshots are never stored, and your chats stay on your computer, encrypted.</p>
-      </article>
+  <section id="guide" class="feature reveal">
+    <div class="ftext">
+      <p class="eyebrow">Live guide</p>
+      <h2>Shown, not told</h2>
+      <p class="lead">Ask how to do something in any app. A second, glowing cursor glides to the exact button, rings it and says what to do.</p>
+    </div>
+    <ul class="points">
+      <li><b>You click, it follows:</b> it sees each step done, looks again and points at the next one.</li>
+      <li><b>Any app</b> on Mac and Windows: settings, Office, browsers, design tools.</li>
+      <li><b>One short instruction</b> at each step, right beside the button.</li>
+      <li><b>Prefer reading?</b> Ask for written steps instead, and switch to live any time.</li>
+      <li><b>Never clicks or types for you.</b> Password fields and private apps are never captured.</li>
+      <li><b>Private zones</b> you choose are greyed out before anything is sent.</li>
+    </ul>
+  </section>
+
+  <section id="coding" class="feature reveal">
+    <div class="ftext">
+      <p class="eyebrow">Coding agent · Pro and Max</p>
+      <h2>A coding agent in your project</h2>
+      <p class="lead">Open a project folder and say what you want. It reads your code, makes the change, runs the tests and checks the result, and shows you every edit.</p>
+    </div>
+    <ul class="points">
+      <li><b>Files, terminal and search</b> on your computer, with diffs you can review.</li>
+      <li><b>You stay in charge:</b> ask before changes, auto-accept edits, plan only or auto. Risky commands always ask.</li>
+      <li><b>Undo any turn</b> and get your files back as they were.</li>
+      <li><b>Its own browser</b> to open your app on localhost, click through it and read the errors.</li>
+      <li><b>Hundreds of built-in skills</b> for design, security and marketing, plus your own and MCP servers.</li>
+      <li><b>Follows your rules</b> in AGENTS.md and CLAUDE.md, with <code>/init</code>, <code>/review</code> and <code>/undo</code>.</li>
+    </ul>
+  </section>
+
+  <section class="more reveal">
+    <h2>And everything around it</h2>
+    <div class="grid three">
+      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><h3>In your browser too</h3><p>Chat and coding work at the web app, on computers and phones, with nothing to install.</p></article>
+      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></svg></div><h3>Your own free key</h3><p>Paste a free Gemini key and chat and live guides run on your own quota, with no limits from us.</p></article>
+      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></div><h3>Private by design</h3><p>Screenshots are never stored, chats stay encrypted on your computer, and it never acts on its own.</p></article>
+      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="17" r="3"/></svg></div><h3>Skills and plugins</h3><p>Teach it how you like things done once, and call it with a slash command in chat or coding.</p></article>
+      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div><h3>Calendar and Drive</h3><p>Connect Google once: it reads your agenda and documents, and nothing is added without your click.</p></article>
+      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></div><h3>English and French</h3><p>The app speaks your language, and the AI answers in the language you write in.</p></article>
     </div>
   </section>
 
@@ -102,7 +232,7 @@
     <div class="grid three">
       <article class="card glass" data-tilt>
         <h3>Free</h3><p class="price">$0</p>
-        <ul><li>20 questions a day</li><li>Chat and live guides</li><li>Unlimited with your own free Gemini key</li></ul>
+        <ul><li>20 questions a day</li><li>Chat with web search and files</li><li>Live guides</li><li>Unlimited with your own free Gemini key</li></ul>
       </article>
       <article class="card glass featured" data-tilt>
         <h3>Pro</h3><p class="price">$18<small> a month</small></p>
@@ -118,10 +248,10 @@
 
   <section class="final reveal">
     <span class="star3d big" data-star></span>
-    <h2>Get your own guide</h2>
-    <p class="lead">The live guide needs the desktop app. Chat and coding also work in your browser.</p>
+    <h2>Get MouseGuide</h2>
+    <p class="lead">Live guides, the agent's terminal and its browser need the desktop app. Chat and coding also work in your browser.</p>
     <div class="cta center">
-      <a class="btn big" href="download/">Download for Windows or Mac</a>
+      <a class="btn big" href="download/">Download for Mac or Windows</a>
       <a class="btn big ghost" href="app/">Open the web app</a>
     </div>
   </section>
