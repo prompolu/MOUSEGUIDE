@@ -322,3 +322,17 @@ test('learning mode starts the third time the same task is guided, and can be sw
   assert.equal(Object.keys(many).length, 200);
   assert.ok('task 249' in many && !('task 0' in many), 'keeps the most recent');
 });
+
+test('a finished guide becomes a self-contained written how-to, with nothing from the page left unescaped', async () => {
+  const { guideDocument } = await import('../src/core.ts');
+  const doc = guideDocument('Add a <table> in Word', [
+    { text: 'Click **Insert** (Insertion)', image: 'QUJD', at: { x: 640, y: 40 }, size: { width: 1280, height: 800 } },
+    { text: 'Type <script>alert(1)</script>', image: 'QUJD"><img src=x onerror=1', size: { width: 1280, height: 800 } },
+  ], { lang: 'en', step: 'Step', made: 'Made with MouseGuide' });
+  assert.match(doc, /<title>Add a &#60;table&#62; in Word<\/title>/);
+  assert.match(doc, /<h2>Step 1<\/h2><p>Click <b>Insert<\/b> \(Insertion\)<\/p>/);
+  assert.match(doc, /left:50\.00%;top:5\.00%/); // the target circled where it was
+  assert.doesNotMatch(doc, /<script|<img src=x| onerror=/); // text escaped; image data keeps only base64 characters
+  assert.match(doc, /Content-Security-Policy" content="default-src 'none'; img-src data:/); // nothing in it can run or load
+  assert.equal((doc.match(/<section>/g) ?? []).length, 2);
+});

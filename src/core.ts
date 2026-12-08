@@ -337,6 +337,26 @@ export function countDone(done: Record<string, number> | undefined, task: string
   return Object.fromEntries([[k, (done?.[k] ?? 0) + 1], ...rest].slice(0, 200));
 }
 
+// A finished live guide as a written how-to: one self-contained HTML page (opens and prints anywhere), each step
+// with its instruction and the screenshot it was given on, the target circled. Screenshots are the ones the guide
+// took, so private zones are already painted over.
+export interface GuideStep { text: string; image: string; at?: Point; size: { width: number; height: number } }
+const html = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const boldHtml = (s: string) => html(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+export function guideDocument(task: string, steps: GuideStep[], words: { lang: string; step: string; made: string }): string {
+  const pct = (v: number, of: number) => `${Math.max(0, Math.min(100, (v / of) * 100)).toFixed(2)}%`;
+  const items = steps.map((s, i) => `<section><h2>${html(words.step)} ${i + 1}</h2><p>${boldHtml(s.text)}</p>
+<figure><img src="data:image/jpeg;base64,${s.image.replace(/[^A-Za-z0-9+/=]/g, '')}" alt="">${s.at ? `<span class="t" style="left:${pct(s.at.x, s.size.width)};top:${pct(s.at.y, s.size.height)}"></span>` : ''}</figure></section>`).join('\n');
+  return `<!DOCTYPE html><html lang="${html(words.lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<title>${html(task)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:900px;margin:2rem auto;padding:0 1rem;color:#1f1f1f}
+h1{font-size:1.6rem}h2{font-size:1.1rem;margin:2rem 0 .3rem}figure{position:relative;margin:0}img{width:100%;border:1px solid #ccc;border-radius:8px}
+.t{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border:4px solid #c62828;border-radius:50%}footer{margin:3rem 0 1rem;color:#666;font-size:.9rem}
+section{break-inside:avoid}</style></head><body><h1>${html(task)}</h1>
+${items}
+<footer>${html(words.made)}</footer></body></html>`;
+}
+
 // One row of the conversation list: a guide (and how it went) or a plain chat. Shared with the website.
 export type ConversationStatus = 'running' | 'done' | 'stopped' | 'failed' | 'written' | 'steps';
 export function conversationSummary(c: { id: string; title: string; updated: string; messages: ChatMsg[]; coding?: boolean }) {

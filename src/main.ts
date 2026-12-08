@@ -3,9 +3,10 @@ import {
   nativeImage, nativeTheme, Rectangle, screen, session, shell, systemPreferences, Tray,
 } from 'electron';
 import path from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes } from './core';
+import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -212,6 +213,9 @@ async function moveMainAside() {
   w.hide();
 }
 
+// The last finished live guide, for "Save as a document": in memory only, gone when MouseGuide closes.
+let lastGuide: { task: string; steps: GuideStep[] } | null = null;
+
 async function startTask(question: string): Promise<TaskStatus | null> {
   if (busy || !question.trim()) return null;
   busy = true; // before any await: a double click must not start two guides at once
@@ -250,6 +254,7 @@ async function startTask(question: string): Promise<TaskStatus | null> {
       hideForCapture,
       moveTo: (b) => place(overlay, b),
       onControls,
+      done: (steps) => { lastGuide = { task: question.trim(), steps }; },
     }, practice);
     if (status === 'done') await store.set('guidesDone', countDone(await store.get('guidesDone'), question));
     return status;
@@ -316,6 +321,7 @@ async function appState() {
       theme: (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'dark',
       learning: (await store.get<boolean>('learning')) !== false,
     },
+    guideDoc: lastGuide?.task ?? null, // this guide's chat message offers "Save as a document"
     perms: permissions(),
     providers: await backend.providers(),
     billingEnabled: email ? await backend.billingEnabled() : false,
@@ -578,6 +584,15 @@ ipcMain.handle('history:clear', async (e) => { if (from(e, mainWin)) { coder.sto
 ipcMain.handle('billing:open', (e, d) => (from(e, mainWin) ? openBilling(d?.plan) : undefined));
 ipcMain.handle('zones:open', (e) => { if (from(e, mainWin)) openZones(); });
 ipcMain.handle('settings:set', (e, d) => (from(e, mainWin) && d ? setSetting(d.key, d.value) : { ok: false }));
+ipcMain.handle('guide:export', async (e, task) => {
+  if (!from(e, mainWin) || !mainWin || !lastGuide || task !== lastGuide.task) return { ok: false };
+  const name = lastGuide.task.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 60) || 'MouseGuide';
+  const r = await dialog.showSaveDialog(mainWin, { defaultPath: path.join(app.getPath('documents'), `${name}.html`), filters: [{ name: 'HTML', extensions: ['html'] }] });
+  if (r.canceled || !r.filePath) return { ok: false };
+  await writeFile(r.filePath, guideDocument(lastGuide.task, lastGuide.steps, { lang: t('lang'), step: t('docStep'), made: t('docMade') }));
+  shell.showItemInFolder(r.filePath);
+  return { ok: true };
+});
 ipcMain.handle('link:open', async (e, url) => {
   if (from(e, mainWin) && typeof url === 'string' && isTrustedLink(url)) await shell.openExternal(url);
 });

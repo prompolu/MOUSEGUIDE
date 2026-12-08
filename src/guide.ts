@@ -1,7 +1,7 @@
 import { screen } from 'electron';
 import * as backend from './backend';
 import { capture, screenshotBlock, zoomBlock, Shot } from './capture';
-import { createDetector, describeAction, dropOlderImages, dipToShot, Done, errorKey, Instruction, isDangerous, Point, Rect, shotToDip, practiceNote } from './core';
+import { createDetector, describeAction, dropOlderImages, dipToShot, Done, errorKey, Instruction, isDangerous, Point, Rect, shotToDip, practiceNote, GuideStep } from './core';
 import { t } from './i18n';
 import * as input from './input';
 import * as privacy from './privacy';
@@ -27,6 +27,7 @@ export interface Ui {
   hideForCapture(hidden: boolean): Promise<void>;
   moveTo(bounds: Rect): void; // put the overlay over this display
   onControls(p: Point): boolean; // is this desktop point on the overlay's own Stop / Not working buttons?
+  done?(steps: GuideStep[]): void; // a finished guide's steps, for "Save as a document" (kept in memory only)
 }
 
 class Stopped extends Error {}
@@ -94,6 +95,7 @@ export async function runTask(question: string, ui: Ui, practice = 0): Promise<T
   let taskId: string | null = null;
   let onlyLatestImage = false; // the server said older screenshots aren't read: stop uploading them
   let exact = false; // learning mode: after "Not working?" the pointer is exact again
+  const record: GuideStep[] = [];
 
 
   const desktop = (p: Point): Point => shotToDip(p, bounds, shot.sent);
@@ -162,6 +164,7 @@ export async function runTask(question: string, ui: Ui, practice = 0): Promise<T
       caution: danger ? t('dangerNote') : undefined,
       practice: practice > 0 && !exact,
     });
+    record.push({ text: note.text || t(ins.verb, ins.verbN), image: screenshotBlock(shot).source.data, at: ins.at, size: shot.sent });
     if (ins.waitFor === 'none') return { content: [{ type: 'text', text: 'Moved the guide pointer.' }] };
     const out = await waitForUser(ins, ui);
     if ('retry' in out) { exact = true; return { is_error: true, failed: true, content: [{ type: 'text', text: NOT_WORKING }] }; } // stuck: point exactly from now on
@@ -194,6 +197,7 @@ export async function runTask(question: string, ui: Ui, practice = 0): Promise<T
       if (!uses.length) {
         const text = content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
         ui.finish(`${text || t('done')}${practice && !exact ? `\n${t('practiceDone')}` : ''}`);
+        if (record.length) ui.done?.(record);
         return 'done';
       }
 
