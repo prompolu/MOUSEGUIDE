@@ -1,6 +1,8 @@
 # MouseGuide
 
-> MouseGuide is a screen-aware AI assistant for Mac, Windows and the web that shows you where to click. Ask how to do something and a second, glowing cursor points to each click on your real screen, step by step, in any app. It also answers questions in chat (with web search, files, Google Calendar and Drive) and has a coding agent that reads, edits and tests code in your projects. Version {{version}}.
+> MouseGuide is an AI assistant for Mac, Windows and the web that shows you exactly where to click. Ask how to do something and a glowing cursor points to the right button on your real screen, then guides you one step at a time, in any app. It also answers questions in chat (with web search, files, Google Calendar and Drive) and has a coding agent (Pro and Max) that builds websites, apps and software: it writes, runs and tests code in your projects. Version {{version}}.
+
+Plans: Free ($0, 20 questions a day, no credit card), Pro ($18 a month, no daily question limit, the coding agent), Max ($70 a month, 4 times Pro's usage).
 
 MouseGuide never clicks or types for you in chat or the live guide: you make every click yourself. Screenshots are sent to Google Gemini only during a live guide or when you share your screen, and are not kept. Password fields, password managers, banking apps and private zones are never sent.
 
