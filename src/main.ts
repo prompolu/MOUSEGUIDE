@@ -6,7 +6,7 @@ import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep } from './core';
+import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep, toAutomate } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -321,6 +321,7 @@ async function appState() {
       theme: (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'dark',
       learning: (await store.get<boolean>('learning')) !== false,
     },
+    automate: toAutomate(await store.get('guidesDone')), // tasks done often: their guide offers the coding agent
     guideDoc: lastGuide?.task ?? null, // this guide's chat message offers "Save as a document"
     perms: permissions(),
     providers: await backend.providers(),

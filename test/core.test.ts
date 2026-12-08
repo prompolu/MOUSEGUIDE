@@ -336,3 +336,11 @@ test('a finished guide becomes a self-contained written how-to, with nothing fro
   assert.match(doc, /Content-Security-Policy" content="default-src 'none'; img-src data:/); // nothing in it can run or load
   assert.equal((doc.match(/<section>/g) ?? []).length, 2);
 });
+
+test('a task guided three times is offered to the coding agent', async () => {
+  const { countDone, toAutomate, taskKey } = await import('../src/core.ts');
+  let done = countDone(countDone(undefined, 'Rename my photos'), 'rename my photos');
+  assert.deepEqual(toAutomate(done), []);
+  done = countDone(done, 'Rename my photos.');
+  assert.deepEqual(toAutomate(done), [taskKey('Rename my photos')]);
+});

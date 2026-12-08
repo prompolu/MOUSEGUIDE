@@ -331,6 +331,9 @@ export const practiceTimes = (done: Record<string, number> | undefined, task: st
   return n >= PRACTICE_AFTER ? n : 0;
 };
 export const practiceNote = (times: number) => `\n\n[From the MouseGuide app: the user has already done this task ${times} times with a live guide. Help them learn it: start each instruction with where to look (for example "in the top menu bar"), then the button's name, in a few words. The app shows only the area around your point, not the exact spot.]`;
+// A task guided this many times is worth automating: its finished guide offers the coding agent ("make it one click").
+export const AUTOMATE_AFTER = 3;
+export const toAutomate = (done: Record<string, number> | undefined) => Object.entries(done ?? {}).filter(([, n]) => n >= AUTOMATE_AFTER).map(([k]) => k);
 // Remembers one more finished guide; keeps the 200 most recent tasks.
 export function countDone(done: Record<string, number> | undefined, task: string): Record<string, number> {
   const k = taskKey(task), rest = Object.entries(done ?? {}).filter(([x]) => x !== k);

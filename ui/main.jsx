@@ -10,7 +10,7 @@ import {
 } from '@mui/material';
 import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
 import { AgentThread, CodingBar, ProChip, ProGate, StopButton } from './coding.jsx';
-import { MAX_SKILL_TEXT, SKILL_NAME, skillFromFile } from '../src/core.ts';
+import { MAX_SKILL_TEXT, SKILL_NAME, skillFromFile, taskKey } from '../src/core.ts';
 import BUILT_IN_SKILLS from '../skills/index.json';
 import { AddIcon, ArrowUpwardIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
@@ -168,10 +168,17 @@ function Steps({ steps }) {
 }
 // The last finished live guide (desktop, in memory until MouseGuide closes) can be saved as a written how-to.
 // shortcut: set from App's state on every refresh, read by the guide's message and panel.
-let guideDoc = null;
+let guideDoc = null, automate = [], startAutomation = null;
 function SaveGuide({ m }) {
-  if (m.guide !== 'done' || guideDoc !== m.howto.task.trim()) return null;
-  return <div><LinkButton id="saveGuide" startIcon={<FileIcon />} onClick={() => mg.invoke('guide:export', guideDoc)}>{S.saveGuide}</LinkButton></div>;
+  if (m.guide !== 'done') return null;
+  const save = guideDoc === m.howto.task.trim(), often = automate.includes(taskKey(m.howto.task));
+  return <>
+    {save && <div><LinkButton id="saveGuide" startIcon={<FileIcon />} onClick={() => mg.invoke('guide:export', guideDoc)}>{S.saveGuide}</LinkButton></div>}
+    {often && <Stack id="automate" direction="row" sx={{ alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+      <Typography variant="body2" color="text.secondary">{S.automateOffer}</Typography>
+      <LinkButton id="automateBtn" startIcon={<CodeIcon />} onClick={() => startAutomation?.(S.automatePrompt.replace('{task}', m.howto.task))}>{S.automateButton}</LinkButton>
+    </Stack>}
+  </>;
 }
 function ChoiceCard({ c, m, i }) {
   const choose = (choice) => mg.invoke('chat:choose', { id: c.id, index: i, choice });
@@ -1274,6 +1281,7 @@ function App() {
     const next = await mg.invoke('app:state');
     if (mine !== refreshes.current) return;
     guideDoc = next?.guideDoc ?? null;
+    automate = next?.automate ?? [];
     setState(next);
     const t = currentRef.current ? await mg.invoke('chat:get', currentRef.current) : null;
     if (mine === refreshes.current) setThread(t);
@@ -1392,6 +1400,7 @@ function App() {
   const fill = (t) => { setQuestion(t); setTimeout(() => { const q = document.getElementById('question'); q?.focus(); q?.setSelectionRange(t.length, t.length); }, 0); };
   // Switching between Chat and Coding starts a fresh page in that section; the same button again keeps the open one.
   const section = (code) => { if (code !== coding) { setCoding(code); open(null); setThread(null); setQuestion(''); setShare(false); } go('home', null, true); };
+  startAutomation = (text) => { section(true); setQuestion(text); }; // a guide done often: hand it to the coding agent, the text ready to send
 
   const chatting = !!thread && (thread.messages.length > 0 || thread.agent?.messages.length > 0 || thread.pending);
   const agentOn = coding && (!thread || !!thread.agent); // Coding with the agent (older Coding chats stay plain chats)
