@@ -7,6 +7,8 @@ import { keyframes } from '@mui/system';
 import { Themed, motion } from './theme.jsx';
 import { WarningIcon } from './icons.jsx';
 
+// **Insert** from the AI: the on-screen name in bold, never shown with its asterisks.
+const bold = (t) => t.split('**').map((p, i) => (i % 2 ? <b key={i}>{p}</b> : p));
 const mg = window.mg;
 const S = mg.strings;
 document.documentElement.lang = S.lang;
@@ -14,8 +16,9 @@ const GUIDE = '#4c7a56', WARN = '#c62828'; // sage, with a white edge so it show
 const ringPulse = keyframes`0% { transform: scale(.7); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; }`;
 const dash = keyframes`to { stroke-dashoffset: -18; }`;
 const bob = keyframes`50% { transform: translate(var(--dx, 0), var(--dy, 12px)); }`;
-const ringSx = (warn) => ({
-  position: 'absolute', width: 46, height: 46, m: '-23px 0 0 -23px', border: `3px solid ${warn ? WARN : GUIDE}`, borderRadius: '50%', zIndex: 3,
+// area: learning mode, a wide dashed circle around the target instead of the exact spot
+const ringSx = (warn, area) => ({
+  position: 'absolute', width: area ? 170 : 46, height: area ? 170 : 46, m: area ? '-85px 0 0 -85px' : '-23px 0 0 -23px', border: `3px ${area ? 'dashed' : 'solid'} ${warn ? WARN : GUIDE}`, borderRadius: '50%', zIndex: 3,
   boxShadow: `0 0 0 4px ${warn ? 'rgba(198,40,40,.25)' : 'rgba(76,122,86,.3)'}`,
   animation: `${ringPulse} 1.3s ease-out infinite`,
 });
@@ -38,7 +41,7 @@ function Overlay() {
       const at = s.at || cursorAt.current;
       const p = s.mode === 'drag' && s.from ? s.from : at;
       cursorAt.current = p;
-      setCursor(p);
+      setCursor(s.practice ? null : p); // learning mode: no exact pointer
       setStep({ ...s, at });
       setMode('step');
     });
@@ -59,9 +62,10 @@ function Overlay() {
   useLayoutEffect(() => {
     if (mode !== 'step' || step?.mode === 'move' || !bubbleEl.current) return;
     const p = step.at, w = bubbleEl.current.offsetWidth, h = bubbleEl.current.offsetHeight, pad = 8;
-    let x = p.x + 30, y = p.y + 26;
-    if (x + w > innerWidth - pad) x = p.x - 30 - w;
-    if (y + h > innerHeight - pad) y = p.y - 26 - h;
+    const off = step.practice ? 90 : 30; // clear of the wide learning-mode circle
+    let x = p.x + off, y = p.y + off - 4;
+    if (x + w > innerWidth - pad) x = p.x - off - w;
+    if (y + h > innerHeight - pad) y = p.y - off + 4 - h;
     setBubblePos({ left: Math.max(pad, Math.min(x, innerWidth - w - pad)), top: Math.max(pad, Math.min(y, innerHeight - h - pad)) });
   }, [mode, step]);
 
@@ -83,7 +87,7 @@ function Overlay() {
         <Box component="path" id="dragPath" d={s?.from ? `M${s.from.x},${s.from.y} L${s.at.x},${s.at.y}` : ''} sx={{ stroke: GUIDE, strokeWidth: 3, fill: 'none', strokeDasharray: '10 8', animation: `${dash} 1s linear infinite` }} />
       </svg>
       <Box id="ring" key={`r${s?.at?.x},${s?.at?.y}`} className={`ring ${showRing || (mode === 'step' && s.mode === 'drag') ? '' : 'hidden'} ${warn ? 'warn' : ''}`}
-        style={mode === 'step' ? { left: `${(s.mode === 'drag' ? s.from : s.at).x}px`, top: `${(s.mode === 'drag' ? s.from : s.at).y}px` } : undefined} sx={ringSx(warn)} />
+        style={mode === 'step' ? { left: `${(s.mode === 'drag' ? s.from : s.at).x}px`, top: `${(s.mode === 'drag' ? s.from : s.at).y}px` } : undefined} sx={ringSx(warn, !!s?.practice)} />
       <Box id="ring2" className={`ring ${mode === 'step' && s.mode === 'drag' ? '' : 'hidden'}`} style={mode === 'step' ? { left: `${s.at.x}px`, top: `${s.at.y}px` } : undefined} sx={ringSx(warn)} />
       <Box id="arrow" aria-hidden="true" className={mode === 'step' && s.mode === 'scroll' ? '' : 'hidden'}
         style={mode === 'step' ? { left: `${s.at.x}px`, top: `${s.at.y}px`, '--dx': `${shift[0]}px`, '--dy': `${shift[1]}px` } : undefined}
@@ -95,7 +99,7 @@ function Overlay() {
       <Paper id="bubble" ref={bubbleEl} key={`b${s?.text}`} role="status" aria-live="polite" elevation={8}
         className={`${mode === 'step' && s.mode !== 'move' ? '' : 'hidden'} ${warn ? 'warn' : ''}`} style={bubblePos}
         sx={{ position: 'absolute', maxWidth: 340, p: '10px 14px', borderRadius: 3, border: `2px solid ${warn ? WARN : GUIDE}`, zIndex: 6, bgcolor: '#fff', color: '#1f1f1f', animation: `${motion.rise} 260ms cubic-bezier(.2,.8,.2,1) both` }}>
-        <div>{warn && <WarningIcon sx={{ color: WARN, fontSize: 20, mr: 0.7, verticalAlign: '-4px' }} />}<span id="text">{s?.text ?? ''}</span></div>
+        <div>{warn && <WarningIcon sx={{ color: WARN, fontSize: 20, mr: 0.7, verticalAlign: '-4px' }} />}<span id="text">{bold(s?.text ?? '')}</span></div>
         <Typography id="caution" className={s?.caution ? '' : 'hidden'} sx={{ mt: 0.8, color: WARN, fontWeight: 600, fontSize: 13 }}>{s?.caution || ''}</Typography>
         <Box id="keys" sx={{ mt: 0.8, display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
           {(s?.keys || []).map((k, i) => <Box component="kbd" key={i} sx={{ px: 1, py: 0.2, border: '1px solid #c9c6d6', borderBottomWidth: 3, borderRadius: 1.5, bgcolor: '#f6f5fb', font: '600 13px ui-monospace, Menlo, Consolas, monospace' }}>{k}</Box>)}

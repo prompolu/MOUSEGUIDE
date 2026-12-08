@@ -1,7 +1,7 @@
 import { screen } from 'electron';
 import * as backend from './backend';
 import { capture, screenshotBlock, zoomBlock, Shot } from './capture';
-import { createDetector, describeAction, dropOlderImages, dipToShot, Done, errorKey, Instruction, isDangerous, Point, Rect, shotToDip } from './core';
+import { createDetector, describeAction, dropOlderImages, dipToShot, Done, errorKey, Instruction, isDangerous, Point, Rect, shotToDip, practiceNote } from './core';
 import { t } from './i18n';
 import * as input from './input';
 import * as privacy from './privacy';
@@ -17,6 +17,7 @@ export interface OverlayStep {
   text: string;
   warning: boolean;
   caution?: string; // shown in red when the step looks like a planted command
+  practice?: boolean; // learning mode: draw the area around the target, not the exact spot
 }
 
 export interface Ui {
@@ -81,7 +82,8 @@ const NOT_WORKING = 'The user pressed "Not working?": this step did not work for
 
 export type TaskStatus = 'done' | 'stopped' | 'failed';
 
-export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
+// practice: how many times the user already finished this task (learning mode), or 0.
+export async function runTask(question: string, ui: Ui, practice = 0): Promise<TaskStatus> {
   stopAsked = false; // a Stop from before this task isn't for it
   const mac = process.platform === 'darwin';
   const cursorDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
@@ -91,6 +93,7 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
   let last: Point | undefined; // where the guide pointer is, in screenshot pixels
   let taskId: string | null = null;
   let onlyLatestImage = false; // the server said older screenshots aren't read: stop uploading them
+  let exact = false; // learning mode: after "Not working?" the pointer is exact again
 
 
   const desktop = (p: Point): Point => shotToDip(p, bounds, shot.sent);
@@ -157,10 +160,11 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
       text: note.text || t(ins.verb, ins.verbN),
       warning: note.warning || danger,
       caution: danger ? t('dangerNote') : undefined,
+      practice: practice > 0 && !exact,
     });
     if (ins.waitFor === 'none') return { content: [{ type: 'text', text: 'Moved the guide pointer.' }] };
     const out = await waitForUser(ins, ui);
-    if ('retry' in out) return { is_error: true, failed: true, content: [{ type: 'text', text: NOT_WORKING }] };
+    if ('retry' in out) { exact = true; return { is_error: true, failed: true, content: [{ type: 'text', text: NOT_WORKING }] }; } // stuck: point exactly from now on
     await pause(1500); // let the app react (menus open, pages load) before the next screenshot: 600 ms often caught the old screen
     return { content: [{ type: 'text', text: doneText(ins, out.done) }] };
   }
@@ -177,7 +181,7 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
   ui.moveTo(bounds);
   try {
     try { input.start(); } catch (e) { console.error('input hook', e); throw new Error('input-permission'); }
-    const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: question }, screenshotBlock(await takeShot())] }];
+    const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: question + (practice ? practiceNote(practice) : '') }, screenshotBlock(await takeShot())] }];
     for (;;) {
       ui.status(t('thinking'));
       const reply: backend.StepReply = await stoppable(backend.step(taskId, messages));
@@ -189,7 +193,7 @@ export async function runTask(question: string, ui: Ui): Promise<TaskStatus> {
       const uses = content.filter((b) => b.type === 'tool_use');
       if (!uses.length) {
         const text = content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
-        ui.finish(text || t('done'));
+        ui.finish(`${text || t('done')}${practice && !exact ? `\n${t('practiceDone')}` : ''}`);
         return 'done';
       }
 

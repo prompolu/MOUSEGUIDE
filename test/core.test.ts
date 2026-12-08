@@ -307,3 +307,18 @@ test('after a restart a guide left running shows as stopped, and nothing is pend
   const q = settleAfterRestart({ pending: true, messages: [{ role: 'user' as const, text: 'how do I?' }] }, 'No answer');
   assert.deepEqual([q.messages.length, q.draft, q.error], [0, 'how do I?', 'No answer']);
 });
+
+test('learning mode starts the third time the same task is guided, and can be switched off', async () => {
+  const { taskKey, countDone, practiceTimes, practiceNote } = await import('../src/core.ts');
+  assert.equal(taskKey('  Insérer un TABLEAU, dans Word ? '), taskKey('inserer un tableau dans word'));
+  let done = countDone(undefined, 'Add a table in Word');
+  assert.equal(practiceTimes(done, 'add a table in word!', true), 0); // once: still exact
+  done = countDone(done, 'add a table in Word');
+  assert.equal(practiceTimes(done, 'Add a table in Word', true), 2); // twice done: the third run is practice
+  assert.equal(practiceTimes(done, 'Add a table in Word', false), 0); // switched off
+  assert.equal(practiceTimes(done, 'Add a chart in Excel', true), 0); // another task
+  assert.match(practiceNote(2), /already done this task 2 times/);
+  const many = Array.from({ length: 250 }, (_, i) => `task ${i}`).reduce((d, t) => countDone(d, t), {} as Record<string, number>);
+  assert.equal(Object.keys(many).length, 200);
+  assert.ok('task 249' in many && !('task 0' in many), 'keeps the most recent');
+});

@@ -71,6 +71,10 @@ export const replyLanguage = (messages: ChatMessage[]) => {
   return `\n\nWrite your reply, and every step and tool field, in the same language as the user's latest message, which begins: "${last.slice(0, 120).replace(/\s+/g, ' ')}"`;
 };
 
+// The app on screen can be in another language than the user's (an English Excel for a French speaker): steps stay in
+// the user's language, labels are quoted as they look, and what the user types follows the app (=SOMME vs =SUM).
+export const APP_LANGUAGE = `The app on screen may be in another language than the user's. Write in the user's language, but quote every button, menu and field name exactly as it appears on screen, in bold, followed by its meaning in the user's language in parentheses when the two differ, for example: Cliquez sur **Insert** (Insertion). Anything the user must type (a formula, a function name, a setting to search for) must match the app's language as seen on screen: =SOMME() in a French Excel, =SUM() in an English one.`;
+
 export const CHAT_SYSTEM = (rules: string, skills: Skill[] = [], google = false, tz = 'UTC', web = false) => `You are MouseGuide, a friendly, knowledgeable assistant on the user's computer. Answer in the language the user writes in.
 
 Give complete answers, the way a patient expert would. Cover every part of what the user asked, with the explanations, details, examples, steps and warnings they need to fully understand it or act on it. Don't stop at a summary and don't leave out parts of the question. Fit the length to the question: a greeting, a thank-you or a quick yes/no question gets a short reply; a question about how something works, a comparison, advice or a decision gets a full answer.

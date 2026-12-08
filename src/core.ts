@@ -321,6 +321,22 @@ export function settleAfterRestart<C extends { pending?: boolean; agent?: { pend
   };
 }
 
+// Learning mode: from the third time a user finishes the same live guide, it shows the area around each target
+// instead of the exact spot, and the AI names where to look, so they learn it. "Not working?" brings the exact pointer back.
+// shortcut: tasks match only when their words match (case, accents and punctuation aside), not when merely similar.
+export const taskKey = (task: string) => task.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const PRACTICE_AFTER = 2;
+export const practiceTimes = (done: Record<string, number> | undefined, task: string, on: boolean) => {
+  const n = on ? done?.[taskKey(task)] ?? 0 : 0;
+  return n >= PRACTICE_AFTER ? n : 0;
+};
+export const practiceNote = (times: number) => `\n\n[From the MouseGuide app: the user has already done this task ${times} times with a live guide. Help them learn it: start each instruction with where to look (for example "in the top menu bar"), then the button's name, in a few words. The app shows only the area around your point, not the exact spot.]`;
+// Remembers one more finished guide; keeps the 200 most recent tasks.
+export function countDone(done: Record<string, number> | undefined, task: string): Record<string, number> {
+  const k = taskKey(task), rest = Object.entries(done ?? {}).filter(([x]) => x !== k);
+  return Object.fromEntries([[k, (done?.[k] ?? 0) + 1], ...rest].slice(0, 200));
+}
+
 // One row of the conversation list: a guide (and how it went) or a plain chat. Shared with the website.
 export type ConversationStatus = 'running' | 'done' | 'stopped' | 'failed' | 'written' | 'steps';
 export function conversationSummary(c: { id: string; title: string; updated: string; messages: ChatMsg[]; coding?: boolean }) {

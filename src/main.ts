@@ -5,7 +5,7 @@ import {
 import path from 'node:path';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe } from './core';
+import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -230,6 +230,8 @@ async function startTask(question: string): Promise<TaskStatus | null> {
     overlay.showInactive();
     const onControls = (p: Point) => !!controlsRect && p.x >= controlsRect.x && p.x <= controlsRect.x + controlsRect.width
       && p.y >= controlsRect.y && p.y <= controlsRect.y + controlsRect.height;
+    const done = await store.get<Record<string, number>>('guidesDone');
+    const practice = practiceTimes(done, question, (await store.get<boolean>('learning')) !== false);
     const status = await runTask(question.trim(), {
       status: (text) => overlay.webContents.send('overlay:status', text),
       step: (s) => {
@@ -248,7 +250,8 @@ async function startTask(question: string): Promise<TaskStatus | null> {
       hideForCapture,
       moveTo: (b) => place(overlay, b),
       onControls,
-    });
+    }, practice);
+    if (status === 'done') await store.set('guidesDone', countDone(await store.get('guidesDone'), question));
     return status;
   } catch (e) { // anything before the guide's own finish(): don't stay busy (no Ask, no new guide) forever
     busy = false;
@@ -311,6 +314,7 @@ async function appState() {
       shortcut,
       language: (await store.get<Language>('language')) ?? 'auto',
       theme: (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'dark',
+      learning: (await store.get<boolean>('learning')) !== false,
     },
     perms: permissions(),
     providers: await backend.providers(),
@@ -342,6 +346,7 @@ async function setSetting(key: unknown, value: unknown): Promise<{ ok: boolean; 
     if (!linux) app.setLoginItemSettings({ openAtLogin: value, args: ['--hidden'] });
     return { ok: true };
   }
+  if (key === 'learning' && typeof value === 'boolean') { await store.set('learning', value); return { ok: true }; }
   if (key === 'shortcut' && isShortcut(value)) {
     if (!registerShortcut(value)) return { ok: false, error: t('shortcutTaken') };
     await store.set('shortcut', value);

@@ -758,6 +758,10 @@ function Settings({ state, refresh, onSignedOut, setPerms, saveSkills, shown, ca
             <Switch id="openAtLogin" checked={!!s.openAtLogin} onChange={(e) => mg.invoke('settings:set', { key: 'openAtLogin', value: e.target.checked }).then(refresh)} />
           </Row>
           <Shortcut accel={s.shortcut} refresh={refresh} />
+          <Row id="learningRow" className={hide(!web)}>
+            <span><label htmlFor="learning" id="learningLabel">{S.learning}</label><Typography variant="body2" color="text.secondary">{S.learningHelp}</Typography></span>
+            <Switch id="learning" checked={s.learning !== false} onChange={(e) => mg.invoke('settings:set', { key: 'learning', value: e.target.checked }).then(refresh)} />
+          </Row>
           <Row><label htmlFor="theme" id="themeLabel">{S.appearance}</label>
             <NativeSelect value={s.theme ?? 'system'} inputProps={{ id: 'theme' }} onChange={(e) => { const value = e.target.value; switchTheme(() => mg.invoke('settings:set', { key: 'theme', value }).then(refresh)); }}>
               <option value="system">{S.langAuto}</option><option value="light">{S.themeLight}</option><option value="dark">{S.themeDark}</option>

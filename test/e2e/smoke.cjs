@@ -31,7 +31,7 @@ const jwt = (() => {
   return `${b({ alg: 'HS256', typ: 'JWT' })}.${b({ sub: 'u1', exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated' })}.sig`;
 })();
 const replies = () => [
-  [{ type: 'tool_use', id: 'g1', name: 'guide_message', input: { text: 'Click the Insert button', warning: false } },
+  [{ type: 'tool_use', id: 'g1', name: 'guide_message', input: { text: 'Click the **Insert** button', warning: false } },
    // aims 30 px right of the button: the app's second, zoomed look must bring the pointer back onto it
    { type: 'tool_use', id: 'c1', name: 'left_click', toolset_name: 'computer', input: { coordinate: [BUTTON.x + 30, BUTTON.y + 12] } }],
   [{ type: 'tool_use', id: 'g2', name: 'guide_message', input: { text: 'Type this into the box', warning: false } },
@@ -252,9 +252,10 @@ const lastImage = (msg) => {
   await overlay.waitForFunction(() => !document.getElementById('bubble').classList.contains('hidden'));
   log('step shown');
   assert.equal(await overlay.textContent('#text'), 'Click the Insert button');
+  assert.equal(await overlay.textContent('#text b'), 'Insert'); // **label** shows bold, without asterisks
   const ring = await overlay.evaluate(() => { const r = document.getElementById('ring').style; return [parseFloat(r.left), parseFloat(r.top)]; });
   assert.equal(locates.length, 1, 'one second look at the click target');
-  assert.equal(locates[0].target, 'Click the Insert button');
+  assert.equal(locates[0].target, 'Click the **Insert** button');
   assert.equal(locates[0].task_id, '3f2504e0-4f89-11d3-9a0c-0305e82c3301');
   assert.ok(Math.hypot(ring[0] - BUTTON.x, ring[1] - BUTTON.y) <= 3, `the pointer should be on the button ${BUTTON.x},${BUTTON.y} after the zoomed look, got ${ring}`);
   await new Promise((r) => setTimeout(r, 900)); // let the cursor glide in

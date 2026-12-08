@@ -99,3 +99,12 @@ test('the reply language is named by quoting the latest user message', async () 
   const line = replyLanguage([{ role: 'user', text: 'Bonjour' }, { role: 'assistant', text: 'Salut' }, { role: 'user', text: 'How do I\n  turn on dark mode?' }]);
   assert.match(line, /same language as the user's latest message, which begins: "How do I turn on dark mode\?"$/);
 });
+
+test('steps quote labels as they look on screen, and typing follows the app\'s language', async () => {
+  const { APP_LANGUAGE } = await import('../supabase/functions/guide/chat.ts');
+  assert.match(APP_LANGUAGE, /=SOMME\(\) in a French Excel, =SUM\(\) in an English one/);
+  assert.match(APP_LANGUAGE, /\*\*Insert\*\* \(Insertion\)/);
+  const { readFileSync } = await import('node:fs');
+  const index = readFileSync(new URL('../supabase/functions/guide/index.ts', import.meta.url), 'utf8');
+  assert.match(index.split('const RULES = `')[1].split('`;')[0], /\$\{APP_LANGUAGE\}/, 'part of RULES: guides and chat both get it');
+});
