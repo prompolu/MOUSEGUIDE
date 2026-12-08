@@ -253,7 +253,7 @@ async function mockServer(route) {
   const liveLabel = await page.textContent('#panelLive, #thread .choice .btn:not(.secondary)');
   await page.click('#panelLive, #thread .choice .btn:not(.secondary)');
   const opened = await page.evaluate(() => window.__opened.splice(0));
-  check('"Live guide" sends people to the desktop app download', /desktop app/i.test(liveLabel) && opened[0] === 'https://github.com/prompolu/MOUSEGUIDE/releases/latest', `${liveLabel} → ${opened[0]}`);
+  check('"Live guide" sends people to the desktop app download', /desktop app/i.test(liveLabel) && opened[0] === '../download/', `${liveLabel} → ${opened[0]}`);
   check('the guide panel keeps the steps in view as a checklist', (await page.locator('#checklist li').count()) === 2);
   await page.click('#checklist li:first-child input[type=checkbox]');
   check('ticking a step moves the progress on', /1 of 2 done/.test(await page.textContent('#guidePanel')));
@@ -506,6 +506,11 @@ async function mockServer(route) {
   const dl = await h.evaluate(() => ({ win: document.getElementById('dl-windows').href, mac: document.getElementById('dl-mac').href, picked: document.querySelector('.picked')?.dataset.os }));
   check('download: Windows and Mac buttons get the latest release', dl.win === `${LATEST}MouseGuide-Windows.exe` && dl.mac === `${LATEST}MouseGuide-Mac.dmg`, JSON.stringify(dl));
   check('download: the version for this computer is pointed out', dl.picked === 'windows');
+  // GitHub answers the button with the file itself: the visitor stays on the page and is told the download started.
+  await hctx.route(`${LATEST}**`, (r) => r.fulfill({ status: 200, headers: { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="MouseGuide-Windows.exe"' }, body: 'MZ' }));
+  const [file] = await Promise.all([h.waitForEvent('download'), h.click('#dl-windows')]);
+  check('download: the button downloads the file without leaving the page', file.suggestedFilename() === 'MouseGuide-Windows.exe' && h.url() === `${HOME}download/` && await h.isVisible('[data-os="windows"] .started'), `${file.suggestedFilename()} ${h.url()}`);
+  check('download: the page shows the app version, not a GitHub link', /Version \d+\.\d+\.\d+ · Free/.test(await h.textContent('main')) && !(await h.$('main a[href*="github.com/prompolu/MOUSEGUIDE/releases"]:not([href*="/download/"])')));
   await h.goto(`${HOME}?code=abc`);
   await h.waitForURL(/\/MOUSEGUIDE\/app\/\?code=abc/, { timeout: 5000 }).catch(() => {});
   check('home: a sign-in that lands on the home page is passed on to the web app', /\/app\/\?code=abc/.test(h.url()), h.url());

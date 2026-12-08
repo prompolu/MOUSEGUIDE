@@ -257,6 +257,8 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .platforms .btn { width: 100%; margin: .4rem 0 1.2rem; }
 .os { width: 54px; height: 54px; border-radius: 15px; display: grid; place-items: center; background: rgba(163,201,168,.14); margin-bottom: 1rem; }
 .os svg { width: 28px; height: 28px; fill: var(--accent); }
+.started { margin: -.6rem 0 1rem; font-size: .88rem; color: var(--accent); }
+.platforms .card.done .how li { color: var(--text); }
 .how { counter-reset: s; }
 .how li { counter-increment: s; position: relative; padding: .3rem 0 .3rem 2rem; font-size: .92rem; }
 .how li::before { content: counter(s); position: absolute; left: 0; top: .35rem; width: 1.4rem; height: 1.4rem; border-radius: 50%; display: grid; place-items: center; font-size: .75rem; background: rgba(255,255,255,.08); color: var(--text); }

@@ -196,3 +196,13 @@ const ua = navigator.userAgent;
 const os = /Windows NT/.test(ua) ? 'windows' : /Macintosh/.test(ua) && navigator.maxTouchPoints < 2 ? 'mac' : '';
 if (os) document.querySelector(`[data-os="${os}"]`)?.classList.add('picked');
 else if (/Android|iPhone|iPad|Mobile/.test(ua) || navigator.maxTouchPoints > 1) document.querySelector('.phone-note')?.removeAttribute('hidden');
+
+// The download buttons fetch the file straight away (the link answers with the file): say so, and point to the install steps.
+for (const btn of document.querySelectorAll('#dl-windows, #dl-mac')) {
+  btn.addEventListener('click', () => {
+    const card = btn.closest('.card');
+    card.classList.add('done');
+    card.querySelector('.started').hidden = false;
+    btn.textContent = 'Downloading…';
+  });
+}

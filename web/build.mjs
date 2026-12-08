@@ -41,7 +41,7 @@ writeFileSync(`${out}app/index.html`, html);
 // The home and download pages around it.
 for (const f of ['index.html', 'site.css', 'site.js', 'wallpaper.svg']) copyFileSync(`${root}web/home/${f}`, out + f);
 mkdirSync(`${out}download`);
-copyFileSync(`${root}web/home/download.html`, `${out}download/index.html`);
+writeFileSync(`${out}download/index.html`, read('web/home/download.html').replaceAll('{{version}}', JSON.parse(read('package.json')).version));
 writeFileSync(`${out}config.js`, `window.MG_CONFIG = ${JSON.stringify({ url: cfg.supabaseUrl, key: cfg.supabaseAnonKey, strings: { en, fr } })};\n`);
 // The app's pure logic, compiled as CommonJS: give it its own `exports` and publish it as window.mgCore.
 writeFileSync(`${out}core.js`, `window.mgCore = (function () { var exports = {};\n${read('dist/core.js')}\nreturn Object.freeze(exports); })();\n`);
