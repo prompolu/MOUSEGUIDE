@@ -5,7 +5,7 @@ import {
 import path from 'node:path';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe } from './core';
+import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -473,7 +473,7 @@ ipcMain.handle('auth:verify', async (e, d) => {
   if (d.type === 'recovery' && password.length < 8) return { message: t('newPassword') };
   if (d.type === 'recovery' && await backend.breached(password)) return { message: t('breachedPassword') };
   const error = await backend.verifyCode(email, code, d.type, password);
-  return { email: error ? null : await backend.currentEmail(), message: error ?? undefined };
+  return { email: error ? null : await backend.currentEmail(), message: isBadCode(error) ? t('codeWrong') : error ?? undefined };
 });
 ipcMain.handle('auth:reset', async (e, d) => {
   const email = str(d?.email, 320);

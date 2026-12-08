@@ -18,7 +18,7 @@ const mg = window.mg;
 const S = mg.strings;
 const web = mg.platform === 'web';
 document.documentElement.lang = S.lang;
-const DOCS = 'https://github.com/prompolu/MOUSEGUIDE/blob/HEAD/';
+const DOCS = 'https://prompolu.github.io/MOUSEGUIDE/';
 const hide = (on) => (on ? '' : 'hidden');
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? S.greetMorning : h < 18 ? S.greetAfternoon : S.greetEvening; };
 const num = (n) => Math.round(n).toLocaleString();
@@ -736,7 +736,7 @@ function Settings({ state, refresh, onSignedOut, setPerms, saveSkills, shown, ca
       <div className={only('privacy')}>
         <Section title={<span id="privacyTitle2">{S.privacy}</span>}>
           <Typography id="privacyText" variant="body2" color="text.secondary">{S.privacyNote}</Typography>
-          <Stack direction="row" sx={{ gap: 2, my: 1 }}><LinkButton onClick={() => openDoc('PRIVACY.md')}>{S.privacyPolicy}</LinkButton><LinkButton onClick={() => openDoc('TERMS.md')}>{S.terms}</LinkButton></Stack>
+          <Stack direction="row" sx={{ gap: 2, my: 1 }}><LinkButton onClick={() => openDoc('privacy/')}>{S.privacyPolicy}</LinkButton><LinkButton onClick={() => openDoc('terms/')}>{S.terms}</LinkButton></Stack>
           <Row id="zonesRow" className={hide(!web)}><span id="zonesLabel">{S.trayZones.replace('…', '')}</span><Button id="zones" className="btn secondary" variant="outlined" onClick={() => mg.invoke('zones:open')}>{S.trayZones}</Button></Row>
           <Row><span id="historyLabel">{S.historyLabel}</span><Button id="clear" className="btn danger" variant="outlined" color="error" onClick={async () => { await mg.invoke('history:clear'); onSignedOut(true); }}>{S.clearHistory}</Button></Row>
         </Section>
@@ -902,7 +902,7 @@ function Onboarding({ state, open, refresh, startStep }) {
         {[[<CheckCircleIcon color="secondary" key="y" />, 'privacySent', S.privacySent], [<HighlightOffIcon sx={{ color: 'text.secondary' }} key="n" />, 'privacyNever', S.privacyNever]].map(([icon, id, text], i) => (
           <Stack key={id} direction="row" sx={{ gap: 1.5, alignItems: "flex-start", bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, mb: 1.2, ...enter(i + 1) }}>{icon}<span id={id}>{text}</span></Stack>
         ))}
-        <Stack direction="row" sx={{ gap: 2, mb: 1 }}><LinkButton onClick={() => openDoc('PRIVACY.md')}>{S.privacyPolicy}</LinkButton><LinkButton onClick={() => openDoc('TERMS.md')}>{S.terms}</LinkButton></Stack>
+        <Stack direction="row" sx={{ gap: 2, mb: 1 }}><LinkButton onClick={() => openDoc('privacy/')}>{S.privacyPolicy}</LinkButton><LinkButton onClick={() => openDoc('terms/')}>{S.terms}</LinkButton></Stack>
         <Box id="perms" className={hide(mg.platform === 'darwin')} sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5, mb: 1 }}>
           <strong id="permsTitle">{S.permsTitle}</strong>
           <Row><span>{S.permScreen}</span><PermButtons perms={perms} setPerms={setPerms} kind="screen" /></Row>
@@ -925,8 +925,8 @@ function Onboarding({ state, open, refresh, startStep }) {
             borderColor: missing ? 'error.main' : 'divider', bgcolor: missing ? 'action.hover' : 'transparent', ...(missing ? { animation: `${motion.pop} 300ms` } : {}) }}>
           <Checkbox id="agree" className="check" color="secondary" checked={agree} onChange={(e) => { setAgree(e.target.checked); setMissing(false); if (e.target.checked && msg === S.agreeFirst) setMsg(''); }} />
           <Box id="agreeText" sx={{ pt: 1.1 }}>
-            {before}<Box component="button" type="button" className="link" onClick={(e) => { e.preventDefault(); openDoc('PRIVACY.md'); }} sx={inlineLink}>{S.privacyPolicy}</Box>
-            {mid}<Box component="button" type="button" className="link" onClick={(e) => { e.preventDefault(); openDoc('TERMS.md'); }} sx={inlineLink}>{S.terms}</Box>{after}
+            {before}<Box component="button" type="button" className="link" onClick={(e) => { e.preventDefault(); openDoc('privacy/'); }} sx={inlineLink}>{S.privacyPolicy}</Box>
+            {mid}<Box component="button" type="button" className="link" onClick={(e) => { e.preventDefault(); openDoc('terms/'); }} sx={inlineLink}>{S.terms}</Box>{after}
           </Box>
         </Box>
         <div id="oauth" className={hide(stage === 'auth' && (providers.google || providers.apple))}>

@@ -221,18 +221,22 @@ export function isStripeUrl(url: string): boolean {
   } catch { return false; }
 }
 
-// The only web pages the app opens: Stripe billing, MouseGuide's own pages on GitHub, and Google's free-key page.
+// The only web pages the app opens: Stripe billing, MouseGuide's own pages on GitHub and its website, and Google's free-key page.
 export function isTrustedLink(url: string): boolean {
   if (isStripeUrl(url)) return true;
   try {
     const u = new URL(url);
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
     return (u.hostname === 'github.com' && u.pathname.startsWith('/prompolu/MOUSEGUIDE/'))
+      || (u.hostname === 'prompolu.github.io' && u.pathname.startsWith('/MOUSEGUIDE/'))
       || (u.hostname === 'aistudio.google.com' && u.pathname.startsWith('/app/apikey'))
       || (u.hostname === 'www.google.com' && u.pathname.startsWith('/calendar/event')) // an event the user just added
       || (u.hostname === 'calendar.google.com' && u.pathname.startsWith('/calendar/'));
   } catch { return false; }
 }
+
+// Supabase's raw "Token has expired or is invalid" (wrong or old email code), shown to people as `codeWrong`.
+export const isBadCode = (message: string | null | undefined) => /expired or is invalid/i.test(message ?? '');
 
 // "0.10.2" > "0.9.9": is the latest published version newer than this app?
 export function isNewer(latest: string, current: string): boolean {

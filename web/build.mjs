@@ -3,9 +3,10 @@
 // Everything is served from the site itself (no third-party scripts), under a strict Content-Security-Policy.
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync, cpSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url)); // decoded, so a folder name with spaces works
 const out = `${root}site/`;
 const read = (p) => readFileSync(root + p, 'utf8');
 

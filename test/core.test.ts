@@ -175,16 +175,26 @@ test('apiWindow replays how-to steps, trims long chats and starts with the user'
 });
 
 
-test('isTrustedLink allows only Stripe, MouseGuide on GitHub and the Gemini key page', async () => {
+test('isTrustedLink allows only Stripe, MouseGuide on GitHub, its website and the Gemini key page', async () => {
   const { isTrustedLink } = await import('../src/core.ts');
   assert.ok(isTrustedLink('https://checkout.stripe.com/c/pay/x'));
   assert.ok(isTrustedLink('https://github.com/prompolu/MOUSEGUIDE/releases/latest'));
   assert.ok(isTrustedLink('https://aistudio.google.com/app/apikey'));
+  assert.ok(isTrustedLink('https://prompolu.github.io/MOUSEGUIDE/privacy/'));
+  assert.ok(!isTrustedLink('https://prompolu.github.io/other/'));
+  assert.ok(!isTrustedLink('https://evil.github.io/MOUSEGUIDE/privacy/'));
   assert.ok(!isTrustedLink('https://github.com/evil/MOUSEGUIDE/releases'));
   assert.ok(!isTrustedLink('https://github.com.evil.example/prompolu/MOUSEGUIDE/'));
   assert.ok(!isTrustedLink('https://user:pw@github.com/prompolu/MOUSEGUIDE/'));
   assert.ok(!isTrustedLink('http://github.com/prompolu/MOUSEGUIDE/'));
   assert.ok(!isTrustedLink('file:///etc/passwd'));
+});
+
+test('isBadCode spots Supabase\'s wrong or expired code error only', async () => {
+  const { isBadCode } = await import('../src/core.ts');
+  assert.ok(isBadCode('Token has expired or is invalid'));
+  assert.ok(!isBadCode('Email rate limit exceeded'));
+  assert.ok(!isBadCode(null));
 });
 
 test('isNewer compares versions numerically', async () => {

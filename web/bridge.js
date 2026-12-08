@@ -423,7 +423,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       if (d.type === 'recovery' && password.length < 8) return { message: S.newPassword };
       if (d.type === 'recovery' && await breached(password)) return { message: S.breachedPassword };
       const { error } = await sb.auth.verifyOtp({ email: mail, token: code, type: d.type });
-      if (error) return { message: error.message };
+      if (error) return { message: core.isBadCode(error.message) ? S.codeWrong : error.message };
       if (d.type === 'recovery') { const r = await sb.auth.updateUser({ password }); if (r.error) return { message: r.error.message }; }
       return { email: await email() };
     },

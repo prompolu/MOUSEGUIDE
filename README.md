@@ -162,7 +162,7 @@ The guide follows you to whichever screen your mouse is on. Interface text is in
 
 **Updates and error reports:** once a day the app checks the latest [GitHub release](https://github.com/prompolu/MOUSEGUIDE/releases) and shows *A new version is available* with a download link. Crashes and errors of signed-in users (message, version, OS; no screenshots or chat) go to the `app_errors` table through the `report` function, at most 50 a day per user. Read them in Supabase → Table Editor.
 
-**Privacy policy and terms:** [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md), linked from Settings.
+**Privacy policy and terms:** [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md), published on the website (`/privacy/`, `/terms/`) and linked from Settings and sign-in.
 
 ## Security and privacy
 
@@ -181,7 +181,7 @@ Protection against tricks on screen (prompt injection):
 Desktop app hardening:
 - Pages run sandboxed with context isolation and a strict Content-Security-Policy (`default-src 'none'`). They can't navigate, open windows, embed webviews or get any device permission.
 - The bridge to the main process accepts a fixed list of channels. Each message is accepted only from the window that owns it, and its payload is validated.
-- The app opens only a fixed list of links in the browser: Stripe pages (billing), this repository (releases, privacy policy, terms) and Google's key page.
+- The app opens only a fixed list of links in the browser: Stripe pages (billing), this repository (releases), MouseGuide's website (privacy policy, terms) and Google's key page.
 - The session and private zones are encrypted at rest with DPAPI (Windows) or the Keychain (macOS).
 - System tools for the privacy checks are started by absolute path (PowerShell, `osascript`, `ioreg`), so a planted look-alike can't run instead.
 - Packaged builds have Electron fuses set:
