@@ -21,7 +21,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const site = http.createServer((req, res) => {
   const p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/MOUSEGUIDE\/?/, '/');
-  const file = path.join(SITE, p === '/' ? 'index.html' : p);
+  const file = path.join(SITE, p.endsWith('/') ? `${p}index.html` : p);
   if (!file.startsWith(SITE) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream' });
   fs.createReadStream(file).pipe(res);
@@ -85,7 +85,8 @@ async function mockServer(route) {
 
 (async () => {
   await new Promise((r) => site.listen(0, '127.0.0.1', r));
-  const URL_ = `http://127.0.0.1:${site.address().port}/MOUSEGUIDE/`;
+  const HOME = `http://127.0.0.1:${site.address().port}/MOUSEGUIDE/`;
+  const URL_ = `${HOME}app/`; // the web app; the home and download pages are checked at the end
   const browser = await chromium.launch();
 
   // A computer-sized browser, with no screen-capture API so the photo picker path is used (as on phones).
@@ -252,7 +253,7 @@ async function mockServer(route) {
   const liveLabel = await page.textContent('#panelLive, #thread .choice .btn:not(.secondary)');
   await page.click('#panelLive, #thread .choice .btn:not(.secondary)');
   const opened = await page.evaluate(() => window.__opened.splice(0));
-  check('"Live guide" sends people to the desktop app download', /desktop app/i.test(liveLabel) && opened[0] === 'https://github.com/prompolu/MOUSEGUIDE/releases/latest', `${liveLabel} → ${opened[0]}`);
+  check('"Live guide" sends people to the desktop app download', /desktop app/i.test(liveLabel) && opened[0] === '../download/', `${liveLabel} → ${opened[0]}`);
   check('the guide panel keeps the steps in view as a checklist', (await page.locator('#checklist li').count()) === 2);
   await page.click('#checklist li:first-child input[type=checkbox]');
   check('ticking a step moves the progress on', /1 of 2 done/.test(await page.textContent('#guidePanel')));
@@ -472,14 +473,62 @@ async function mockServer(route) {
   check('phone: no sideways scrolling', noScroll);
 
   // ---------- another site can't frame it ----------
-  const evil = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(`<iframe id="f" src="${URL_}" width="800" height="600"></iframe>`); });
+  const evil = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(`<iframe id="f" src="${q.url.includes('home') ? HOME : URL_}" width="800" height="600"></iframe>`); });
   await new Promise((r) => evil.listen(0, '127.0.0.1', r));
   const p3 = await ctx.newPage();
   await p3.goto(`http://localhost:${evil.address().port}/`);
   await p3.waitForTimeout(1500);
   const framed = await p3.frames()[1]?.evaluate(() => !!document.getElementById('app')).catch(() => false);
   check('the site refuses to run inside another site\'s frame', framed === false);
+  const p4 = await ctx.newPage();
+  await p4.goto(`http://localhost:${evil.address().port}/?home`);
+  await p4.waitForTimeout(1500);
+  const framedHome = await p4.frames()[1]?.evaluate(() => !!document.querySelector('.hero')).catch(() => false);
+  check('the home page refuses to run inside another site\'s frame', framedHome === false);
   evil.close();
+
+  // ---------- the home and download pages ----------
+  const LATEST = 'https://github.com/prompolu/MOUSEGUIDE/releases/latest/download/';
+  const homeErrors = [];
+  const hctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/150 Safari/537.36' });
+  await hctx.route((u) => !u.href.startsWith(HOME), (r) => r.abort()); // nothing leaves the test
+  const h = await hctx.newPage();
+  h.on('console', (m) => m.type() === 'error' && homeErrors.push(m.text()));
+  h.on('pageerror', (e) => homeErrors.push(e.message));
+  await h.goto(HOME);
+  const links = await h.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.href));
+  const local = [...new Set(links.filter((l) => l.startsWith(new URL(HOME).origin)).map((l) => l.split('#')[0]))];
+  const status = await Promise.all(local.map((l) => h.request.get(l).then((r) => r.status())));
+  check('home: every link on the site opens a page', local.length >= 3 && status.every((s) => s === 200), local.map((l, i) => `${l.replace(HOME, '/')} ${status[i]}`).join(', '));
+  check('home: the 3D stars are built', (await h.locator('[data-star] svg').count()) >= 3 * 4);
+  await h.click('.nav-cta .btn:not(.ghost)');
+  await h.waitForURL(`${HOME}download/`);
+  const dl = await h.evaluate(() => ({ win: document.getElementById('dl-windows').href, mac: document.getElementById('dl-mac').href, picked: document.querySelector('.picked')?.dataset.os }));
+  check('download: Windows and Mac buttons get the latest release', dl.win === `${LATEST}MouseGuide-Windows.exe` && dl.mac === `${LATEST}MouseGuide-Mac.dmg`, JSON.stringify(dl));
+  check('download: the version for this computer is pointed out', dl.picked === 'windows');
+  // GitHub answers the button with the file itself: the visitor stays on the page and is told the download started.
+  await hctx.route(`${LATEST}**`, (r) => r.fulfill({ status: 200, headers: { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="MouseGuide-Windows.exe"' }, body: 'MZ' }));
+  const [file] = await Promise.all([h.waitForEvent('download'), h.click('#dl-windows')]);
+  check('download: the button downloads the file without leaving the page', file.suggestedFilename() === 'MouseGuide-Windows.exe' && h.url() === `${HOME}download/` && await h.isVisible('[data-os="windows"] .started'), `${file.suggestedFilename()} ${h.url()}`);
+  check('download: the page shows the app version, not a GitHub link', /Version \d+\.\d+\.\d+ · Free/.test(await h.textContent('main')) && !(await h.$('main a[href*="github.com/prompolu/MOUSEGUIDE/releases"]:not([href*="/download/"])')));
+  // Privacy and terms are pages on the site, built from PRIVACY.md and TERMS.md.
+  await h.goto(`${HOME}privacy/`);
+  const priv = await h.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, rows: document.querySelectorAll('.doc tbody tr').length, star: document.querySelector('.doc strong')?.textContent, raw: /\*\*|\]\(/.test(document.querySelector('main').textContent) }));
+  check('privacy: the policy is a page on the site, table included', priv.h1 === 'MouseGuide privacy policy' && priv.rows >= 9 && !!priv.star && !priv.raw, JSON.stringify(priv));
+  await h.goto(`${HOME}terms/`);
+  const terms = await h.evaluate(() => ({ items: document.querySelectorAll('.doc ol li').length, privacy: document.querySelector('.doc ol a')?.getAttribute('href') }));
+  check('terms: the terms are a page on the site, linking to the privacy page', terms.items === 7 && terms.privacy === '../privacy/', JSON.stringify(terms));
+  await h.goto(`${HOME}?code=abc`);
+  await h.waitForURL(/\/MOUSEGUIDE\/app\/\?code=abc/, { timeout: 5000 }).catch(() => {});
+  check('home: a sign-in that lands on the home page is passed on to the web app', /\/app\/\?code=abc/.test(h.url()), h.url());
+  check('home and download: no errors in the page', homeErrors.filter((e) => !/ERR_FAILED|net::/.test(e)).length === 0, homeErrors.join(' | '));
+  const hp = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  for (const u of ['', 'download/']) {
+    await hp.goto(HOME + u);
+    check(`phone: no sideways scrolling on /${u}`, await hp.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await hp.screenshot({ path: path.join(OUT, 'web-download-phone.png') });
+  await hctx.close();
 
   await browser.close();
   site.close();

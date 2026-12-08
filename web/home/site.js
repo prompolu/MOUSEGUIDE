@@ -1,0 +1,208 @@
+// The home and download pages: the 3D Guide Stars, the MacBook that plays MouseGuide's three scenes, things that
+// lean toward the pointer, sections sliding in, and the download for this computer. Plain script, no libraries
+// (the site's CSP allows only its own files).
+'use strict';
+if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('MouseGuide refuses to run in a frame'); }
+
+// Sign-in links (Google, Apple, email confirmation) that land on the home page belong to the web app: pass them on.
+if (/(^|[?&#])(code|access_token|error_description|token_hash)=/.test(location.search + location.hash) && !/\/(app|download)\//.test(location.pathname)) {
+  location.replace('app/' + location.search + location.hash);
+}
+
+document.documentElement.classList.add('js');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fine = matchMedia('(pointer: fine)').matches;
+
+// The Guide Star (as in web/build.mjs's icon.svg), stacked in slices to give it depth.
+const PETALS = [0, 90, 180, 270].map((a) => `<path transform="rotate(${a} 12 12)" d="M12.4 1.5 L12.4 10.9 L14.9 8.9 L18.9 8.6 Z"/>`).join('');
+for (const el of document.querySelectorAll('[data-star]')) {
+  const n = el.offsetWidth > 60 ? 8 : 4, depth = Math.max(el.offsetWidth, 14) / 9;
+  for (let i = 0; i < n; i++) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.innerHTML = `<g transform="translate(12 12) scale(.72) translate(-12 -12)">${PETALS}</g>`;
+    svg.style.setProperty('--z', `${(i / (n - 1) - 0.5) * depth}px`);
+    el.append(svg);
+  }
+}
+
+// ---------- the MacBook ----------
+const desk = document.querySelector('.desk');
+if (desk) {
+  const screen = desk.parentElement, $ = (s) => desk.querySelector(s), $$ = (s) => [...desk.querySelectorAll(s)];
+  new ResizeObserver(() => { desk.style.zoom = screen.clientWidth / 800; }).observe(screen); // zoom, not scale: text stays sharp
+
+  const gc = $('.gc'), uc = $('.uc'), ring = $('.ring'), bubble = $('.bubble'), rip = $('.rip'), dd = $('.dd');
+  const tabs = [...document.querySelectorAll('.tabs button')];
+  const LEN = [12500, 9500, 11000]; // each scene's length (ms), so the tab's bar fills in step with it
+  let token = 0;
+
+  // Where an element's centre is on the 800×500 screen (layout positions: the screen's scale doesn't matter).
+  const at = (el) => {
+    let x = el.offsetWidth / 2, y = el.offsetHeight / 2;
+    for (let e = el; e && e !== desk; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
+    return { x, y };
+  };
+  // Each step checks that its scene is still the one playing: a tab click starts another and stops this one.
+  const wait = (ms, t) => new Promise((ok, stop) => setTimeout(() => (t === token ? ok() : stop('stopped')), still ? 0 : ms));
+  const on = (el, yes = true) => el.classList.toggle('on', yes);
+  const place = (el, p) => { el.style.left = `${p.x}px`; el.style.top = `${p.y}px`; };
+  // Cursors glide on an eased path; their tip (3.5, 2.3 in a 22 px arrow) lands exactly on the target.
+  const glide = async (cur, p, ms, t) => {
+    const to = `translate(${p.x - 3.5}px, ${p.y - 2.3}px)`;
+    cur.animate([{ transform: cur.dataset.at || to }, { transform: to }], { duration: still ? 0 : ms, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
+    cur.dataset.at = to;
+    await wait(ms, t);
+  };
+  const jump = (cur, p) => glide(cur, p, 0, token);
+  const click = async (p, t) => {
+    place(rip, p);
+    rip.animate([{ opacity: 0.9, transform: 'scale(.3)' }, { opacity: 0, transform: 'scale(1.4)' }], { duration: still ? 0 : 450, easing: 'ease-out' });
+    uc.animate([{ scale: 1 }, { scale: 0.85 }, { scale: 1 }], { duration: still ? 0 : 180 });
+    await wait(260, t);
+  };
+  const type = async (box, text, t, ms = 42) => {
+    const span = box.querySelector('.typed');
+    box.classList.add('typing');
+    for (let i = 1; i <= text.length; i++) { span.textContent = text.slice(0, i); if (!still) await wait(ms + Math.random() * 30, t); }
+    await wait(250, t);
+  };
+  const say = (html, p, dx = 22, dy = 20) => { bubble.innerHTML = html; place(bubble, { x: p.x + dx, y: p.y + dy }); on(bubble); };
+
+  function reset() {
+    $$('.on').forEach((e) => e.classList.remove('on'));
+    $$('.typed').forEach((e) => { e.textContent = ''; });
+    $$('.typing').forEach((e) => e.classList.remove('typing'));
+    $$('.open, .hot').forEach((e) => e.classList.remove('open', 'hot'));
+    $('.askbar').classList.remove('think');
+  }
+
+  async function liveGuide(t) {
+    $('.app-name').textContent = 'Sheets';
+    on($('.w-sheet'));
+    await jump(uc, { x: 620, y: 420 }); on(uc);
+    await wait(500, t);
+    const ask = $('.askbar');
+    on(ask); await wait(350, t);
+    await type(ask, 'How do I add a chart?', t);
+    ask.classList.add('think'); await wait(900, t);
+    on(ask, false); ask.classList.remove('think');
+
+    const insert = $('.m-insert'), pi = at(insert);
+    await jump(gc, { x: 400, y: 70 }); on(gc);
+    await glide(gc, pi, 900, t);
+    place(ring, pi); on(ring);
+    say('Step 1 of 2 · Click <em>Insert</em>', pi, 18, 18);
+    await wait(900, t);
+    await glide(uc, { x: pi.x + 2, y: pi.y + 1 }, 1000, t);
+    await click(pi, t);
+    insert.classList.add('open'); dd.style.left = `${insert.offsetLeft}px`; on(dd);
+    on(ring, false); on(bubble, false);
+    await wait(250, t);
+
+    const chart = $('.m-chart'), pc = at(chart);
+    await glide(gc, pc, 650, t);
+    place(ring, pc); on(ring);
+    say('Step 2 of 2 · Choose <em>Chart</em>', pc, 92, -12);
+    await wait(800, t);
+    await glide(uc, { x: pc.x + 2, y: pc.y + 1 }, 700, t);
+    chart.classList.add('hot'); await wait(120, t);
+    await click(pc, t);
+    on(dd, false); insert.classList.remove('open'); chart.classList.remove('hot');
+    on(ring, false); on(bubble, false); on(gc, false);
+    on($('.chart'));
+    await wait(700, t);
+    say('✓ Done: your chart is in', at($('.chart')), -70, 92);
+    await glide(uc, { x: 600, y: 400 }, 900, t);
+  }
+
+  async function chat(t) {
+    $('.app-name').textContent = 'MouseGuide';
+    on($('.w-chat'));
+    await jump(uc, { x: 560, y: 450 }); on(uc);
+    await wait(600, t);
+    const box = $('.w-chat .input');
+    await type(box, 'What’s on my calendar this week?', t);
+    box.querySelector('.typed').textContent = ''; box.classList.remove('typing');
+    on($('.w-chat .me'));
+    const dots = $('.w-chat .dots');
+    await wait(400, t); on(dots); await wait(1100, t); on(dots, false);
+    for (const ln of $$('.w-chat .ln')) { on(ln); await wait(420, t); }
+  }
+
+  async function coding(t) {
+    $('.app-name').textContent = 'MouseGuide';
+    on($('.w-code'));
+    await wait(500, t);
+    const box = $('.w-code .input');
+    await type(box, 'Add a dark mode switch to the settings page', t, 34);
+    box.querySelector('.typed').textContent = ''; box.classList.remove('typing');
+    on($('.w-code .me'));
+    await wait(700, t);
+    for (const ln of $$('.w-code .ln')) { on(ln); await wait(1100, t); }
+  }
+
+  const SCENES = [liveGuide, chat, coding];
+  async function play(i) {
+    const t = ++token;
+    tabs.forEach((b, j) => {
+      b.setAttribute('aria-selected', String(i === j));
+      b.querySelector('i').getAnimations().forEach((a) => a.cancel());
+    });
+    if (!still) tabs[i].querySelector('i').animate([{ width: '0%' }, { width: '100%' }], { duration: LEN[i], fill: 'forwards' });
+    reset();
+    const start = performance.now();
+    try {
+      await SCENES[i](t);
+      if (still) return; // with reduced motion, each scene stays on its last frame until a tab is chosen
+      await wait(LEN[i] - (performance.now() - start), t);
+      play((i + 1) % SCENES.length);
+    } catch (e) { if (e !== 'stopped') throw e; } // 'stopped': another scene took over
+  }
+  tabs.forEach((b, i) => b.addEventListener('click', () => play(i)));
+  // Start when the Mac first comes into view.
+  let started = false;
+  new IntersectionObserver(([e]) => { if (e.isIntersecting && !started) { started = true; play(0); } }).observe(screen);
+
+  if (!still && fine) {
+    const laptop = document.querySelector('[data-tilt-mac]');
+    addEventListener('pointermove', (e) => {
+      laptop.style.setProperty('--ry', `${(e.clientX / innerWidth - 0.5) * 8}deg`);
+      laptop.style.setProperty('--rx', `${7 - (e.clientY / innerHeight - 0.5) * 5}deg`);
+    }, { passive: true });
+  }
+}
+
+// Cards lean toward the pointer.
+if (!still && fine) {
+  for (const card of document.querySelectorAll('.card[data-tilt]')) {
+    card.addEventListener('pointermove', (e) => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--tx', `${((e.clientX - r.left) / r.width - 0.5) * 10}deg`);
+      card.style.setProperty('--ty', `${-((e.clientY - r.top) / r.height - 0.5) * 10}deg`);
+    });
+    card.addEventListener('pointerleave', () => { card.style.removeProperty('--tx'); card.style.removeProperty('--ty'); });
+  }
+}
+
+// Sections slide in once they come into view.
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+}, { threshold: 0.12 });
+document.querySelectorAll('.reveal').forEach((s) => io.observe(s));
+
+// Download page: point out the version for this computer (an iPad asking for the desktop site also says Macintosh).
+const ua = navigator.userAgent;
+const os = /Windows NT/.test(ua) ? 'windows' : /Macintosh/.test(ua) && navigator.maxTouchPoints < 2 ? 'mac' : '';
+if (os) document.querySelector(`[data-os="${os}"]`)?.classList.add('picked');
+else if (/Android|iPhone|iPad|Mobile/.test(ua) || navigator.maxTouchPoints > 1) document.querySelector('.phone-note')?.removeAttribute('hidden');
+
+// The download buttons fetch the file straight away (the link answers with the file): say so, and point to the install steps.
+for (const btn of document.querySelectorAll('#dl-windows, #dl-mac')) {
+  btn.addEventListener('click', () => {
+    const card = btn.closest('.card');
+    card.classList.add('done');
+    card.querySelector('.started').hidden = false;
+    btn.textContent = 'Downloading…';
+  });
+}

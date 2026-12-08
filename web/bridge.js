@@ -9,12 +9,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
 (() => {
   const { url, key, strings } = window.MG_CONFIG;
   const core = window.mgCore; // the desktop app's pure logic (src/core.ts), shared
-  // The live guide needs the desktop app: start the download for this computer (fixed names, see build.yml), or show
-  // the release page on phones and other systems. An iPad asking for the desktop site also says "Macintosh".
-  const LATEST = 'https://github.com/prompolu/MOUSEGUIDE/releases/latest';
   const ua = navigator.userAgent;
-  const RELEASES = /Windows NT/.test(ua) ? `${LATEST}/download/MouseGuide-Windows.exe`
-    : /Macintosh/.test(ua) && navigator.maxTouchPoints < 2 ? `${LATEST}/download/MouseGuide-Mac.dmg` : LATEST;
   const MAX_CONVERSATIONS = 50;
 
   // ---------- this browser's storage (best effort: private windows may refuse it) ----------
@@ -378,7 +373,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     'mcp:status': () => ({ connected: [], failed: {} }),
     'chat:choose': (d) => {
       if (!d || !Number.isInteger(d.index)) return;
-      if (d.choice === 'live') return open(RELEASES); // the live guide needs the desktop app
+      if (d.choice === 'live') return window.open('../download/', '_blank', 'noopener'); // the live guide needs the desktop app: the site's download page
       if (d.choice === 'written') { update(str(d.id, 64), (c) => { const m = c.messages[d.index]; if (m?.howto) m.choice = 'written'; }); changed(d.id); }
     },
     // The user's answer to an event the AI drafted: only "add" creates it, on the server.

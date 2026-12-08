@@ -1,5 +1,5 @@
-// Builds the website version into site/: the desktop app's chat window (renderer/), with web/bridge.js playing the
-// app's part. Run after `npm run build`:  node web/build.mjs
+// Builds the website into site/: the home and download pages (web/home/) and, under app/, the desktop app's chat
+// window (renderer/) with web/bridge.js playing the app's part. Run after `npm run build`:  node web/build.mjs
 // Everything is served from the site itself (no third-party scripts), under a strict Content-Security-Policy.
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync, cpSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -30,12 +30,53 @@ const swap = (from, to) => {
   html = html.replace(from, to);
 };
 swap(/<meta http-equiv="Content-Security-Policy" content="[^"]*">/, `<meta http-equiv="Content-Security-Policy" content="${csp}">`);
-swap('<title>MouseGuide</title>', '<title>MouseGuide</title>\n<meta name="description" content="Ask anything, or how to do something on your computer.">\n<link rel="icon" href="icon.svg">\n<link rel="apple-touch-icon" href="apple-touch-icon.png">\n<meta name="apple-mobile-web-app-title" content="MouseGuide">');
-swap('<script src="ui/main.js"></script>', ['config.js', 'supabase.js', 'core.js', 'agent.js', 'bridge.js', 'ui/main.js'].map((s) => `<script src="${s}"></script>`).join('\n  '));
+// The app is app/index.html; its scripts, styles and icons are shared with the rest of the site, one folder up.
+swap('<title>MouseGuide</title>', '<title>MouseGuide</title>\n<meta name="description" content="Ask anything, or how to do something on your computer.">\n<link rel="icon" href="../icon.svg">\n<link rel="apple-touch-icon" href="../apple-touch-icon.png">\n<meta name="apple-mobile-web-app-title" content="MouseGuide">');
+swap('<link rel="stylesheet" href="ui/main.css">', '<link rel="stylesheet" href="../ui/main.css">');
+swap('<script src="ui/main.js"></script>', ['config.js', 'supabase.js', 'core.js', 'agent.js', 'bridge.js', 'ui/main.js'].map((s) => `<script src="../${s}"></script>`).join('\n  '));
 
 rmSync(out, { recursive: true, force: true });
-mkdirSync(out);
-writeFileSync(`${out}index.html`, html);
+mkdirSync(`${out}app`, { recursive: true });
+writeFileSync(`${out}app/index.html`, html);
+// The home and download pages around it.
+for (const f of ['index.html', 'site.css', 'site.js', 'wallpaper.svg']) copyFileSync(`${root}web/home/${f}`, out + f);
+mkdirSync(`${out}download`);
+writeFileSync(`${out}download/index.html`, read('web/home/download.html').replaceAll('{{version}}', JSON.parse(read('package.json')).version));
+// The privacy and terms pages, from the same Markdown as on GitHub (only what those two files use: headings, lists,
+// one table, bold, italics, links).
+const md = (text) => {
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const inline = (t) => esc(t)
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\(PRIVACY\.md\)/g, '<a href="../privacy/">$1</a>')
+    .replace(/(^|\s)(https:\/\/[^\s<]*[^\s<.,)])/g, '$1<a href="$2">$2</a>');
+  const html = [];
+  let list = null;
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i], item = /^(-|\d+\.) (.*)/.exec(l);
+    if (list && !item) { html.push(`</${list}>`); list = null; }
+    if (item) {
+      const tag = item[1] === '-' ? 'ul' : 'ol';
+      if (!list) html.push(`<${(list = tag)}>`);
+      html.push(`<li>${inline(item[2])}</li>`);
+    } else if (/^#{1,3} /.test(l)) {
+      const n = l.indexOf(' ');
+      html.push(`<h${n}>${inline(l.slice(n + 1))}</h${n}>`);
+    } else if (l.startsWith('|')) {
+      const rows = [];
+      for (; i < lines.length && lines[i].startsWith('|'); i++) if (!/^\|[-| ]+\|$/.test(lines[i])) rows.push(lines[i].slice(1, -1).split('|').map((c) => inline(c.trim())));
+      i--;
+      const [head, ...body] = rows;
+      html.push(`<div class="table"><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+    } else if (l.trim()) html.push(`<p>${inline(l)}</p>`);
+  }
+  return html.join('\n');
+};
+for (const [file, dir, title] of [['PRIVACY.md', 'privacy', 'Privacy policy'], ['TERMS.md', 'terms', 'Terms of use']]) {
+  mkdirSync(`${out}${dir}`);
+  writeFileSync(`${out}${dir}/index.html`, read('web/home/doc.html').replace('{{title}}', title).replace('{{body}}', () => md(read(file))));
+}
 writeFileSync(`${out}config.js`, `window.MG_CONFIG = ${JSON.stringify({ url: cfg.supabaseUrl, key: cfg.supabaseAnonKey, strings: { en, fr } })};\n`);
 // The app's pure logic, compiled as CommonJS: give it its own `exports` and publish it as window.mgCore.
 writeFileSync(`${out}core.js`, `window.mgCore = (function () { var exports = {};\n${read('dist/core.js')}\nreturn Object.freeze(exports); })();\n`);
