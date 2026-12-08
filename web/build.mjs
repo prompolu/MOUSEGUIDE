@@ -31,7 +31,7 @@ const swap = (from, to) => {
 };
 swap(/<meta http-equiv="Content-Security-Policy" content="[^"]*">/, `<meta http-equiv="Content-Security-Policy" content="${csp}">`);
 // The app is app/index.html; its scripts, styles and icons are shared with the rest of the site, one folder up.
-swap('<title>MouseGuide</title>', '<title>MouseGuide</title>\n<meta name="description" content="Ask anything, or how to do something on your computer.">\n<link rel="icon" href="../icon.svg">\n<link rel="apple-touch-icon" href="../apple-touch-icon.png">\n<meta name="apple-mobile-web-app-title" content="MouseGuide">');
+swap('<title>MouseGuide</title>', '<title>MouseGuide</title>\n<meta name="description" content="Use MouseGuide in your browser: AI chat with web search, and step-by-step help for any app.">\n<link rel="icon" href="../icon.svg">\n<link rel="apple-touch-icon" href="../apple-touch-icon.png">\n<meta name="apple-mobile-web-app-title" content="MouseGuide">');
 swap('<link rel="stylesheet" href="ui/main.css">', '<link rel="stylesheet" href="../ui/main.css">');
 swap('<script src="ui/main.js"></script>', ['config.js', 'supabase.js', 'core.js', 'agent.js', 'bridge.js', 'ui/main.js'].map((s) => `<script src="../${s}"></script>`).join('\n  '));
 
@@ -53,12 +53,20 @@ const ld = {
   '@context': 'https://schema.org',
   '@graph': [
     { '@type': 'WebSite', '@id': `${SITE}#site`, name: 'MouseGuide', url: SITE },
-    { '@type': 'Organization', '@id': `${SITE}#org`, name: 'MouseGuide', url: SITE, logo: `${SITE}apple-touch-icon.png`, sameAs: ['https://github.com/prompolu/MOUSEGUIDE'] },
+    { '@type': 'Organization', '@id': `${SITE}#org`, name: 'MouseGuide', url: SITE, logo: `${SITE}apple-touch-icon.png`, slogan: 'Know exactly where to click, in any app', sameAs: ['https://github.com/prompolu/MOUSEGUIDE'] },
     {
       '@type': 'SoftwareApplication', name: 'MouseGuide', url: SITE, applicationCategory: 'UtilitiesApplication',
       operatingSystem: 'Windows 10, Windows 11, macOS 12 or later, web browser', softwareVersion: version,
       description: text(/<meta name="description" content="([^"]+)"/.exec(home)[1]), image: `${SITE}social.jpg`,
       downloadUrl: `${SITE}download/`, publisher: { '@id': `${SITE}#org` }, offers: plans,
+      featureList: [
+        'Live guide: a glowing cursor points to each click on your screen, step by step, in any app (desktop app)',
+        'Written steps for any task, in the desktop and web app',
+        'AI chat with web search, photos, PDFs and text files',
+        'Google Calendar and Drive',
+        'Coding agent with files, terminal, its own browser, skills and MCP servers (Pro and Max)',
+        'English and French',
+      ],
     },
     { '@type': 'FAQPage', mainEntity: faq },
   ],
