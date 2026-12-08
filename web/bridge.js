@@ -128,7 +128,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     const c = update(id, (c) => {
       c.messages.push({ role: 'user', text, ...(shot ? { shared: true } : {}), ...(files.length ? { files: files.map((f) => f.name) } : {}) });
       c.pending = true;
-      delete c.error; delete c.draft;
+      delete c.error; delete c.draft; delete c.errorCode;
     });
     changed(id);
     try {
@@ -155,6 +155,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         c.pending = false;
         c.draft = text;
         c.error = S[core.errorKey(code)];
+        c.errorCode = code;
       });
     }
     changed(id);
@@ -285,6 +286,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   }
 
   // ---------- links: the same fixed list as the desktop app ----------
+  let billingOn = null; // whether Stripe is set up on the server: asked once per page
   const open = (u) => { if (typeof u === 'string' && core.isTrustedLink(u)) window.open(u, '_blank', 'noopener,noreferrer'); };
 
   let providers = null;
@@ -354,7 +356,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         mcpServers: {},
         perms: { screen: true, input: true },
         providers: await loadProviders(),
-        billingEnabled: false,
+        billingEnabled: e ? (billingOn ??= await call('billing', { action: 'status' }).then((r) => r?.enabled === true, () => false)) : false,
         ownKey: !!ls.get('geminiKey', ''),
         update: null,
         skills: core.cleanSkills(ls.get('skills', [])) ?? [],
@@ -448,7 +450,19 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       lives.clear(); folders.clear(); nextFolder = null;
       return { ok: true };
     },
-    'billing:open': () => {}, 'zones:open': () => {}, 'app:relaunch': () => {},
+    // Stripe, as in the desktop app: checkout on the free plan, the billing portal (switch or cancel) on a paid one.
+    'billing:open': (d) => {
+      const w = window.open('', '_blank'); // opened during the click, so popup blockers let it through
+      if (w) w.opener = null;
+      (async () => {
+        const { data } = await sb.from('profiles').select('plan').maybeSingle();
+        const paid = data?.plan === 'pro' || data?.plan === 'max';
+        const res = await call('billing', { action: paid ? 'portal' : 'checkout', plan: d?.plan === 'max' ? 'max' : 'pro' });
+        if (!core.isStripeUrl(res?.url)) throw new Error('not a Stripe address');
+        if (w) w.location.href = res.url; else window.open(res.url, '_blank', 'noopener');
+      })().catch(() => { w?.close(); alert(S.billingError); });
+    },
+    'zones:open': () => {}, 'app:relaunch': () => {},
     'perm:request': () => ({ screen: true, input: true }),
   };
 

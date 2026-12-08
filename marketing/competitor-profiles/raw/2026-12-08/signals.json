@@ -1,0 +1,1418 @@
+{
+ "alway.app": {
+  "title": "Ask Alway – AI Assistant for Mac That Sees Your Screen",
+  "description": "Ask Alway is an AI assistant for Mac that understands your screen, remembers your work and helps across apps. Download for macOS and try it free.",
+  "h1": [
+   "Ask Alway: the AI assistant that lives in your Mac’s notch"
+  ],
+  "h2": [
+   "You have enough on your mind.",
+   "It gets better the more you use it.",
+   "Your Mac. Your Data.",
+   "Questions",
+   "Compare AI assistants for Mac",
+   "Just ask your Mac.",
+   "Get Ask Alway on your Mac."
+  ],
+  "schema": [
+   "Organization",
+   "PropertyValue",
+   "WebSite",
+   "WebPage",
+   "ImageObject",
+   "SoftwareApplication",
+   "Offer",
+   "VideoObject",
+   "FAQPage",
+   "Question",
+   "Answer"
+  ],
+  "ogImage": true,
+  "faqOnHome": true,
+  "sitemapUrls": 90,
+  "sitemapGroups": {
+   "/": {
+    "n": 1,
+    "sample": [
+     ""
+    ]
+   },
+   "(top)": {
+    "n": 15,
+    "sample": [
+     "blog",
+     "changelog",
+     "compare",
+     "download",
+     "faq",
+     "features",
+     "glossary",
+     "guides",
+     "help",
+     "learn",
+     "no",
+     "pricing"
+    ]
+   },
+   "blog": {
+    "n": 20,
+    "sample": [
+     "blog/ai-that-can-see-your-screen-mac",
+     "blog/apple-intelligence-alternative-mac",
+     "blog/ask-alway-vs-macos-dictation",
+     "blog/ask-alway-vs-raycast-ai",
+     "blog/ask-better-questions-of-ai-memory",
+     "blog/can-claude-see-my-screen",
+     "blog/chatgpt-alternative-for-mac",
+     "blog/debugging-visible-errors-on-mac",
+     "blog/draft-email-replies-with-screen-context",
+     "blog/guidance-vs-computer-control",
+     "blog/heyclicky-alternatives",
+     "blog/how-screen-context-works"
+    ]
+   },
+   "compare": {
+    "n": 4,
+    "sample": [
+     "compare/chatgpt-workflows",
+     "compare/dictation-or-assistant",
+     "compare/raycast-workflows",
+     "compare/siri-workflows"
+    ]
+   },
+   "features": {
+    "n": 5,
+    "sample": [
+     "features/local-work-memory",
+     "features/mac-actions",
+     "features/on-screen-guidance",
+     "features/screen-aware-ai",
+     "features/voice-assistant"
+    ]
+   },
+   "guides": {
+    "n": 3,
+    "sample": [
+     "guides/ask-about-your-screen",
+     "guides/get-started",
+     "guides/privacy-controls"
+    ]
+   },
+   "no": {
+    "n": 37,
+    "sample": [
+     "no/blogg",
+     "no/blogg/epostutkast-med-skjermkontekst",
+     "no/blogg/feilsoke-synlige-feil-pa-mac",
+     "no/blogg/forberede-mote-fra-notater",
+     "no/blogg/laere-en-mac-app-med-ai",
+     "no/blogg/lokalt-minne-er-ikke-frakoblet-ai",
+     "no/blogg/omskrive-uten-a-endre-fakta",
+     "no/blogg/powerpoint-fra-notater-pa-mac",
+     "no/blogg/slik-fungerer-skjermkontekst",
+     "no/blogg/stemmesporsmal-til-ai-pa-mac",
+     "no/blogg/still-bedre-sporsmal-til-ai-minnet",
+     "no/blogg/studere-med-skjermkontekst"
+    ]
+   },
+   "use-cases": {
+    "n": 5,
+    "sample": [
+     "use-cases/developers",
+     "use-cases/learn-mac-apps",
+     "use-cases/meeting-preparation",
+     "use-cases/students",
+     "use-cases/writers"
+    ]
+   }
+  },
+  "robotsAiBots": [
+   "OAI-SearchBot",
+   "ChatGPT-User",
+   "PerplexityBot",
+   "Claude-SearchBot",
+   "Claude-User"
+  ],
+  "llmsTxt": "# Ask Alway  > Ask Alway is a personal AI assistant for Mac that understands your screen, remembers your work, and helps you get things done. Your history stays on your Mac; selected context is sent to AI providers when you ask."
+ },
+ "askmango.app": {
+  "title": "Ask Mango: an AI ads manager for Meta ads",
+  "description": "Run your Facebook and Instagram ads by asking. Mango reads your ad account, builds campaigns and changes budgets, and nothing happens until you approve.",
+  "h1": [
+   "Run your Meta ads by asking."
+  ],
+  "h2": [
+   "The work of an ads team,in a sentence each.",
+   "Connect once.Then just ask.",
+   "Nothing changesuntil you say so.",
+   "Try it free.Never a cut of your spend.",
+   "Answered bya human.",
+   "Your ads.Just ask.",
+   "Product",
+   "Company",
+   "Policies"
+  ],
+  "schema": [
+   "Organization",
+   "WebSite",
+   "WebApplication",
+   "Offer",
+   "FAQPage",
+   "Question",
+   "Answer"
+  ],
+  "ogImage": true,
+  "faqOnHome": true,
+  "sitemapUrls": 8,
+  "sitemapGroups": {
+   "/": {
+    "n": 1,
+    "sample": [
+     ""
+    ]
+   },
+   "(top)": {
+    "n": 7,
+    "sample": [
+     "privacy",
+     "terms",
+     "refunds",
+     "shipping",
+     "contact",
+     "ads",
+     "data-deletion"
+    ]
+   }
+  },
+  "robotsAiBots": [
+   "GPTBot",
+   "ClaudeBot",
+   "PerplexityBot"
+  ],
+  "llmsTxt": "# Ask Mango  > Ask Mango is an AI ads manager for Meta (Facebook and Instagram) ads, made by Synikaa in India. Connect your ad account through Facebook's login, then ask in plain words: Mango reads your campaigns and results, answers questions about performance, launches new campaigns from your phot"
+ },
+ "guidy.ai": {
+  "title": "Guidy – AI Desktop Assistant",
+  "description": "Get the next step the moment you",
+  "h1": [
+   "YOUR AI DESKTOP ASSISTANT"
+  ],
+  "h2": [
+   "You don't need to know everything.YOU JUST NEED GUIDY.",
+   "Your AI assistantfor PC in 4 STEPS",
+   "Guidy saves you time. A LOT OF IT.",
+   "You name it. GUIDY KNOWS IT.",
+   "When you don’t know what todo next–GUIDY DOES.",
+   "SAFETY FIRST. Second. And third.",
+   "Stop searching. JUST ASK GUIDY."
+  ],
+  "schema": [
+   "WebSite",
+   "ReadAction",
+   "SpeakableSpecification",
+   "Organization",
+   "ContactPoint",
+   "Question",
+   "Answer",
+   "Offer",
+   "HowTo",
+   "HowToStep",
+   "HowToTool",
+   "ItemList",
+   "ListItem",
+   "VideoObject",
+   "ImageObject"
+  ],
+  "ogImage": true,
+  "faqOnHome": true,
+  "sitemapUrls": 161,
+  "sitemapGroups": {
+   "/": {
+    "n": 1,
+    "sample": [
+     ""
+    ]
+   },
+   "(top)": {
+    "n": 14,
+    "sample": [
+     "blog",
+     "browser-extension",
+     "business",
+     "contact-us",
+     "cookie-policy",
+     "download-guidy",
+     "download",
+     "metrics",
+     "pricing",
+     "privacy-policy",
+     "real-time-guide",
+     "security"
+    ]
+   },
+   "auth": {
+    "n": 4,
+    "sample": [
+     "auth/apple",
+     "auth/continue",
+     "auth/extension",
+     "auth/google"
+    ]
+   },
+   "blog": {
+    "n": 124,
+    "sample": [
+     "blog/30-60-90-day-plan",
+     "blog/403-error-code-meaning",
+     "blog/adhd-paralysis",
+     "blog/ai-agent-vs-ai-assistant",
+     "blog/ai-coding-assistant",
+     "blog/ai-that-can-see-your-screen",
+     "blog/ai-tools-for-work",
+     "blog/autosave-grayed-out-excel",
+     "blog/bank-account-beneficiary",
+     "blog/best-ai-app-for-mac",
+     "blog/best-ai-assistant-for-pc",
+     "blog/best-ai-for-coding"
+    ]
+   },
+   "use-cases": {
+    "n": 18,
+    "sample": [
+     "use-cases/ai-assistant-for-work",
+     "use-cases/ai-code-fixer",
+     "use-cases/ai-for-adhd",
+     "use-cases/ai-for-administrative-tasks",
+     "use-cases/ai-for-career-change",
+     "use-cases/ai-for-excel",
+     "use-cases/ai-for-freelancers",
+     "use-cases/ai-for-imposter-syndrome-at-work",
+     "use-cases/ai-for-non-tech-savvy-people",
+     "use-cases/ai-for-seniors",
+     "use-cases/ai-for-software-onboarding",
+     "use-cases/ai-for-starting-a-new-job"
+    ]
+   }
+  },
+  "robotsAiBots": [],
+  "llmsTxt": null
+ },
+ "heyclicky.com": {
+  "title": "heyclicky · an ai buddy for mac and windows",
+  "description": "heyclicky is an ai buddy for your mac or windows pc. ask out loud and it sees your screen, teaches you any app and runs agents for you. free to try.",
+  "h1": [
+   "heyclicky"
+  ],
+  "h2": [
+   "heyclicky, your way",
+   "frequently asked questions"
+  ],
+  "schema": [
+   "Organization",
+   "SoftwareApplication",
+   "Offer",
+   "FAQPage",
+   "Question",
+   "Answer"
+  ],
+  "ogImage": true,
+  "faqOnHome": true,
+  "sitemapUrls": 10,
+  "sitemapGroups": {
+   "/": {
+    "n": 1,
+    "sample": [
+     ""
+    ]
+   },
+   "(top)": {
+    "n": 9,
+    "sample": [
+     "for-windows",
+     "for-mac",
+     "changelog",
+     "trust",
+     "about",
+     "careers",
+     "privacy-policy",
+     "terms",
+     "referral-terms"
+    ]
+   }
+  },
+  "robotsAiBots": [],
+  "llmsTxt": null
+ },
+ "navisualguide.com": {
+  "title": "Navisual: Step-by-step guidance for any task, in any app",
+  "description": "Navisual understands what",
+  "h1": [
+   "Navisual"
+  ],
+  "h2": [
+   "Made for complex interfaces",
+   "How it works",
+   "Works with your preferred AI",
+   "Enterprise & Team",
+   "Privacy",
+   "Frequently asked"
+  ],
+  "schema": [
+   "SoftwareApplication",
+   "Person",
+   "Offer"
+  ],
+  "ogImage": true,
+  "faqOnHome": true,
+  "sitemapUrls": 14,
+  "sitemapGroups": {
+   "/": {
+    "n": 1,
+    "sample": [
+     ""
+    ]
+   },
+   "(top)": {
+    "n": 5,
+    "sample": [
+     "zh",
+     "docs.html",
+     "privacy.html",
+     "terms.html",
+     "guides"
+    ]
+   },
+   "zh": {
+    "n": 3,
+    "sample": [
+     "zh/docs.html",
+     "zh/privacy.html",
+     "zh/terms.html"
+    ]
+   },
+   "guides": {
+    "n": 5,
+    "sample": [
+     "guides/orcaslicer-creality-k2-camera",
+     "guides/what-humans-are-still-for",
+     "guides/answer-where-the-problem-is",
+     "guides/orcaslicer-connect-printer-wifi",
+     "guides/word-copilot-tab-missing"
+    ]
+   }
+  },
+  "robotsAiBots": [],
+  "llmsTxt": "# Navisual  > A screen assistant for Windows. Navisual understands what is on your screen, plans a"
+ },
+ "onyapp.com": {
+  "title": "Ony — AI for Mac that guides you through anything",
+  "description": "Ask how to do anything in Photoshop, Google Sheets, Canva, Figma and more. Ony sees your screen and points at the exact button, step by step. Join the early access list.",
+  "h1": [
+   "Ask your Mac how to do anything."
+  ],
+  "h2": [
+   "Never get stuck in an app again.",
+   "Anything you're stuck on, just ask.",
+   "Faster than a YouTube tutorial.",
+   "Skip the tutorial. Learn by doing."
+  ],
+  "schema": [],
+  "ogImage": true,
+  "faqOnHome": false,
+  "sitemapUrls": 0,
+  "sitemapGroups": {},
+  "robotsAiBots": [],
+  "llmsTxt": null
+ },
+ "tryharness.ai": {
+  "title": "harness · the screen-aware AI assistant",
+  "description": "Ask about anything on your screen. Share a tab and harness answers from what's there, watches pages for you, and hands bigger jobs to the agents you already use, like Claude Code and Codex. Free to try, no sign-up. Screen indexing stays on your device.",
+  "h1": [
+   "ask about anythingon your screen."
+  ],
+  "h2": [],
+  "schema": [
+   "Organization",
+   "WebSite",
+   "SoftwareApplication",
+   "AggregateOffer",
+   "Offer",
+   "UnitPriceSpecification"
+  ],
+  "ogImage": true,
+  "faqOnHome": false,
+  "sitemapUrls": 13,
+  "sitemapGroups": {
+   "/": {
+    "n": 1,
+    "sample": [
+     ""
+    ]
+   },
+   "(top)": {
+    "n": 7,
+    "sample": [
+     "swarms",
+     "collab",
+     "what-is-screen-aware-ai",
+     "best-screen-aware-ai",
+     "blog",
+     "treasury",
+     "privacy"
+    ]
+   },
+   "compare": {
+    "n": 5,
+    "sample": [
+     "compare/copilot-vision",
+     "compare/cluely",
+     "compare/highlight-ai",
+     "compare/screenpipe",
+     "compare/chatgpt-desktop"
+    ]
+   }
+  },
+  "robotsAiBots": [],
+  "llmsTxt": "# Harness  > Harness is a screen-aware AI companion that brings in the agents you already use. It lives in a floating window beside your work, answers about exactly what is on screen, and hands jobs to Claude Code, Codex, Grok Bot or Bankr through Harness Relay, a small app on the computer where tho"
+ },
+ "usepeek.app": {
+  "title": "Peek: AI Screen Assistant for Mac and Windows",
+  "description": "Peek is an AI assistant for Mac and Windows that sees your screen, points at buttons, guides you step by step and helps perform computer tasks.",
+  "h1": [
+   "Ask your screenanything."
+  ],
+  "h2": [
+   "One shortcut.Four ways it helps.",
+   "Works in every app.Private by design.",
+   "Pick a plan.Switch or cancel whenever.",
+   "Questions, answered.Everything to know before you start.",
+   "Less searching.More doing.",
+   "Get your first month free."
+  ],
+  "schema": [
+   "Organization",
+   "WebSite",
+   "SoftwareApplication",
+   "Offer",
+   "UnitPriceSpecification",
+   "FAQPage",
+   "Question",
+   "Answer"
+  ],
+  "ogImage": true,
+  "faqOnHome": true,
+  "sitemapUrls": 30,
+  "sitemapGroups": {
+   "/": {
+    "n": 1,
+    "sample": [
+     ""
+    ]
+   },
+   "compare": {
+    "n": 1,
+    "sample": [
+     "compare/heyclicky-alternative"
+    ]
+   },
+   "(top)": {
+    "n": 6,
+    "sample": [
+     "docs",
+     "download",
+     "help",
+     "privacy",
+     "terms",
+     "usage-policy"
+    ]
+   },
+   "docs": {
+    "n": 22,
+    "sample": [
+     "docs/background",
+     "docs/building",
+     "docs/connected-apps",
+     "docs/faq",
+     "docs/files-undo",
+     "docs/install-permissions",
+     "docs/memory",
+     "docs/pictures-to-tables",
+     "docs/privacy",
+     "docs/reminders",
+     "docs/research",
+     "docs/screen-pointing"
+    ]
+   }
+  },
+  "robotsAiBots": [],
+  "llmsTxt": "# Peek  > Peek is an AI screen assistant for Mac and Windows. Ask about anything on your screen: Peek points at the exact control, draws visual guidance, walks through tasks step by step and can perform computer tasks when you ask. On Mac, voice, speech recognition and dictation run on your device. "
+ },
+ "www.getjarvis.eu": {
+  "title": "Jarvis AI Assistant — Official Site & Free Download",
+  "description": "Jarvis AI Assistant is a free desktop app — download it for Windows or Mac (Apple Silicon or Intel). One hotkey, and it sees your screen.",
+  "h1": [
+   "Jarvis is a screen-aware desktop AI assistant."
+  ],
+  "h2": [
+   "Jarvis at a glance"
+  ],
+  "schema": [
+   "Organization",
+   "ImageObject",
+   "Place",
+   "Person",
+   "ContactPoint",
+   "WebSite",
+   "SearchAction",
+   "EntryPoint",
+   "SoftwareApplication",
+   "Offer",
+   "DownloadAction",
+   "DefinedTermSet",
+   "DefinedTerm",
+   "WebPage",
+   "FAQPage",
+   "SpeakableSpecification",
+   "Question",
+   "Answer",
+   "PostalAddress",
+   "QuantitativeValue"
+  ],
+  "ogImage": true,
+  "faqOnHome": true,
+  "sitemapUrls": 13,
+  "sitemapGroups": {
+   "(top)": {
+    "n": 13,
+    "sample": [
+     "sitemap-core.xml",
+     "sitemap-use-cases.xml",
+     "sitemap-integrations.xml",
+     "sitemap-ai-assistant-for.xml",
+     "sitemap-compare.xml",
+     "sitemap-alternatives.xml",
+     "sitemap-questions.xml",
+     "sitemap-cross.xml",
+     "sitemap-glossary.xml",
+     "sitemap-local.xml",
+     "sitemap-benchmarks.xml",
+     "sitemap-research.xml"
+    ]
+   }
+  },
+  "robotsAiBots": [
+   "OAI-SearchBot",
+   "ChatGPT-User",
+   "Claude-SearchBot",
+   "Claude-User",
+   "PerplexityBot",
+   "Perplexity-User",
+   "Google-Extended",
+   "Applebot-Extended",
+   "GPTBot",
+   "ClaudeBot",
+   "anthropic-ai",
+   "CCBot",
+   "meta-externalagent"
+  ],
+  "llmsTxt": "# Jarvis  > Jarvis is the real-life version of the AI assistant concept everyone knows — a desktop app you can download today for macOS, Windows, and Linux. Press Cmd+/ on Mac or Ctrl+/ on Windows and a floating bar opens over whatever app you are already in: it sees your screen when you ask, answer"
+ },
+ "www.hinty.eu": {
+  "title": "Hinty Talk - AI Friends to Practice Speaking a Language",
+  "description": "Practice speaking with AI friends who text you first, call you and fix your mistakes. Daily English course A1-B1, 14 languages. Free on Android and iOS.",
+  "h1": [
+   "Your AI friendstext you first."
+  ],
+  "h2": [
+   "One app.Four ways to speak.",
+   "See it allin 100 seconds.",
+   "Friends with a life.And time for you.",
+   "A teacher who shows up. Every day.",
+   "Phone in your pocket.Lost? Tap and keep listening.",
+   "Solve a case.In English.",
+   "Every word you meet. Three minutes a day.",
+   "One small step a day.",
+   "Your students. Your materials. Their AI friends.",
+   "Start free. Stay because it works.",
+   "Soon: AI agents that train you for anything",
+   "Guides"
+  ],
+  "schema": [
+   "Organization",
+   "PostalAddress",
+   "ContactPoint",
+   "SoftwareApplication",
+   "AggregateOffer"
+  ],
+  "ogImage": false,
+  "faqOnHome": false,
+  "sitemapUrls": 610,
+  "sitemapGroups": {
+   "/": {
+    "n": 1,
+    "sample": [
+     ""
+    ]
+   },
+   "(top)": {
+    "n": 14,
+    "sample": [
+     "pl",
+     "de",
+     "fr",
+     "it",
+     "es",
+     "da",
+     "no",
+     "nl",
+     "assistant",
+     "about",
+     "contact",
+     "blog"
+    ]
+   },
+   "pl": {
+    "n": 35,
+    "sample": [
+     "pl/assistant",
+     "pl/assistant/smart-glasses",
+     "pl/assistant/smart-glasses/setup",
+     "pl/assistant/smart-glasses/setup/ray-ban-meta",
+     "pl/assistant/smart-glasses/setup/oakley-meta",
+     "pl/assistant/smart-glasses/setup/meta-ray-ban-display",
+     "pl/assistant/smart-glasses/setup/rokid-glasses",
+     "pl/assistant/smart-glasses/setup/even-realities-g2",
+     "pl/assistant/smart-glasses/setup/vuzix-z100",
+     "pl/assistant/smart-glasses/setup/xreal-viture-rayneo-air",
+     "pl/assistant/smart-glasses/setup/rayneo-x3-pro-inmo-air3",
+     "pl/assistant/smart-glasses/setup/bluetooth-headset"
+    ]
+   },
+   "de": {
+    "n": 35,
+    "sample": [
+     "de/assistant",
+     "de/assistant/smart-glasses",
+     "de/assistant/smart-glasses/setup",
+     "de/assistant/smart-glasses/setup/ray-ban-meta",
+     "de/assistant/smart-glasses/setup/oakley-meta",
+     "de/assistant/smart-glasses/setup/meta-ray-ban-display",
+     "de/assistant/smart-glasses/setup/rokid-glasses",
+     "de/assistant/smart-glasses/setup/even-realities-g2",
+     "de/assistant/smart-glasses/setup/vuzix-z100",
+     "de/assistant/smart-glasses/setup/xreal-viture-rayneo-air",
+     "de/assistant/smart-glasses/setup/rayneo-x3-pro-inmo-air3",
+     "de/assistant/smart-glasses/setup/bluetooth-headset"
+    ]
+   },
+   "fr": {
+    "n": 35,
+    "sample": [
+     "fr/assistant",
+     "fr/assistant/smart-glasses",
+     "fr/assistant/smart-glasses/setup",
+     "fr/assistant/smart-glasses/setup/ray-ban-meta",
+     "fr/assistant/smart-glasses/setup/oakley-meta",
+     "fr/assistant/smart-glasses/setup/meta-ray-ban-display",
+     "fr/assistant/smart-glasses/setup/rokid-glasses",
+     "fr/assistant/smart-glasses/setup/even-realities-g2",
+     "fr/assistant/smart-glasses/setup/vuzix-z100",
+     "fr/assistant/smart-glasses/setup/xreal-viture-rayneo-air",
+     "fr/assistant/smart-glasses/setup/rayneo-x3-pro-inmo-air3",
+     "fr/assistant/smart-glasses/setup/bluetooth-headset"
+    ]
+   },
+   "it": {
+    "n": 35,
+    "sample": [
+     "it/assistant",
+     "it/assistant/smart-glasses",
+     "it/assistant/smart-glasses/setup",
+     "it/assistant/smart-glasses/setup/ray-ban-meta",
+     "it/assistant/smart-glasses/setup/oakley-meta",
+     "it/assistant/smart-glasses/setup/meta-ray-ban-display",
+     "it/assistant/smart-glasses/setup/rokid-glasses",
+     "it/assistant/smart-glasses/setup/even-realities-g2",
+     "it/assistant/smart-glasses/setup/vuzix-z100",
+     "it/assistant/smart-glasses/setup/xreal-viture-rayneo-air",
+     "it/assistant/smart-glasses/setup/rayneo-x3-pro-inmo-air3",
+     "it/assistant/smart-glasses/setup/bluetooth-headset"
+    ]
+   },
+   "es": {
+    "n": 35,
+    "sample": [
+     "es/assistant",
+     "es/assistant/smart-glasses",
+     "es/assistant/smart-glasses/setup",
+     "es/assistant/smart-glasses/setup/ray-ban-meta",
+     "es/assistant/smart-glasses/setup/oakley-meta",
+     "es/assistant/smart-glasses/setup/meta-ray-ban-display",
+     "es/assistant/smart-glasses/setup/rokid-glasses",
+     "es/assistant/smart-glasses/setup/even-realities-g2",
+     "es/assistant/smart-glasses/setup/vuzix-z100",
+     "es/assistant/smart-glasses/setup/xreal-viture-rayneo-air",
+     "es/assistant/smart-glasses/setup/rayneo-x3-pro-inmo-air3",
+     "es/assistant/smart-glasses/setup/bluetooth-headset"
+    ]
+   },
+   "da": {
+    "n": 35,
+    "sample": [
+     "da/assistant",
+     "da/assistant/smart-glasses",
+     "da/assistant/smart-glasses/setup",
+     "da/assistant/smart-glasses/setup/ray-ban-meta",
+     "da/assistant/smart-glasses/setup/oakley-meta",
+     "da/assistant/smart-glasses/setup/meta-ray-ban-display",
+     "da/assistant/smart-glasses/setup/rokid-glasses",
+     "da/assistant/smart-glasses/setup/even-realities-g2",
+     "da/assistant/smart-glasses/setup/vuzix-z100",
+     "da/assistant/smart-glasses/setup/xreal-viture-rayneo-air",
+     "da/assistant/smart-glasses/setup/rayneo-x3-pro-inmo-air3",
+     "da/assistant/smart-glasses/setup/bluetooth-headset"
+    ]
+   },
+   "no": {
+    "n": 35,
+    "sample": [
+     "no/assistant",
+     "no/assistant/smart-glasses",
+     "no/assistant/smart-glasses/setup",
+     "no/assistant/smart-glasses/setup/ray-ban-meta",
+     "no/assistant/smart-glasses/setup/oakley-meta",
+     "no/assistant/smart-glasses/setup/meta-ray-ban-display",
+     "no/assistant/smart-glasses/setup/rokid-glasses",
+     "no/assistant/smart-glasses/setup/even-realities-g2",
+     "no/assistant/smart-glasses/setup/vuzix-z100",
+     "no/assistant/smart-glasses/setup/xreal-viture-rayneo-air",
+     "no/assistant/smart-glasses/setup/rayneo-x3-pro-inmo-air3",
+     "no/assistant/smart-glasses/setup/bluetooth-headset"
+    ]
+   },
+   "nl": {
+    "n": 35,
+    "sample": [
+     "nl/assistant",
+     "nl/assistant/smart-glasses",
+     "nl/assistant/smart-glasses/setup",
+     "nl/assistant/smart-glasses/setup/ray-ban-meta",
+     "nl/assistant/smart-glasses/setup/oakley-meta",
+     "nl/assistant/smart-glasses/setup/meta-ray-ban-display",
+     "nl/assistant/smart-glasses/setup/rokid-glasses",
+     "nl/assistant/smart-glasses/setup/even-realities-g2",
+     "nl/assistant/smart-glasses/setup/vuzix-z100",
+     "nl/assistant/smart-glasses/setup/xreal-viture-rayneo-air",
+     "nl/assistant/smart-glasses/setup/rayneo-x3-pro-inmo-air3",
+     "nl/assistant/smart-glasses/setup/bluetooth-headset"
+    ]
+   },
+   "assistant": {
+    "n": 48,
+    "sample": [
+     "assistant/smart-glasses",
+     "assistant/smart-glasses/setup",
+     "assistant/smart-glasses/setup/ray-ban-meta",
+     "assistant/smart-glasses/setup/oakley-meta",
+     "assistant/smart-glasses/setup/meta-ray-ban-display",
+     "assistant/smart-glasses/setup/rokid-glasses",
+     "assistant/smart-glasses/setup/even-realities-g2",
+     "assistant/smart-glasses/setup/vuzix-z100",
+     "assistant/smart-glasses/setup/xreal-viture-rayneo-air",
+     "assistant/smart-glasses/setup/rayneo-x3-pro-inmo-air3",
+     "assistant/smart-glasses/setup/bluetooth-headset",
+     "assistant/smart-glasses/setup/notification-glasses"
+    ]
+   },
+   "learn": {
+    "n": 3,
+    "sample": [
+     "learn/pricing",
+     "learn/students",
+     "learn/teachers"
+    ]
+   },
+   "blog": {
+    "n": 264,
+    "sample": [
+     "blog/best-ai-interview-copilot-2026",
+     "blog/ai-interview-assistant-discount-codes",
+     "blog/smart-glasses-without-camera",
+     "blog/how-much-do-smart-glasses-cost",
+     "blog/where-can-you-wear-meta-glasses",
+     "blog/are-meta-glasses-waterproof",
+     "blog/ai-teleprompter",
+     "blog/teleprompter-for-zoom",
+     "blog/interview-sidekick-review",
+     "blog/interviewman-review",
+     "blog/lockedin-ai-pricing",
+     "blog/parakeet-ai-pricing"
+    ]
+   }
+  },
+  "robotsAiBots": [],
+  "llmsTxt": "# Hinty (hinty.eu)  > Hinty Voice Assistant listens to your call (job interview, sales call, meeting) and shows a short suggested answer in about 1-2 seconds. It can also read the screen shared in the call (slides, charts, code), works in 10 languages, and runs in Chrome, in a web dashboard, on iPho"
+ },
+ "www.incredible.one": {
+  "title": "Incredible · AI that does tasks on your computer",
+  "description": "Incredible finds the work an AI agent can do for you, and sets the agent up. Agents do the work directly on your computer, the way you do, 24/7.",
+  "h1": [
+   "The AI assistant that comes with a team"
+  ],
+  "h2": [
+   "Incredible proactively discovers work it can take off your hands",
+   "Set up your team of AI agents in minutes",
+   "Incredible works on your entire computer",
+   "Activate Incredible from anywhere on your computer by holding fnfnCtrl+Space",
+   "For beginners",
+   "For AI power users",
+   "Your data stays safe with Incredible",
+   "Stories from Incredible teams",
+   "Try it free for 7 days",
+   "Starter",
+   "Need more usage?",
+   "Questions"
+  ],
+  "schema": [
+   "Organization",
+   "ImageObject",
+   "Place",
+   "Person",
+   "ContactPoint",
+   "WebSite",
+   "SoftwareApplication",
+   "Offer",
+   "FAQPage",
+   "Question",
+   "Answer"
+  ],
+  "ogImage": true,
+  "faqOnHome": true,
+  "sitemapUrls": 2519,
+  "sitemapGroups": {
+   "/": {
+    "n": 1,
+    "sample": [
+     ""
+    ]
+   },
+   "(top)": {
+    "n": 39,
+    "sample": [
+     "sv",
+     "da",
+     "no",
+     "fi",
+     "de",
+     "nl",
+     "fr",
+     "es",
+     "it",
+     "pt-br",
+     "pl",
+     "cs"
+    ]
+   },
+   "sv": {
+    "n": 107,
+    "sample": [
+     "sv/manifesto",
+     "sv/usecases",
+     "sv/learn",
+     "sv/learn/welcome",
+     "sv/learn/getting-started",
+     "sv/learn/orb",
+     "sv/learn/find-agents",
+     "sv/learn/agents",
+     "sv/learn/working-with-agents",
+     "sv/learn/needs-you",
+     "sv/learn/routines",
+     "sv/learn/memory"
+    ]
+   },
+   "da": {
+    "n": 107,
+    "sample": [
+     "da/manifesto",
+     "da/usecases",
+     "da/learn",
+     "da/learn/welcome",
+     "da/learn/getting-started",
+     "da/learn/orb",
+     "da/learn/find-agents",
+     "da/learn/agents",
+     "da/learn/working-with-agents",
+     "da/learn/needs-you",
+     "da/learn/routines",
+     "da/learn/memory"
+    ]
+   },
+   "no": {
+    "n": 107,
+    "sample": [
+     "no/manifesto",
+     "no/usecases",
+     "no/learn",
+     "no/learn/welcome",
+     "no/learn/getting-started",
+     "no/learn/orb",
+     "no/learn/find-agents",
+     "no/learn/agents",
+     "no/learn/working-with-agents",
+     "no/learn/needs-you",
+     "no/learn/routines",
+     "no/learn/memory"
+    ]
+   },
+   "fi": {
+    "n": 107,
+    "sample": [
+     "fi/manifesto",
+     "fi/usecases",
+     "fi/learn",
+     "fi/learn/welcome",
+     "fi/learn/getting-started",
+     "fi/learn/orb",
+     "fi/learn/find-agents",
+     "fi/learn/agents",
+     "fi/learn/working-with-agents",
+     "fi/learn/needs-you",
+     "fi/learn/routines",
+     "fi/learn/memory"
+    ]
+   },
+   "de": {
+    "n": 108,
+    "sample": [
+     "de/manifesto",
+     "de/usecases",
+     "de/learn",
+     "de/learn/welcome",
+     "de/learn/getting-started",
+     "de/learn/orb",
+     "de/learn/find-agents",
+     "de/learn/agents",
+     "de/learn/working-with-agents",
+     "de/learn/needs-you",
+     "de/learn/routines",
+     "de/learn/memory"
+    ]
+   },
+   "nl": {
+    "n": 107,
+    "sample": [
+     "nl/manifesto",
+     "nl/usecases",
+     "nl/learn",
+     "nl/learn/welcome",
+     "nl/learn/getting-started",
+     "nl/learn/orb",
+     "nl/learn/find-agents",
+     "nl/learn/agents",
+     "nl/learn/working-with-agents",
+     "nl/learn/needs-you",
+     "nl/learn/routines",
+     "nl/learn/memory"
+    ]
+   },
+   "fr": {
+    "n": 107,
+    "sample": [
+     "fr/manifesto",
+     "fr/usecases",
+     "fr/learn",
+     "fr/learn/welcome",
+     "fr/learn/getting-started",
+     "fr/learn/orb",
+     "fr/learn/find-agents",
+     "fr/learn/agents",
+     "fr/learn/working-with-agents",
+     "fr/learn/needs-you",
+     "fr/learn/routines",
+     "fr/learn/memory"
+    ]
+   },
+   "es": {
+    "n": 109,
+    "sample": [
+     "es/manifesto",
+     "es/usecases",
+     "es/learn",
+     "es/learn/welcome",
+     "es/learn/getting-started",
+     "es/learn/orb",
+     "es/learn/find-agents",
+     "es/learn/agents",
+     "es/learn/working-with-agents",
+     "es/learn/needs-you",
+     "es/learn/routines",
+     "es/learn/memory"
+    ]
+   },
+   "it": {
+    "n": 109,
+    "sample": [
+     "it/manifesto",
+     "it/usecases",
+     "it/learn",
+     "it/learn/welcome",
+     "it/learn/getting-started",
+     "it/learn/orb",
+     "it/learn/find-agents",
+     "it/learn/agents",
+     "it/learn/working-with-agents",
+     "it/learn/needs-you",
+     "it/learn/routines",
+     "it/learn/memory"
+    ]
+   },
+   "pt-br": {
+    "n": 109,
+    "sample": [
+     "pt-br/manifesto",
+     "pt-br/usecases",
+     "pt-br/learn",
+     "pt-br/learn/welcome",
+     "pt-br/learn/getting-started",
+     "pt-br/learn/orb",
+     "pt-br/learn/find-agents",
+     "pt-br/learn/agents",
+     "pt-br/learn/working-with-agents",
+     "pt-br/learn/needs-you",
+     "pt-br/learn/routines",
+     "pt-br/learn/memory"
+    ]
+   },
+   "pl": {
+    "n": 107,
+    "sample": [
+     "pl/manifesto",
+     "pl/usecases",
+     "pl/learn",
+     "pl/learn/welcome",
+     "pl/learn/getting-started",
+     "pl/learn/orb",
+     "pl/learn/find-agents",
+     "pl/learn/agents",
+     "pl/learn/working-with-agents",
+     "pl/learn/needs-you",
+     "pl/learn/routines",
+     "pl/learn/memory"
+    ]
+   },
+   "cs": {
+    "n": 107,
+    "sample": [
+     "cs/manifesto",
+     "cs/usecases",
+     "cs/learn",
+     "cs/learn/welcome",
+     "cs/learn/getting-started",
+     "cs/learn/orb",
+     "cs/learn/find-agents",
+     "cs/learn/agents",
+     "cs/learn/working-with-agents",
+     "cs/learn/needs-you",
+     "cs/learn/routines",
+     "cs/learn/memory"
+    ]
+   },
+   "uk": {
+    "n": 107,
+    "sample": [
+     "uk/manifesto",
+     "uk/usecases",
+     "uk/learn",
+     "uk/learn/welcome",
+     "uk/learn/getting-started",
+     "uk/learn/orb",
+     "uk/learn/find-agents",
+     "uk/learn/agents",
+     "uk/learn/working-with-agents",
+     "uk/learn/needs-you",
+     "uk/learn/routines",
+     "uk/learn/memory"
+    ]
+   },
+   "ru": {
+    "n": 108,
+    "sample": [
+     "ru/manifesto",
+     "ru/usecases",
+     "ru/learn",
+     "ru/learn/welcome",
+     "ru/learn/getting-started",
+     "ru/learn/orb",
+     "ru/learn/find-agents",
+     "ru/learn/agents",
+     "ru/learn/working-with-agents",
+     "ru/learn/needs-you",
+     "ru/learn/routines",
+     "ru/learn/memory"
+    ]
+   },
+   "tr": {
+    "n": 107,
+    "sample": [
+     "tr/manifesto",
+     "tr/usecases",
+     "tr/learn",
+     "tr/learn/welcome",
+     "tr/learn/getting-started",
+     "tr/learn/orb",
+     "tr/learn/find-agents",
+     "tr/learn/agents",
+     "tr/learn/working-with-agents",
+     "tr/learn/needs-you",
+     "tr/learn/routines",
+     "tr/learn/memory"
+    ]
+   },
+   "ar": {
+    "n": 107,
+    "sample": [
+     "ar/manifesto",
+     "ar/usecases",
+     "ar/learn",
+     "ar/learn/welcome",
+     "ar/learn/getting-started",
+     "ar/learn/orb",
+     "ar/learn/find-agents",
+     "ar/learn/agents",
+     "ar/learn/working-with-agents",
+     "ar/learn/needs-you",
+     "ar/learn/routines",
+     "ar/learn/memory"
+    ]
+   },
+   "id": {
+    "n": 107,
+    "sample": [
+     "id/manifesto",
+     "id/usecases",
+     "id/learn",
+     "id/learn/welcome",
+     "id/learn/getting-started",
+     "id/learn/orb",
+     "id/learn/find-agents",
+     "id/learn/agents",
+     "id/learn/working-with-agents",
+     "id/learn/needs-you",
+     "id/learn/routines",
+     "id/learn/memory"
+    ]
+   },
+   "vi": {
+    "n": 107,
+    "sample": [
+     "vi/manifesto",
+     "vi/usecases",
+     "vi/learn",
+     "vi/learn/welcome",
+     "vi/learn/getting-started",
+     "vi/learn/orb",
+     "vi/learn/find-agents",
+     "vi/learn/agents",
+     "vi/learn/working-with-agents",
+     "vi/learn/needs-you",
+     "vi/learn/routines",
+     "vi/learn/memory"
+    ]
+   },
+   "ja": {
+    "n": 106,
+    "sample": [
+     "ja/manifesto",
+     "ja/usecases",
+     "ja/learn",
+     "ja/learn/welcome",
+     "ja/learn/getting-started",
+     "ja/learn/orb",
+     "ja/learn/find-agents",
+     "ja/learn/agents",
+     "ja/learn/working-with-agents",
+     "ja/learn/needs-you",
+     "ja/learn/routines",
+     "ja/learn/memory"
+    ]
+   },
+   "ko": {
+    "n": 107,
+    "sample": [
+     "ko/manifesto",
+     "ko/usecases",
+     "ko/learn",
+     "ko/learn/welcome",
+     "ko/learn/getting-started",
+     "ko/learn/orb",
+     "ko/learn/find-agents",
+     "ko/learn/agents",
+     "ko/learn/working-with-agents",
+     "ko/learn/needs-you",
+     "ko/learn/routines",
+     "ko/learn/memory"
+    ]
+   },
+   "zh-hans": {
+    "n": 107,
+    "sample": [
+     "zh-hans/manifesto",
+     "zh-hans/usecases",
+     "zh-hans/learn",
+     "zh-hans/learn/welcome",
+     "zh-hans/learn/getting-started",
+     "zh-hans/learn/orb",
+     "zh-hans/learn/find-agents",
+     "zh-hans/learn/agents",
+     "zh-hans/learn/working-with-agents",
+     "zh-hans/learn/needs-you",
+     "zh-hans/learn/routines",
+     "zh-hans/learn/memory"
+    ]
+   },
+   "zh-hant": {
+    "n": 107,
+    "sample": [
+     "zh-hant/manifesto",
+     "zh-hant/usecases",
+     "zh-hant/learn",
+     "zh-hant/learn/welcome",
+     "zh-hant/learn/getting-started",
+     "zh-hant/learn/orb",
+     "zh-hant/learn/find-agents",
+     "zh-hant/learn/agents",
+     "zh-hant/learn/working-with-agents",
+     "zh-hant/learn/needs-you",
+     "zh-hant/learn/routines",
+     "zh-hant/learn/memory"
+    ]
+   },
+   "learn": {
+    "n": 26,
+    "sample": [
+     "learn/welcome",
+     "learn/getting-started",
+     "learn/orb",
+     "learn/find-agents",
+     "learn/agents",
+     "learn/working-with-agents",
+     "learn/needs-you",
+     "learn/routines",
+     "learn/memory",
+     "learn/skills",
+     "learn/files",
+     "learn/pages"
+    ]
+   },
+   "affiliates": {
+    "n": 1,
+    "sample": [
+     "affiliates/join"
+    ]
+   },
+   "blog": {
+    "n": 62,
+    "sample": [
+     "blog/ai-that-does-tasks-for-you",
+     "blog/transfer-chatgpt-memory",
+     "blog/ai-to-schedule-meetings",
+     "blog/ai-that-can-control-your-pc",
+     "blog/ai-reminder-app",
+     "blog/ai-email-assistant",
+     "blog/use-ai-to-find-leads",
+     "blog/how-to-clean-up-your-downloads-folder",
+     "blog/extract-data-from-a-website-to-excel",
+     "blog/automate-excel-tasks-with-ai",
+     "blog/ai-that-fills-out-forms",
+     "blog/ai-design-feedback"
+    ]
+   },
+   "compare": {
+    "n": 4,
+    "sample": [
+     "compare/chatgpt-alternative",
+     "compare/claude-alternative",
+     "compare/grok-bot-alternative",
+     "compare/meta-muse-alternative"
+    ]
+   },
+   "usecases": {
+    "n": 1,
+    "sample": [
+     "usecases/teach-incredible-your-internal-processes"
+    ]
+   },
+   "guides": {
+    "n": 8,
+    "sample": [
+     "guides/inbox-and-calendar-agent",
+     "guides/meeting-prep-agent",
+     "guides/lead-research-agent",
+     "guides/social-media-agent",
+     "guides/customer-support-agent",
+     "guides/invoice-chasing-agent",
+     "guides/receipts-agent",
+     "guides/weekly-report-agent"
+    ]
+   },
+   "for": {
+    "n": 13,
+    "sample": [
+     "for/sales",
+     "for/founders",
+     "for/operations",
+     "for/finance",
+     "for/support",
+     "for/hr",
+     "for/accounting",
+     "for/small-business",
+     "for/real-estate",
+     "for/insurance-agencies",
+     "for/excel",
+     "for/mac-and-windows"
+    ]
+   },
+   "careers": {
+    "n": 3,
+    "sample": [
+     "careers/head-of-partnerships",
+     "careers/head-of-growth",
+     "careers/digital-content-creator"
+    ]
+   }
+  },
+  "robotsAiBots": [
+   "GPTBot",
+   "OAI-SearchBot",
+   "ChatGPT-User",
+   "ClaudeBot",
+   "Claude-SearchBot",
+   "Claude-User",
+   "PerplexityBot",
+   "Perplexity-User",
+   "Google-Extended",
+   "Applebot-Extended"
+  ],
+  "llmsTxt": "# Incredible  > Incredible is an AI that does tasks on your computer. It clicks and types"
+ },
+ "www.pointy.help": {
+  "title": "Pointy — the AI for Mac that shows you exactly where to click",
+  "description": "Stuck in any app? Pointy sees your screen, finds the right button, menu, or slider — and walks you through it step by step.",
+  "h1": [
+   "the ai for mac that shows you exactly where to click."
+  ],
+  "h2": [
+   "pointy walks you through it.",
+   "stop hopping between GPT tabs. start doing.",
+   "before you ask.",
+   "Download Pointy"
+  ],
+  "schema": [],
+  "ogImage": false,
+  "faqOnHome": false,
+  "sitemapUrls": 0,
+  "sitemapGroups": {},
+  "robotsAiBots": [],
+  "llmsTxt": null
+ }
+}
