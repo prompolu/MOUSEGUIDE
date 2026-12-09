@@ -13,7 +13,7 @@ import { Ask, codingSkills } from './skills.ts';
 import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens, nemotronCost } from './costs.ts';
 import {
   AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, openaiAgentMessages, openaiReply, openaiTools, Result, rssSearch, searchRequest,
-  searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, webFetch,
+  knownUrl, searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, webFetch,
 } from './agent.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -302,7 +302,7 @@ const resolveHost = async (host: string) =>
 
 // The tools the server runs for the agent: the web, and the user's Google Calendar and Drive (read only). Web
 // searches cost AI tokens too: they are added to `spent` (µ$).
-async function serverTool(c: Call, gtoken: string | null, spent: { cost: number }): Promise<Result> {
+async function serverTool(c: Call, gtoken: string | null, spent: { cost: number }, messages: AgentMsg[]): Promise<Result> {
   try {
     if (c.name === 'WebSearch') {
       const q = String(c.input.query ?? '').trim().slice(0, 400);
@@ -316,7 +316,11 @@ async function serverTool(c: Call, gtoken: string | null, spent: { cost: number 
         return { id: c.id, output: await rssSearch(q) };
       }
     }
-    if (c.name === 'WebFetch') return { id: c.id, output: await webFetch(String(c.input.url ?? ''), resolveHost) };
+    if (c.name === 'WebFetch') {
+      const url = String(c.input.url ?? '').trim();
+      if (!knownUrl(url, messages)) throw new Error('Only a URL the user gave or one from a search result or an earlier page can be fetched, exactly as written there. Search for it first.');
+      return { id: c.id, output: await webFetch(url, resolveHost) };
+    }
     if (!gtoken) throw new Error('Google isn\'t connected (Settings, Connectors).');
     return { id: c.id, output: JSON.stringify(await runTool(c.name, c.input, gtoken)).slice(0, 30_000) };
   } catch (e) {
@@ -389,7 +393,7 @@ Deno.serve(withCors(async (req) => {
       const spent = { cost: 0 };
       let n = 0;
       const results = await Promise.all(step.message.calls.filter((c) => SERVER_TOOL_NAMES.has(c.name)).map((c) =>
-        ++n > MAX_SERVER_CALLS ? { id: c.id, output: 'Too many tool calls in one step: call this again in the next step.', error: true } : serverTool(c, gtoken, spent)));
+        ++n > MAX_SERVER_CALLS ? { id: c.id, output: 'Too many tool calls in one step: call this again in the next step.', error: true } : serverTool(c, gtoken, spent, body.messages)));
       await settle(id, step.cost + spent.cost, step.tokens);
       return json({ message: step.message, results: 'failed' in step && step.failed ? [step.failed, ...results] : results });
     } catch (e) {

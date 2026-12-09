@@ -12,6 +12,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { appBundle, designatedRequirement, isNewer } from './core';
+import { releaseSigned } from './signature';
 
 const run = promisify(execFile);
 const MAX_BYTES = 800_000_000;
@@ -66,16 +67,20 @@ async function download(url: string, file: string, onProgress: (pct: number) => 
   return hash.digest('hex');
 }
 
-// Windows: downloads the new installer, runs it only if it matches the SHA-256 GitHub published for it, silently
-// over the installed app (same folder, settings kept), and the installer opens the new version when it's done.
+// Windows: downloads the new installer, runs it only if it matches the SHA-256 GitHub published for it and carries
+// MouseGuide's signature (signature.ts), silently over the installed app (same folder, settings kept), and the installer opens the new version when it's done.
 // Downloaded by the app itself, not a browser, so Windows doesn't block it as "downloaded from the internet".
-export async function installWindows(exe: { url: string; sha256: string; version: string }, onProgress: (pct: number) => void): Promise<void> {
+export async function installWindows(exe: { url: string; sha256: string; version: string; name: string; sig: string }, onProgress: (pct: number) => void): Promise<void> {
   if (process.platform !== 'win32' || !app.isPackaged) throw new Error('not_supported');
   if (!isNewer(exe.version, app.getVersion())) throw new Error('not_newer');
   const tmp = await fs.mkdtemp(path.join(app.getPath('temp'), 'MouseGuide-update-'));
   try {
     const file = path.join(tmp, `MouseGuide-Setup-${exe.version}.exe`);
-    if ((await download(exe.url, file, onProgress)) !== exe.sha256) throw new Error('bad_checksum');
+    const sig = await fetch(exe.sig, { redirect: 'follow', signal: AbortSignal.timeout(30_000) });
+    if (!sig.ok) throw new Error(`signature ${sig.status}`);
+    const sum = await download(exe.url, file, onProgress);
+    if (sum !== exe.sha256) throw new Error('bad_checksum');
+    if (!releaseSigned(exe.name, sum, new Uint8Array((await sig.arrayBuffer()).slice(0, 4096)))) throw new Error('bad_signature');
     // electron-builder's installer: /S silent, --updated keeps the install folder, --force-run opens the app after.
     app.once('quit', () => spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref());
     app.quit();

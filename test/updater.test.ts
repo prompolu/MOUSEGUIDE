@@ -1,3 +1,5 @@
+import { createPublicKey, generateKeyPairSync, sign, X509Certificate } from 'node:crypto';
+import { releaseSigned, SIGNING_CERT } from '../src/signature.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appBundle, designatedRequirement, macUpdateZip, winUpdateExe } from '../src/core.ts';
@@ -18,14 +20,19 @@ test('the Mac update file comes only from this repository\'s releases', () => {
 test('the Windows installer comes only from this repository\'s releases, with the checksum GitHub published', () => {
   const sum = 'e4a9f545f43df840a3c104caa0270e3718f1399743ed8d964e5a6a9068849902';
   const exe = (name: string, url = `https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.9.3/${name}`, digest: unknown = `sha256:${sum}`) =>
-    ({ assets: [{ name: 'MouseGuide-0.9.3-universal.dmg', browser_download_url: 'x', digest: `sha256:${sum}` }, { name, browser_download_url: url, digest }] });
-  assert.deepEqual(winUpdateExe(exe('MouseGuide.Setup.0.9.3.exe')), { url: 'https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.9.3/MouseGuide.Setup.0.9.3.exe', sha256: sum, version: '0.9.3' });
+    ({ assets: [{ name: 'MouseGuide-0.9.3-universal.dmg', browser_download_url: 'x', digest: `sha256:${sum}` }, { name, browser_download_url: url, digest },
+      { name: `${name}.sig`, browser_download_url: `${url}.sig` }] });
+  const url = 'https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.9.3/MouseGuide.Setup.0.9.3.exe';
+  assert.deepEqual(winUpdateExe(exe('MouseGuide.Setup.0.9.3.exe')), { url, sha256: sum, version: '0.9.3', name: 'MouseGuide.Setup.0.9.3.exe', sig: `${url}.sig` });
+  const unsigned = exe('MouseGuide.Setup.0.9.3.exe');
+  unsigned.assets.pop();
   for (const bad of [
     exe('MouseGuide.Setup.0.9.3.exe', 'https://evil.example/prompolu/MOUSEGUIDE/releases/download/v0.9.3/MouseGuide.Setup.0.9.3.exe'),
     exe('MouseGuide.Setup.0.9.3.exe', 'https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.9.4/MouseGuide.Setup.0.9.3.exe'), // tag and file disagree
     exe('MouseGuide.Setup.0.9.3.exe', undefined, null),            // no checksum: never run it
     exe('MouseGuide.Setup.0.9.3.exe', undefined, 'sha1:abc'),
     exe('evil.exe'), exe('MouseGuide.Setup.0.9.3.exe.bat'), { assets: 'x' }, null,
+    unsigned, // a release without MouseGuide's signature file (all releases before 0.13.1)
   ]) assert.equal(winUpdateExe(bad), null);
 });
 
@@ -64,4 +71,18 @@ test('only a well-formed key can be stored', () => {
   assert.ok(validKey({ p12: 'A'.repeat(3000), password: 'a'.repeat(48) }));
   for (const bad of [{ p12: 'A'.repeat(10), password: 'a'.repeat(48) }, { p12: 'A'.repeat(3000), password: 'short' }, { p12: '<script>'.repeat(400), password: 'a'.repeat(48) }, {}])
     assert.equal(validKey(bad), false);
+});
+
+test('a Windows update runs only with MouseGuide\'s signature over its name and checksum', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = publicKey.export({ type: 'spki', format: 'pem' }) as string;
+  const sum = 'e4a9f545f43df840a3c104caa0270e3718f1399743ed8d964e5a6a9068849902';
+  const sig = sign('sha256', Buffer.from(`MouseGuide.Setup.0.9.3.exe ${sum}`), privateKey);
+  assert.ok(releaseSigned('MouseGuide.Setup.0.9.3.exe', sum, sig, pem));
+  assert.ok(!releaseSigned('MouseGuide.Setup.0.9.3.exe', sum.replace('e4', 'e5'), sig, pem)); // another file
+  assert.ok(!releaseSigned('MouseGuide.Setup.0.9.4.exe', sum, sig, pem));
+  assert.ok(!releaseSigned('MouseGuide.Setup.0.9.3.exe', sum, sig)); // signed with some other key than MouseGuide's
+  assert.ok(!releaseSigned('MouseGuide.Setup.0.9.3.exe', sum, new Uint8Array(3), pem));
+  assert.match(createPublicKey(SIGNING_CERT).export({ type: 'spki', format: 'pem' }) as string, /BEGIN PUBLIC KEY/);
+  assert.equal(new X509Certificate(SIGNING_CERT).fingerprint.replace(/:/g, '').toLowerCase(), '350cb1f8b380a4b14282eba3e8315f0203190303'); // the Mac app's certificate
 });

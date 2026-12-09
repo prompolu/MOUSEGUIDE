@@ -259,14 +259,16 @@ export function macUpdateZip(release: unknown): string | null {
   return null;
 }
 // Windows: the installer in a GitHub release, and the SHA-256 GitHub published for it (the download must match it).
-export function winUpdateExe(release: unknown): { url: string; sha256: string; version: string } | null {
+// sig: the installer's signature file (see signature.ts); a release without one isn't installed.
+export function winUpdateExe(release: unknown): { url: string; sha256: string; version: string; name: string; sig: string } | null {
   const assets = (release as { assets?: unknown })?.assets;
   if (!Array.isArray(assets)) return null;
+  const urls = new Set(assets.map((a) => (a as Record<string, unknown>)?.browser_download_url));
   for (const a of assets) {
     const { browser_download_url: url, name, digest } = (a ?? {}) as Record<string, unknown>;
     const m = typeof name === 'string' ? name.match(/^MouseGuide\.Setup\.(\d+\.\d+\.\d+)\.exe$/) : null;
-    if (m && url === `https://github.com/prompolu/MOUSEGUIDE/releases/download/v${m[1]}/${name}`
-      && typeof digest === 'string' && /^sha256:[0-9a-f]{64}$/.test(digest)) return { url, sha256: digest.slice(7), version: m[1] };
+    if (m && url === `https://github.com/prompolu/MOUSEGUIDE/releases/download/v${m[1]}/${name}` && urls.has(`${url}.sig`)
+      && typeof digest === 'string' && /^sha256:[0-9a-f]{64}$/.test(digest)) return { url, sha256: digest.slice(7), version: m[1], name: name as string, sig: `${url}.sig` };
   }
   return null;
 }
