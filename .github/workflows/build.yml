@@ -112,6 +112,9 @@ jobs:
   package:
     needs: test
     timeout-minutes: 40
+    # A release's Mac build gets MouseGuide's signing key, so it waits until the owner approves it on GitHub (the
+    # "release" environment requires their review); other builds don't use the key and need no approval.
+    environment: ${{ matrix.os == 'macos-latest' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)) && 'release' || '' }}
     permissions:
       contents: read
       id-token: write # a short-lived GitHub token that proves to MouseGuide's server this is the real build (Mac signing key)
@@ -149,10 +152,10 @@ jobs:
       # macOS: sign with MouseGuide's own certificate (free, self-signed). The same signature on every version lets
       # macOS keep the Screen Recording and Accessibility permissions, and lets the app install only updates signed
       # with it. The key lives in Supabase's encrypted Vault; the signing-key function gives it only to this
-      # workflow, on a push or manual run of main / the release branch / a version tag (never pull requests).
+      # workflow's release runs, after the owner approved them (the "release" environment). Other builds are unsigned.
       # The very first build creates the key and stores it; an existing key is never replaced.
       - name: Get MouseGuide's macOS signing key
-        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        if: runner.os == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release))
         shell: bash
         run: |
           set -euo pipefail
@@ -211,7 +214,7 @@ jobs:
           npx electron-builder ${{ matrix.target }} --publish never
       # The in-app updater installs a downloaded version only if it carries this same signature: check it does.
       - name: Check the Mac app's signature
-        if: runner.os == 'macOS' && github.event_name != 'pull_request' # an unsigned Mac build must never pass unnoticed
+        if: runner.os == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)) # an unsigned release must never pass unnoticed
         shell: bash
         run: |
           set -euo pipefail
@@ -271,6 +274,7 @@ jobs:
     needs: [package, e2e-desktop] # never publish a build whose end-to-end run failed
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: release # uses the signing key (Windows installer), so the owner approves it too
     permissions:
       contents: write # only this job can write, and only to create the release
       id-token: write # to get MouseGuide's signing key, which signs the Windows installer for the in-app updater

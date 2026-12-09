@@ -55,7 +55,7 @@ test('the app bundle is found from the executable path', () => {
 });
 
 const run = { repository: 'prompolu/MOUSEGUIDE', repository_id: '1476854233', repository_owner_id: '325452432', event_name: 'workflow_dispatch',
-  ref: 'refs/heads/claude/sweet-gauss-v63e9m', workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/build.yml@refs/heads/claude/sweet-gauss-v63e9m' };
+  ref: 'refs/heads/claude/sweet-gauss-v63e9m', workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/build.yml@refs/heads/claude/sweet-gauss-v63e9m', environment: 'release' };
 test('the signing key goes only to this repository\'s own build workflow', () => {
   assert.equal(allowedRun(run), null);
   assert.equal(allowedRun({ ...run, event_name: 'push', ref: 'refs/tags/v0.5.1', workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/build.yml@refs/tags/v0.5.1' }), null);
@@ -65,6 +65,8 @@ test('the signing key goes only to this repository\'s own build workflow', () =>
   assert.equal(allowedRun({ ...run, ref: 'refs/heads/claude/other', workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/build.yml@refs/heads/claude/other' }), 'wrong_ref');
   assert.equal(allowedRun({ ...run, workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/steal.yml@refs/heads/claude/sweet-gauss-v63e9m' }), 'wrong_workflow');
   assert.equal(allowedRun({ ...run, workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/build.yml@refs/heads/claude/other' }), 'wrong_workflow');
+  assert.equal(allowedRun({ ...run, environment: undefined }), 'not_approved'); // a job outside the approved environment
+  assert.equal(allowedRun({ ...run, environment: 'production' }), 'not_approved');
   assert.equal(allowedRun(null), 'wrong_repository');
 });
 test('only a well-formed key can be stored', () => {
