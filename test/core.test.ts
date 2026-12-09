@@ -344,3 +344,21 @@ test('a task guided three times is offered to the coding agent', async () => {
   done = countDone(done, 'Rename my photos.');
   assert.deepEqual(toAutomate(done), [taskKey('Rename my photos')]);
 });
+
+test('shared guide links: round-trip with accents, capped, and anything malformed is refused', async () => {
+  const { shareLink, readShare, SITE } = await import('../src/core.ts');
+  const g = { task: 'Insérer un tableau dans Word', steps: ['Cliquez sur **Insert** (Insertion)', 'Choisissez **Table** — 3×3'] };
+  const link = shareLink(g);
+  assert.ok(link.startsWith(`${SITE}g/#`));
+  assert.match(link.split('#')[1], /^[A-Za-z0-9_-]+$/); // safe in any chat app
+  assert.deepEqual(readShare(link.split('#')[1]), g);
+  const big = readShare(shareLink({ task: 'x'.repeat(400), steps: Array(40).fill('y'.repeat(600)) }).split('#')[1])!;
+  assert.equal(big.task.length, 300);
+  assert.equal(big.steps.length, 30);
+  assert.equal(big.steps[0].length, 500);
+  const enc = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  for (const bad of ['', 'not base64!', enc({ t: '', s: [] }), enc({ t: 'a', s: 'b' }), enc({ t: 'a', s: [1] }),
+    enc({ t: 'a'.repeat(301), s: [] }), enc({ t: 'a', s: Array(31).fill('b') }), enc({ t: 'a', s: ['b'.repeat(501)] }), '__4', 'A'.repeat(30_001), 'YQ==', 'a"b']) {
+    assert.equal(readShare(bad), null, bad.slice(0, 40));
+  }
+});

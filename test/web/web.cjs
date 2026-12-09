@@ -29,7 +29,7 @@ const site = http.createServer((req, res) => {
 
 const XSS = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script> <a href="javascript:window.__xss=3">a</a>';
 const sent = [];
-let chatN = 0, emailConfirmed = true;
+let chatN = 0, emailConfirmed = true, familyLinked = false;
 let profileRow = { plan: 'free', display_name: null, avatar_color: null, avatar_emoji: null, about: null, has_photo: false }, photoBytes = null;
 const usageDays = Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(0, 10), chat: i * 1000, guide: i % 2 ? 2000 : 0 }));
 async function mockServer(route) {
@@ -46,6 +46,9 @@ async function mockServer(route) {
   if (u.pathname === '/auth/v1/settings') return json(200, { external: {} });
   if (u.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
   if (u.pathname.startsWith('/rest/v1/profiles')) return json(200, profileRow);
+  if (u.pathname === '/rest/v1/rpc/family_list') return json(200, { helpers: [], helping: familyLinked ? [{ id: 'p1', name: 'Mum' }] : [] });
+  if (u.pathname === '/rest/v1/rpc/family_join') { const ok = JSON.parse(req.postData()).p_code === 'K7QM 4XPA'; familyLinked ||= ok; return json(200, ok ? 'Mum' : null); }
+  if (u.pathname === '/rest/v1/rpc/family_send') return json(200, true);
   if (u.pathname === '/rest/v1/rpc/my_usage') return json(200, { plan: 'free', questions: { used: 7, limit: 20, free_at: null }, window: { used: 100000, limit: 100000, free_at: new Date(Date.now() + 36e5).toISOString() }, week: { used: 200000, limit: 500000, free_at: null }, days: usageDays });
   if (u.pathname === '/rest/v1/rpc/update_my_profile') {
     const { p } = JSON.parse(req.postData());
@@ -259,6 +262,10 @@ async function mockServer(route) {
   await page.click('#panelLive, #thread .choice .btn:not(.secondary)');
   const opened = await page.evaluate(() => window.__opened.splice(0));
   check('"Live guide" sends people to the desktop app download', /desktop app/i.test(liveLabel) && opened[0] === '../download/', `${liveLabel} → ${opened[0]}`);
+  await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
+  await page.click('#shareGuide');
+  const copied = await page.evaluate(() => window.__copied);
+  check('"Copy a link to share" copies a link to the site\'s guide page', /^https:\/\/prompolu\.github\.io\/MOUSEGUIDE\/g\/#[A-Za-z0-9_-]+$/.test(copied ?? '') && /Link copied/.test(await page.textContent('#guidePanel')), copied);
   check('the guide panel keeps the steps in view as a checklist', (await page.locator('#checklist li').count()) === 2);
   await page.click('#checklist li:first-child input[type=checkbox]');
   check('ticking a step moves the progress on', /1 of 2 done/.test(await page.textContent('#guidePanel')));
@@ -329,6 +336,17 @@ async function mockServer(route) {
   const hidden = await page.evaluate(() => ['loginRow', 'zonesRow', 'shortcutRow', 'permsSection'].map((id) => document.getElementById(id).classList.contains('hidden')));
   check('desktop-only settings (login, private zones, shortcut, permissions) are hidden', hidden.every(Boolean), JSON.stringify(hidden));
   check('version reads "MouseGuide for the web"', (await page.textContent('#version')) === 'MouseGuide for the web');
+  // Family help: on the web only the helper's side (guides run in the desktop app).
+  check('family help: no "get a code" on the web', !(await page.isVisible('#familyGetCode')));
+  await page.fill('#familyJoinCode', 'WRONG'); await page.click('#familyJoin');
+  await page.waitForFunction(() => /did not work/.test(document.getElementById('familyMsg').textContent));
+  await page.fill('#familyJoinCode', 'K7QM 4XPA'); await page.click('#familyJoin');
+  await page.waitForSelector('.familyTask');
+  check('family help: a code links the helper, who can then send a task', /send guides to Mum/.test(await page.textContent('#familyMsg')));
+  await page.fill('.familyTask', 'Attach a photo to an email'); await page.click('.familySend');
+  await page.waitForFunction(() => /Sent\./.test(document.getElementById('familyMsg').textContent));
+  const fsent = JSON.parse(sent.filter((x) => x.path === '/rest/v1/rpc/family_send').pop().body);
+  check('family help: the task goes to that person', fsent.p_to === 'p1' && fsent.p_task === 'Attach a photo to an email', JSON.stringify(fsent));
   check('Settings shows the connected Google account', /me@gmail\.com/.test(await page.textContent('#googleState')) && await page.isVisible('#googleDisconnect'));
   await page.click('#skillsNav');
   await page.fill('#skillName', 'Bad Name!'); await page.fill('#skillText', 'x'); await page.click('#addSkill');
@@ -557,6 +575,16 @@ async function mockServer(route) {
   await h.goto(`${HOME}terms/`);
   const terms = await h.evaluate(() => ({ items: document.querySelectorAll('.doc ol li').length, privacy: document.querySelector('.doc ol a')?.getAttribute('href') }));
   check('terms: the terms are a page on the site, linking to the privacy page', terms.items === 7 && terms.privacy === '../privacy/', JSON.stringify(terms));
+  // A shared guide: everything is in the link after the #; the page shows it as text and offers the app.
+  const share = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const data = share({ t: `Insérer un tableau ${XSS}`, s: ['Cliquez sur **Insert** (Insertion)', XSS] });
+  await h.goto(`${HOME}g/#${data}`);
+  const g = await h.evaluate(() => ({ h1: document.getElementById('task').textContent, steps: document.querySelectorAll('#steps li').length, bold: document.querySelector('#steps strong')?.textContent, open: document.getElementById('open').getAttribute('href'), xss: window.__xss, imgs: document.querySelectorAll('main img').length }));
+  check('shared guide: the page shows the task and steps as text', g.h1.startsWith('Insérer un tableau <img') && g.steps === 2 && g.bold === 'Insert' && !g.xss && g.imgs === 0, JSON.stringify(g));
+  check('shared guide: "Open in MouseGuide" carries the same guide to the app', g.open === `mouseguide://guide/#${data}`, g.open);
+  await h.goto(`${HOME}g/#broken"><img`);
+  await h.reload();
+  check('shared guide: a broken link says so', await h.isVisible('#bad') && !(await h.isVisible('#guide')));
   await h.goto(`${HOME}?code=abc`);
   await h.waitForURL(/\/MOUSEGUIDE\/app\/\?code=abc/, { timeout: 5000 }).catch(() => {});
   check('home: a sign-in that lands on the home page is passed on to the web app', /\/app\/\?code=abc/.test(h.url()), h.url());

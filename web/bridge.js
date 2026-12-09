@@ -391,6 +391,19 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       update(id, (c) => { const x = c.messages[d.index]; if (x?.event) Object.assign(x.event, patch); });
       changed(id);
     },
+    // Family help, as in the app (src/main.ts). On the web only the helper's side: guides run in the desktop app.
+    family: async (d) => {
+      const rpc = async (fn, args = {}) => { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data; };
+      try {
+        switch (d?.action) {
+          case 'join': return { name: await rpc('family_join', { p_code: str(d.code, 40) }) };
+          case 'list': return await rpc('family_list');
+          case 'remove': await rpc('family_remove', { p_other: str(d.id, 64) }); return { ok: true };
+          case 'send': return { ok: await rpc('family_send', { p_to: str(d.id, 64), p_task: str(d.task, 300) }) };
+        }
+      } catch (e) { console.error('family', e?.message); return { error: true }; }
+      return null;
+    },
     'connector:start': async () => {
       try {
         const { url: u } = await call('connectors', { action: 'start' });

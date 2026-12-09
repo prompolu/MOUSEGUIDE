@@ -1,7 +1,7 @@
 import { screen } from 'electron';
 import * as backend from './backend';
 import { capture, screenshotBlock, zoomBlock, Shot } from './capture';
-import { createDetector, describeAction, dropOlderImages, dipToShot, Done, errorKey, Instruction, isDangerous, Point, Rect, shotToDip, practiceNote, GuideStep } from './core';
+import { createDetector, describeAction, dropOlderImages, dipToShot, Done, errorKey, Instruction, isDangerous, Point, Rect, shotToDip, practiceNote, GuideStep, OUTSIDE_NOTE } from './core';
 import { t } from './i18n';
 import * as input from './input';
 import * as privacy from './privacy';
@@ -84,7 +84,7 @@ const NOT_WORKING = 'The user pressed "Not working?": this step did not work for
 export type TaskStatus = 'done' | 'stopped' | 'failed';
 
 // practice: how many times the user already finished this task (learning mode), or 0.
-export async function runTask(question: string, ui: Ui, practice = 0): Promise<TaskStatus> {
+export async function runTask(question: string, ui: Ui, practice = 0, outside = false): Promise<TaskStatus> {
   stopAsked = false; // a Stop from before this task isn't for it
   const mac = process.platform === 'darwin';
   const cursorDisplay = () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
@@ -184,7 +184,7 @@ export async function runTask(question: string, ui: Ui, practice = 0): Promise<T
   ui.moveTo(bounds);
   try {
     try { input.start(); } catch (e) { console.error('input hook', e); throw new Error('input-permission'); }
-    const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: question + (practice ? practiceNote(practice) : '') }, screenshotBlock(await takeShot())] }];
+    const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: question + (practice ? practiceNote(practice) : '') + (outside ? OUTSIDE_NOTE : '') }, screenshotBlock(await takeShot())] }];
     for (;;) {
       ui.status(t('thinking'));
       const reply: backend.StepReply = await stoppable(backend.step(taskId, messages));

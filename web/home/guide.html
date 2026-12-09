@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- A shared guide: guide.js reads it from the link, after the # (never sent to any server). -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>A guide for you · MouseGuide</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Steps someone shared with you. Follow them yourself, or let MouseGuide show you where to click.">
+<link rel="icon" href="../icon.svg">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="stylesheet" href="../site.css">
+<script src="../site.js" defer></script>
+<script src="../core.js" defer></script>
+<script src="../guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav glass">
+  <a class="brand" href="../"><span class="star3d small" data-star></span>MouseGuide</a>
+  <nav aria-label="Main">
+    <a href="../#chat">Chat</a>
+    <a href="../#guide">Live guide</a>
+    <a href="../#coding">Coding</a>
+    <a href="../#plans">Plans</a>
+  </nav>
+  <div class="nav-cta">
+    <a class="btn ghost" href="../app/">Open web app</a>
+    <a class="btn" href="../download/">Download</a>
+  </div>
+</header>
+
+<main id="main" class="doc">
+<div id="guide" hidden>
+  <p>Someone shared these steps with you. Check they make sense before you follow them.</p>
+  <h1 id="task"></h1>
+  <ol id="steps"></ol>
+  <p><a id="open" class="btn big">Open in MouseGuide</a> <a class="btn big ghost" href="../download/">Get MouseGuide</a></p>
+  <p>MouseGuide shows you where to click on your own screen, step by step. It never takes control of your computer, and it never asks for passwords, codes or money.</p>
+</div>
+<div id="bad" hidden>
+  <h1>This link is incomplete</h1>
+  <p>Ask the person who sent it to copy it again, all of it.</p>
+</div>
+</main>
+
+<footer>
+  <span>© MouseGuide</span>
+  <a href="../privacy/">Privacy</a>
+  <a href="../terms/">Terms</a>
+  <a href="../">Home</a>
+  <a href="../app/">Web app</a>
+</footer>
+</body>
+</html>

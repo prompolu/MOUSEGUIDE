@@ -141,18 +141,25 @@ export async function answerEvent(id: string, index: number, add: boolean, ui: C
 
 // "Live guide" or "Written steps" under a how-to answer.
 export async function choose(id: string, index: number, choice: 'live' | 'written', ui: ChatUi,
-  startLive: (task: string) => Promise<TaskStatus | null>) {
-  let task = '';
+  startLive: (task: string, outside: boolean) => Promise<TaskStatus | null>) {
+  let task = '', outside = false;
   await update(id, (c) => {
     const m = c.messages[index];
     if (!m?.howto) return;
     m.choice = choice;
-    if (choice === 'live') { m.guide = 'running'; task = m.howto.task; }
+    if (choice === 'live') { m.guide = 'running'; task = m.howto.task; outside = !!m.outside; }
   });
   ui.changed(id);
   if (!task) return;
   // An error must not leave the message on "Running" with no way out.
-  const status = await startLive(task).catch((e) => { console.error('live guide', e); return 'failed' as const; });
+  const status = await startLive(task, outside).catch((e) => { console.error('live guide', e); return 'failed' as const; });
   await update(id, (c) => { const m = c.messages[index]; if (m) m.guide = status ?? undefined; });
   ui.changed(id);
+}
+
+// A how-to someone else chose: a shared link ('link') or a family helper's task (their name). It only becomes a
+// conversation; nothing starts until the user picks "Live guide" there.
+export function addOutside(task: string, steps: string[], from: string): Promise<string> {
+  const text = from === 'link' ? t('sharedIntro') : t('familyIntro').replace('{name}', from);
+  return create(task, { messages: [{ role: 'assistant', text, howto: { task, steps }, outside: from }] });
 }

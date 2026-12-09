@@ -10,7 +10,7 @@ import {
 } from '@mui/material';
 import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
 import { AgentThread, CodingBar, ProChip, ProGate, StopButton } from './coding.jsx';
-import { MAX_SKILL_TEXT, SKILL_NAME, skillFromFile, taskKey } from '../src/core.ts';
+import { MAX_SKILL_TEXT, SKILL_NAME, shareLink, skillFromFile, taskKey } from '../src/core.ts';
 import BUILT_IN_SKILLS from '../skills/index.json';
 import { AddIcon, ArrowUpwardIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
@@ -180,30 +180,45 @@ function SaveGuide({ m }) {
     </Stack>}
   </>;
 }
+// Steps anyone can follow: the link carries them, so it works for people without MouseGuide too.
+function ShareGuide({ m }) {
+  const [done, setDone] = useState(false);
+  if (!m.howto.steps.length) return null;
+  const copy = async () => { try { await navigator.clipboard.writeText(shareLink(m.howto)); setDone(true); } catch { /* clipboard blocked */ } };
+  return <div>
+    <LinkButton id="shareGuide" startIcon={<LinkIcon />} onClick={copy}>{S.shareGuide}</LinkButton>
+    <Typography role="status" variant="body2" color="text.secondary">{done ? S.linkCopied : ''}</Typography>
+  </div>;
+}
 function ChoiceCard({ c, m, i }) {
   const choose = (choice) => mg.invoke('chat:choose', { id: c.id, index: i, choice });
   const B = ({ label, secondary, choice, icon }) => (
     <Button className={secondary ? 'btn secondary' : 'btn'} variant={secondary ? 'outlined' : 'contained'} color={secondary ? 'primary' : 'secondary'} startIcon={icon} onClick={() => choose(choice)}>{label}</Button>
   );
   let head = S.guideChoice, body;
+  const written = m.howto.steps.length > 0; // a family helper's task has no steps: only the live guide
   if (m.choice === 'written') {
     head = S.writtenGuide;
-    body = <><Steps steps={m.howto.steps} /><div><LinkButton startIcon={<PlayIcon />} onClick={() => choose('live')}>{S.liveInstead}</LinkButton></div></>;
+    body = <><Steps steps={m.howto.steps} /><div><LinkButton startIcon={<PlayIcon />} onClick={() => choose('live')}>{S.liveInstead}</LinkButton></div><ShareGuide m={m} /></>;
   } else if (m.choice === 'live') {
     head = S.liveGuide;
     const status = { running: S.liveRunning, done: S.liveDone, stopped: S.liveStopped, failed: S.liveFailed }[m.guide] ?? '';
     body = <>
       <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>{m.guide === 'running' && <Dots />}<Typography>{status}</Typography></Stack>
       <SaveGuide m={m} />
-      {m.guide !== 'running' && <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}><B label={S.writtenGuide} secondary choice="written" icon={<ListIcon />} /><B label={S.liveGuide} secondary choice="live" icon={<PlayIcon />} /></Stack>}
+      {m.guide !== 'running' && <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>{written && <B label={S.writtenGuide} secondary choice="written" icon={<ListIcon />} />}<B label={S.liveGuide} secondary choice="live" icon={<PlayIcon />} /></Stack>}
+      {m.guide !== 'running' && <ShareGuide m={m} />}
     </>;
   } else {
-    body = <Stack direction="row" sx={{ gap: 1.2, flexWrap: "wrap" }}><B label={S.liveGuide} choice="live" icon={<PlayIcon />} /><B label={S.writtenGuide} secondary choice="written" icon={<ListIcon />} /></Stack>;
+    body = <Stack direction="row" sx={{ gap: 1.2, flexWrap: "wrap" }}><B label={S.liveGuide} choice="live" icon={<PlayIcon />} />{written && <B label={S.writtenGuide} secondary choice="written" icon={<ListIcon />} />}</Stack>;
   }
   return (
     <Card className="choice" sx={{ mt: 1.2, borderRadius: '12px', borderColor: 'text.primary', ...enter(0, 'pop') }}>
       <CardHead>{head}</CardHead>
-      <Stack sx={{ gap: 1.2, p: 2 }}>{body}</Stack>
+      <Stack sx={{ gap: 1.2, p: 2 }}>
+        {m.outside && <Typography id="outsideNote" role="note" variant="body2" color="text.secondary">{S.sharedNote}</Typography>}
+        {body}
+      </Stack>
     </Card>
   );
 }
@@ -528,6 +543,61 @@ function ConnectorsSection({ state, refresh }) {
   );
 }
 
+// Family help: the helpee gets a one-time code (desktop only: guides run there), the helper enters it, then sends
+// tasks. The server side is supabase/migrations/20261208000000_family_help.sql.
+function FamilySection() {
+  const [list, setList] = useState({ helpers: [], helping: [] });
+  const [code, setCode] = useState(null), [theirs, setTheirs] = useState(''), [msg, setMsg] = useState(''), [tasks, setTasks] = useState({});
+  const call = async (d) => { const r = await mg.invoke('family', d); if (!r || r.error) setMsg(S.familyError); return r && !r.error ? r : null; };
+  const load = async () => { const r = await call({ action: 'list' }); if (r) setList(r); };
+  useEffect(() => { load(); }, []);
+  const join = async (e) => {
+    e.preventDefault();
+    const r = await call({ action: 'join', code: theirs });
+    if (!r) return;
+    setMsg(r.name ? S.familyJoined.replace('{name}', r.name) : S.familyBadCode);
+    if (r.name) { setTheirs(''); load(); }
+  };
+  const send = async (e, p) => {
+    e.preventDefault();
+    const r = await call({ action: 'send', id: p.id, task: tasks[p.id] ?? '' });
+    if (!r) return;
+    setMsg(r.ok ? S.familySent : S.familyNotSent);
+    if (r.ok) setTasks({ ...tasks, [p.id]: '' });
+  };
+  const remove = async (p) => { if (await call({ action: 'remove', id: p.id })) load(); };
+  const person = (p, extra) => (
+    <Row key={p.id}>
+      <span className="familyName">{p.name}</span>
+      <LinkButton color="error" onClick={() => remove(p)}>{S.familyRemove}</LinkButton>
+      {extra}
+    </Row>
+  );
+  return (
+    <Section id="familySection" title={S.familyTitle} i={1}>
+      <Typography variant="body2" color="text.secondary">{S.familyHelp}</Typography>
+      <Row className={hide(!web)}>
+        {code
+          ? <span><Typography id="familyCode" sx={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 22, letterSpacing: 3 }}>{code.slice(0, 4)} {code.slice(4)}</Typography><Typography variant="body2" color="text.secondary">{S.familyCodeShown}</Typography></span>
+          : <Button id="familyGetCode" className="btn secondary" variant="outlined" onClick={async () => { const r = await call({ action: 'code' }); if (r) setCode(r.code); }}>{S.familyGetCode}</Button>}
+      </Row>
+      <Stack component="form" direction="row" onSubmit={join} sx={{ gap: 1, py: 1.2, alignItems: 'center', flexWrap: 'wrap' }}>
+        <TextField id="familyJoinCode" size="small" label={S.familyCodeLabel} value={theirs} onChange={(e) => setTheirs(e.target.value)} slotProps={{ htmlInput: { maxLength: 20, autoComplete: 'off', spellCheck: false } }} />
+        <Button id="familyJoin" type="submit" className="btn" variant="contained" color="secondary" disabled={!theirs.trim()}>{S.familyJoin}</Button>
+      </Stack>
+      <Typography id="familyMsg" role="status" variant="body2">{msg}</Typography>
+      {list.helping.length > 0 && <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>{S.familyHelping}</Typography>}
+      {list.helping.map((p) => person(p,
+        <Stack component="form" direction="row" onSubmit={(e) => send(e, p)} sx={{ gap: 1, width: '100%', alignItems: 'center' }}>
+          <TextField size="small" fullWidth label={S.familyTaskLabel.replace('{name}', p.name)} value={tasks[p.id] ?? ''} onChange={(e) => setTasks({ ...tasks, [p.id]: e.target.value })} slotProps={{ htmlInput: { maxLength: 300, className: 'familyTask' } }} />
+          <Button type="submit" className="btn familySend" variant="contained" color="secondary" disabled={!(tasks[p.id] ?? '').trim()}>{S.familySend}</Button>
+        </Stack>))}
+      {list.helpers.length > 0 && <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>{S.familyHelpers}</Typography>}
+      {list.helpers.map((p) => person(p))}
+    </Section>
+  );
+}
+
 // The "/" menu, as in Claude Code: while the first word is typed, the commands (in Coding) and skills it can be,
 // names that start with it first. Built-in skills are the server's Coding skills (skills/ in the repository).
 function slashItems(q, coding, skills) {
@@ -756,7 +826,7 @@ function Settings({ state, refresh, onSignedOut, setPerms, saveSkills, shown, ca
           <Row><span id="historyLabel">{S.historyLabel}</span><Button id="clear" className="btn danger" variant="outlined" color="error" onClick={async () => { await mg.invoke('history:clear'); onSignedOut(true); }}>{S.clearHistory}</Button></Row>
         </Section>
       </div>
-      <div className={only('connections')}>{state.email ? <ConnectorsSection state={state} refresh={refresh} /> : <div id="connectorsSection" className="hidden" />}</div>
+      <div className={only('connections')}>{state.email ? <><ConnectorsSection state={state} refresh={refresh} /><FamilySection /></> : <div id="connectorsSection" className="hidden" />}</div>
       <div className={only('skills')}><SkillsSection state={state} saveSkills={saveSkills} /><PluginsSection state={state} saveSkills={saveSkills} /><McpSection state={state} refresh={refresh} /></div>
       <div className={only('key')}><KeySection state={state} refresh={refresh} /></div>
       <Box id="permsSection" className={hide(mg.platform === 'darwin' && cat === 'perms')}>
@@ -1188,6 +1258,7 @@ function GuidePanel({ c, m, i }) {
       </Stack>
       <LinearProgress variant="determinate" value={(done.length / steps.length) * 100} color="secondary" aria-label={progress}
         sx={{ height: 4, borderRadius: 2, bgcolor: 'divider', '& .MuiLinearProgress-bar': { borderRadius: 2, transition: 'transform .5s cubic-bezier(.2,.8,.2,1)' } }} />
+      {m.outside && <Typography id="outsideNote" role="note" variant="body2" color="text.secondary">{S.sharedNote}</Typography>}
       {m.preview && m.howto.point && <Marker src={m.preview} p={m.howto.point} />}
       <Box component="ul" id="checklist" sx={{ listStyle: 'none', m: 0, p: 0 }}>
         {steps.map((s, k) => {
@@ -1204,6 +1275,7 @@ function GuidePanel({ c, m, i }) {
       </Box>
       {status && <Stack direction="row" role="status" sx={{ alignItems: 'center', gap: 1 }}>{m.guide === 'running' && <Dots />}<Typography variant="body2">{status}</Typography></Stack>}
       <SaveGuide m={m} />
+      <ShareGuide m={m} />
       {m.guide !== 'running' && (
         <Button id="panelLive" className="btn" variant="contained" color="secondary" startIcon={<PlayIcon />} sx={{ mt: 0.5 }}
           onClick={() => mg.invoke('chat:choose', { id: c.id, index: i, choice: 'live' })}>{S.liveGuide}</Button>
@@ -1281,6 +1353,7 @@ function App() {
     const next = await mg.invoke('app:state');
     if (mine !== refreshes.current) return;
     guideDoc = next?.guideDoc ?? null;
+    if (next?.open) open(next.open); // a shared guide or a family task opened the window
     automate = next?.automate ?? [];
     setState(next);
     const t = currentRef.current ? await mg.invoke('chat:get', currentRef.current) : null;
@@ -1415,7 +1488,7 @@ function App() {
   if (thread && seen.current.id !== thread.id) seen.current = { id: thread.id, n: seen.current.fresh ? 1 : thread.messages.length };
   if (thread && thread.messages.length > seen.current.n) typeFrom = seen.current.n;
   let guideAt = -1;
-  thread?.messages.forEach((m, i) => { if (m.howto) guideAt = i; });
+  thread?.messages.forEach((m, i) => { if (m.howto?.steps.length) guideAt = i; }); // a family task has no steps: its card stays in the chat
   const panel = wide && view === 'home' && chatting && guideAt >= 0 ? 'guide' : null;
   const slim = roomy && folded && view !== 'settings'; // Settings always show their categories
 

@@ -277,3 +277,60 @@ test('my_usage shows only the signed-in user: plan, both windows with when they 
   assert.equal((await pg.query<{ ok: boolean }>(`select has_function_privilege('anon', 'public.update_my_profile(jsonb)', 'execute') as ok`)).rows[0].ok, false);
   assert.equal((await pg.query<{ ok: boolean }>(`select has_function_privilege('anon', 'public.my_usage()', 'execute') as ok`)).rows[0].ok, false);
 });
+
+test('family help: a one-time code links two people; only the helper sends, only the helpee collects, once', async () => {
+  const pg = await db();
+  const as = (u: string | null) => pg.exec(`create or replace function auth.uid() returns uuid language sql as $$ select ${u ? `'${u}'` : 'null'}::uuid $$`);
+  const one = async <T>(sql: string, args: unknown[] = []) => (await pg.query<{ v: T }>(`select ${sql} as v`, args)).rows[0].v;
+  await pg.exec(`update auth.users set email = 'alice@example.com' where id = '${ALICE}'; update auth.users set email = 'bob@example.com' where id = '${BOB}'`);
+
+  await as(ALICE);
+  const code = await one<string>('public.family_code()');
+  assert.match(code, /^[2-9A-HJ-NP-Z]{8}$/);
+  assert.equal(await one('public.family_join($1)', [code]), null); // not your own code
+  assert.equal(await one('public.family_send($1, $2)', [BOB, 'Open Mail']), false); // not linked
+
+  await as(BOB);
+  assert.equal(await one('public.family_join($1)', ['WRONGCOD']), null);
+  assert.equal(await one('public.family_join($1)', [` ${code.slice(0, 4).toLowerCase()}-${code.slice(4)} `]), 'alice'); // spaces, dash, case
+  assert.equal(await one('public.family_join($1)', [code]), null); // used up
+  assert.deepEqual(await one('public.family_list()'), { helpers: [], helping: [{ id: ALICE, name: 'alice' }] });
+  assert.equal(await one('public.family_send($1, $2)', [ALICE, '  Attach a photo to an email  ']), true);
+  assert.equal(await one('public.family_send($1, $2)', [ALICE, 'x'.repeat(301)]), false);
+  assert.equal(await one('public.family_send($1, $2)', [ALICE, '   ']), false);
+  assert.equal((await pg.query('select * from public.family_inbox()')).rows.length, 0); // Bob's own inbox is empty
+
+  await as(ALICE);
+  assert.deepEqual(await one('public.family_list()'), { helpers: [{ id: BOB, name: 'bob' }], helping: [] });
+  assert.equal(await one('public.family_send($1, $2)', [BOB, 'Hi']), false); // Alice is helped, not a helper
+  const got = (await pg.query<any>('select task, from_name from public.family_inbox()')).rows;
+  assert.deepEqual(got, [{ task: 'Attach a photo to an email', from_name: 'bob' }]);
+  assert.equal((await pg.query('select * from public.family_inbox()')).rows.length, 0); // handed out once
+
+  await as(BOB);
+  for (let i = 1; i < 20; i++) assert.equal(await one('public.family_send($1, $2)', [ALICE, `Task ${i}`]), true);
+  assert.equal(await one('public.family_send($1, $2)', [ALICE, 'One too many']), false); // 20 a day
+  await pg.exec(`update public.help_requests set created_at = now() - interval '2 days' where task = 'Task 1'`);
+
+  await as(ALICE);
+  assert.equal((await pg.query('select * from public.family_inbox()')).rows.length, 18); // the old one is dropped
+  await one('public.family_remove($1)', [BOB]);
+  assert.deepEqual(await one('public.family_list()'), { helpers: [], helping: [] });
+  await as(BOB);
+  assert.equal(await one('public.family_send($1, $2)', [ALICE, 'After removal']), false);
+
+  const expired = await (async () => { await as(ALICE); return one<string>('public.family_code()'); })();
+  await pg.exec(`update public.help_codes set expires_at = now() - interval '1 second'`);
+  await as(BOB);
+  assert.equal(await one('public.family_join($1)', [expired]), null); // after 15 minutes
+
+  await as(null);
+  await assert.rejects(pg.query('select public.family_code()'), /auth/);
+  const can = async (role: string, fn: string) => (await pg.query<{ ok: boolean }>(`select has_function_privilege('${role}', '${fn}', 'execute') as ok`)).rows[0].ok;
+  assert.equal(await can('anon', 'public.family_inbox()'), false);
+  assert.equal(await can('authenticated', 'public.family_inbox()'), true);
+  assert.equal(await can('authenticated', 'public.family_name(uuid)'), false);
+  for (const t of ['help_codes', 'helpers', 'help_requests']) {
+    assert.equal((await pg.query<{ ok: boolean }>(`select has_table_privilege('authenticated', 'public.${t}', 'select') as ok`)).rows[0].ok, false, t);
+  }
+});

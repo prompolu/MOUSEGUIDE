@@ -46,3 +46,22 @@ test('starting a guide on macOS hands activation back to the user\'s app', () =>
   const aside = body.indexOf('await moveMainAside()'), hide = body.indexOf('app.hide()'), shown = body.indexOf('overlay.showInactive()');
   assert.ok(aside > 0 && hide > aside && shown > hide, 'moveMainAside, then app.hide(), then the overlay shown inactive');
 });
+
+// Shared links and family tasks come from someone else: they only add a conversation (the user starts the guide),
+// and the guide's AI is told so, so it refuses remote access, gift cards, money and codes.
+test('tasks from someone else never start by themselves and carry the safety note', () => {
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  for (const fn of ['async function openShared(', 'async function collectHelp(']) {
+    const body = main.split(fn)[1]?.split('\n}\n')[0] ?? '';
+    assert.ok(body.includes('chat.addOutside('), fn);
+    assert.ok(!/startTask|runTask/.test(body), `${fn} must not start a guide`);
+  }
+  assert.match(main, /u\.hostname === 'guide'\) return openShared\(u\.hash\.slice\(1\)\)/);
+  assert.match(main, /chat\.choose\([^\n]*\(task, outside\) => startTask\(task, outside\)\)/);
+  const chat = readFileSync(new URL('../src/chat.ts', import.meta.url), 'utf8');
+  assert.match(chat, /outside = !!m\.outside/);
+  assert.match(chat, /howto: \{ task, steps \}, outside: from/);
+  const guide = readFileSync(new URL('../src/guide.ts', import.meta.url), 'utf8');
+  assert.match(guide, /\(outside \? OUTSIDE_NOTE : ''\)/);
+  assert.match(readFileSync(new URL('../src/preload.ts', import.meta.url), 'utf8'), /'family'/);
+});

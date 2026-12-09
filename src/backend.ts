@@ -235,3 +235,11 @@ export async function report(r: { kind: string; message: string; stack?: string;
   if (!(await currentEmail().catch(() => null))) return;
   await supabase.functions.invoke('report', { body: r }).catch(() => undefined);
 }
+
+// Family help: Postgres functions that act for the signed-in user (supabase/migrations/20261208000000_family_help.sql).
+export async function family<T>(fn: 'family_code' | 'family_join' | 'family_list' | 'family_remove' | 'family_send' | 'family_inbox',
+  args: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await supabase.rpc(fn, args);
+  if (error) throw new GuideError('server');
+  return data as T;
+}

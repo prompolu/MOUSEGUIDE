@@ -6,7 +6,7 @@ import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep, toAutomate } from './core';
+import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep, toAutomate, readShare } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -52,6 +52,7 @@ let oauthStarted = 0;
 async function handleLink(link: string) {
   let u: URL;
   try { u = new URL(link); } catch { return; }
+  if (u.protocol === 'mouseguide:' && u.hostname === 'guide') return openShared(u.hash.slice(1));
   if (u.protocol !== 'mouseguide:' || u.hostname !== 'auth-callback' || Date.now() - oauthStarted > 10 * 60_000) return;
   oauthStarted = 0;
   const code = u.searchParams.get('code');
@@ -61,6 +62,33 @@ async function handleLink(link: string) {
   notifyMain();
 }
 if (app.isPackaged) app.setAsDefaultProtocolClient('mouseguide');
+
+// A shared guide (mouseguide://guide/#…, from the site's guide page). Any website can open such a link, so it only
+// adds a conversation: nothing runs until the user picks "Live guide", and the AI is told the task isn't theirs.
+async function openShared(data: string) {
+  await app.whenReady();
+  const g = readShare(data);
+  if (g) showConversation(await chat.addOutside(g.task, g.steps, 'link'));
+  else openMain();
+}
+
+// Family help: tasks a helper sent arrive as conversations, collected once a minute while someone is signed in.
+// shortcut: polls even when nobody helps this user (one small database call a minute); use Realtime if that grows.
+async function collectHelp() {
+  if (busy || !(await backend.currentEmail().catch(() => null))) return;
+  const tasks = await backend.family<{ task: string; from_name: string }[]>('family_inbox').catch(() => []);
+  let last: string | null = null;
+  for (const r of tasks ?? []) last = await chat.addOutside(String(r.task).slice(0, 300), [], String(r.from_name).slice(0, 50));
+  if (last) showConversation(last);
+}
+
+// Opens the main window on a conversation; a window that is still loading picks it up from appState.
+let openNext: string | null = null;
+function showConversation(id: string) {
+  openNext = id;
+  openMain();
+  notifyMain(id);
+}
 
 // ---------- windows ----------
 
@@ -216,7 +244,7 @@ async function moveMainAside() {
 // The last finished live guide, for "Save as a document": in memory only, gone when MouseGuide closes.
 let lastGuide: { task: string; steps: GuideStep[] } | null = null;
 
-async function startTask(question: string): Promise<TaskStatus | null> {
+async function startTask(question: string, outside = false): Promise<TaskStatus | null> {
   if (busy || !question.trim()) return null;
   busy = true; // before any await: a double click must not start two guides at once
   if (!(await backend.currentEmail().catch(() => null))) { busy = false; openMain(); return null; }
@@ -255,7 +283,7 @@ async function startTask(question: string): Promise<TaskStatus | null> {
       moveTo: (b) => place(overlay, b),
       onControls,
       done: (steps) => { lastGuide = { task: question.trim(), steps }; },
-    }, practice);
+    }, practice, outside);
     if (status === 'done') await store.set('guidesDone', countDone(await store.get('guidesDone'), question));
     return status;
   } catch (e) { // anything before the guide's own finish(): don't stay busy (no Ask, no new guide) forever
@@ -309,7 +337,10 @@ function permissions() {
 
 async function appState() {
   const email = await backend.currentEmail().catch(() => null);
+  const open = openNext;
+  openNext = null;
   return {
+    open,
     email,
     plan: email ? await backend.plan().catch(() => 'free') : null,
     onboarded: (await store.get<boolean>('onboarded')) === true,
@@ -557,7 +588,7 @@ ipcMain.handle('chat:send', (e, d) => {
 });
 ipcMain.handle('chat:choose', (e, d) => {
   if (!from(e, mainWin) || !Number.isInteger(d?.index) || (d.choice !== 'live' && d.choice !== 'written')) return;
-  chat.choose(str(d.id, 64), d.index, d.choice, chatUi, startTask);
+  chat.choose(str(d.id, 64), d.index, d.choice, chatUi, (task, outside) => startTask(task, outside));
 });
 ipcMain.handle('chat:event', (e, d) => {
   if (!from(e, mainWin) || !Number.isInteger(d?.index) || typeof d.add !== 'boolean') return;
@@ -585,6 +616,20 @@ ipcMain.handle('history:clear', async (e) => { if (from(e, mainWin)) { coder.sto
 ipcMain.handle('billing:open', (e, d) => (from(e, mainWin) ? openBilling(d?.plan) : undefined));
 ipcMain.handle('zones:open', (e) => { if (from(e, mainWin)) openZones(); });
 ipcMain.handle('settings:set', (e, d) => (from(e, mainWin) && d ? setSetting(d.key, d.value) : { ok: false }));
+// Family help settings. Errors come back as { error } so the screen can say so.
+ipcMain.handle('family', async (e, d) => {
+  if (!from(e, mainWin)) return null;
+  try {
+    switch (d?.action) {
+      case 'code': return { code: await backend.family<string>('family_code') };
+      case 'join': return { name: await backend.family<string | null>('family_join', { p_code: str(d.code, 40) }) };
+      case 'list': return await backend.family('family_list');
+      case 'remove': await backend.family('family_remove', { p_other: str(d.id, 64) }); return { ok: true };
+      case 'send': return { ok: await backend.family<boolean>('family_send', { p_to: str(d.id, 64), p_task: str(d.task, 300) }) };
+    }
+  } catch (err) { console.error('family', (err as Error).message); return { error: true }; }
+  return null;
+});
 ipcMain.handle('guide:export', async (e, task) => {
   if (!from(e, mainWin) || !mainWin || !lastGuide || task !== lastGuide.task) return { ok: false };
   const name = lastGuide.task.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 60) || 'MouseGuide';
@@ -700,6 +745,10 @@ app.whenReady().then(async () => {
   if (!atLogin || !ready) openMain();
   checkForUpdate();
   setInterval(checkForUpdate, 24 * 3600_000);
+  collectHelp();
+  setInterval(collectHelp, 60_000);
+  const link = process.argv.find((a) => a.startsWith('mouseguide://')); // Windows and Linux: a link can start the app
+  if (link) handleLink(link);
 });
 
 app.on('second-instance', (_e, argv) => { const link = argv.find((a) => a.startsWith('mouseguide://')); if (link) handleLink(link); else openMain(); });

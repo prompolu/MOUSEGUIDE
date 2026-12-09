@@ -74,6 +74,10 @@ const ld = {
 };
 writeFileSync(`${out}index.html`, home.replace('</head>', `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>\n</head>`));
 writeFileSync(`${out}sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', 'download/', 'privacy/', 'terms/'].map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
+// The shared-guide page: links made by "Copy a link to share" (shareLink in src/core.ts) open here.
+mkdirSync(`${out}g`);
+writeFileSync(`${out}g/index.html`, read('web/home/guide.html'));
+copyFileSync(`${root}web/home/guide.js`, `${out}guide.js`);
 mkdirSync(`${out}download`);
 writeFileSync(`${out}download/index.html`, read('web/home/download.html').replaceAll('{{version}}', version));
 // The privacy and terms pages, from the same Markdown as on GitHub (only what those two files use: headings, lists,
