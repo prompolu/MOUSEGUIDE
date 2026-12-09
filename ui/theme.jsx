@@ -48,6 +48,7 @@ export const motion = {
 const ICON_MOVES = {
   lift: keyframes`0%, 100% { transform: none; } 45% { transform: translateY(-3px); }`,
   nudge: keyframes`0%, 100% { transform: none; } 45% { transform: translate(-1.5px, -1.5px); }`,
+  fly: keyframes`0%, 100% { transform: none; } 45% { transform: translate(2px, -2px); }`,
   wiggle: keyframes`0%, 100% { transform: none; } 30% { transform: rotate(-12deg); } 65% { transform: rotate(8deg); }`,
   pop: keyframes`0%, 100% { transform: none; } 45% { transform: scale(1.15); }`,
   turn: keyframes`from { transform: none; } to { transform: rotate(90deg); }`,
@@ -108,6 +109,13 @@ export function makeTheme(dark, solid = false) {
       MuiPopover: { styleOverrides: { paper: solid ? {} : glass(mode, true) } },
       MuiDialog: { styleOverrides: { paper: solid ? {} : glass(mode, true) } },
       MuiTooltip: { defaultProps: { arrow: true } },
+      // Glass switch: the knob stretches while pressed and springs across.
+      MuiSwitch: {
+        styleOverrides: {
+          switchBase: { transition: 'transform .3s cubic-bezier(.3,.7,.3,1.3) !important', '&:active .MuiSwitch-thumb': { width: 26, borderRadius: 10 }, '&.Mui-checked:active .MuiSwitch-thumb': { marginLeft: -6 } },
+          thumb: { transition: 'width .15s, border-radius .15s', boxShadow: '0 2px 6px rgba(0,0,0,.25), inset 0 1px 0 #fff' },
+        },
+      },
     },
   });
 }

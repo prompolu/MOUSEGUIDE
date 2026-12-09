@@ -1,9 +1,9 @@
 // The mini-question, opened from the bubble or the keyboard shortcut.
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Box, IconButton, InputBase, Paper, Typography } from '@mui/material';
+import { Box, InputBase, Paper, Typography } from '@mui/material';
 import { Themed, enter } from './theme.jsx';
-import { ArrowUpwardIcon } from './icons.jsx';
+import { SendButton } from './fx.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -19,7 +19,8 @@ function Ask() {
     addEventListener('keydown', esc);
     return () => removeEventListener('keydown', esc);
   }, []);
-  const submit = (e) => { e?.preventDefault(); const t = q.trim(); if (!t) return; mg.send('ask:submit', t); setQ(''); };
+  const [flights, setFlights] = useState(0);
+  const submit = (e) => { e?.preventDefault(); const t = q.trim(); if (!t) return; setFlights((n) => n + 1); mg.send('ask:submit', t); setQ(''); };
   return (
     <Box sx={{ p: 1.2 }}>
       <Paper component="form" id="ask" key={round} onSubmit={submit} elevation={8} sx={{ p: 1.8, borderRadius: 4, ...enter(0, 'pop', 320) }}>
@@ -27,10 +28,7 @@ function Ask() {
         <Paper variant="outlined" sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, p: '8px 8px 8px 14px', borderRadius: 3, '&:focus-within': { borderColor: 'secondary.main' } }}>
           <InputBase id="question" inputRef={ref} fullWidth multiline maxRows={5} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={S.homePlaceholder} sx={{ fontSize: 16 }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
-          <IconButton id="go" type="submit" aria-label={S.go}
-            sx={{ width: 40, height: 40, color: 'secondary.contrastText', bgcolor: 'secondary.main', transition: 'transform .15s', '&:hover': { bgcolor: 'secondary.dark', transform: 'scale(1.06)' } }}>
-            <ArrowUpwardIcon />
-          </IconButton>
+          <SendButton id="go" aria-label={S.go} flights={flights} size={40} iconSize={20} />
         </Paper>
         <Typography id="note" variant="caption" color="text.secondary" sx={{ display: 'block', m: '8px 4px 0', lineHeight: 1.35 }}>{S.privacyNote}</Typography>
       </Paper>

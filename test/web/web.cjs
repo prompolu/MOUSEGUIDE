@@ -464,8 +464,12 @@ async function mockServer(route) {
   await page.click('[data-cat="account"]');
   await page.click('#deleteBtn');
   await page.fill('#deletePassword', 'correct-horse-battery9');
-  await page.click('#deleteConfirm');
+  await page.click('#deleteConfirm'); await page.keyboard.press('Enter');
+  await page.waitForTimeout(1500);
+  check('a quick click or Enter doesn\'t delete the account: the button must be held', await page.isVisible('#deleteForm') && sent.every((x) => !/"delete"/.test(x.body ?? '')), sent.filter((x) => /"delete"/.test(x.body ?? '')).map((x) => x.path).join(','));
+  await page.hover('#deleteConfirm'); await page.mouse.down();
   await page.waitForFunction(() => document.getElementById('onboarding') && !document.getElementById('onboarding').classList.contains('hidden'));
+  await page.mouse.up();
   const after = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('mg.')));
   check('deleting the account removes conversations, key and session from the browser', after.length === 0, after.join(',') || 'nothing left');
   check('no CSP violations during normal use', csp.length === 0, csp[0] ?? '');

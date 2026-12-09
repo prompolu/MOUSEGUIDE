@@ -10,9 +10,10 @@ import {
 } from '@mui/material';
 import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
 import { AgentThread, CodingBar, ProChip, ProGate, StopButton } from './coding.jsx';
+import { HoldButton, MorphButton, PressButton, SendButton } from './fx.jsx';
 import { MAX_SKILL_TEXT, SKILL_NAME, shareLink, skillFromFile, taskKey } from '../src/core.ts';
 import BUILT_IN_SKILLS from '../skills/index.json';
-import { AddIcon, ArrowUpwardIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
+import { AddIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -184,16 +185,16 @@ function SaveGuide({ m }) {
 function ShareGuide({ m }) {
   const [done, setDone] = useState(false);
   if (!m.howto.steps.length) return null;
-  const copy = async () => { try { await navigator.clipboard.writeText(shareLink(m.howto)); setDone(true); } catch { /* clipboard blocked */ } };
+  const copy = async () => { try { await navigator.clipboard.writeText(shareLink(m.howto)); setDone(true); setTimeout(() => setDone(false), 2500); } catch { /* clipboard blocked */ } };
   return <div>
-    <LinkButton id="shareGuide" startIcon={<LinkIcon />} onClick={copy}>{S.shareGuide}</LinkButton>
+    <MorphButton id="shareGuide" variant="outlined" color="secondary" startIcon={done ? null : <LinkIcon />} done={done} doneLabel={S.copied} onClick={copy}>{S.shareGuide}</MorphButton>
     <Typography role="status" variant="body2" color="text.secondary">{done ? S.linkCopied : ''}</Typography>
   </div>;
 }
 function ChoiceCard({ c, m, i }) {
   const choose = (choice) => mg.invoke('chat:choose', { id: c.id, index: i, choice });
   const B = ({ label, secondary, choice, icon }) => (
-    <Button className={secondary ? 'btn secondary' : 'btn'} variant={secondary ? 'outlined' : 'contained'} color={secondary ? 'primary' : 'secondary'} startIcon={icon} onClick={() => choose(choice)}>{label}</Button>
+    <PressButton className={secondary ? 'btn secondary' : 'btn'} variant={secondary ? 'outlined' : 'contained'} color={secondary ? 'primary' : 'secondary'} startIcon={icon} onClick={() => choose(choice)}>{label}</PressButton>
   );
   let head = S.guideChoice, body;
   const written = m.howto.steps.length > 0; // a family helper's task has no steps: only the live guide
@@ -458,8 +459,7 @@ function AccountSection({ state, onSignedOut }) {
   const planName = ({ pro: S.planPro, max: S.planMax })[state.plan] ?? S.planFree;
   const planText = state.ownKey ? S.planOwnKey : planName;
   const paid = state.plan === 'pro' || state.plan === 'max';
-  const del = async (e) => {
-    e.preventDefault();
+  const del = async () => {
     setMsg('…');
     const res = await mg.invoke('account:delete', { password: pw });
     setPw('');
@@ -484,11 +484,11 @@ function AccountSection({ state, onSignedOut }) {
       </Row>
       <Row><Typography id="deleteLabel" color="text.secondary">{S.deleteAccount}</Typography>
         <Button id="deleteBtn" className="btn danger" variant="outlined" color="error" onClick={() => { setOpen(true); setMsg(''); }}>{S.deleteAccount}</Button></Row>
-      <Box component="form" id="deleteForm" className={hide(open)} onSubmit={del} sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: 1 }}>
+      <Box component="form" id="deleteForm" className={hide(open)} onSubmit={(e) => e.preventDefault()} sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, pt: 1 }}>
         <Typography id="deleteWarn">{S.deleteWarn}</Typography>
         <div className={hide(state.passwordUser)}><PasswordField id="deletePassword" label={S.passwordToConfirm} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
         <Stack direction="row" sx={{ gap: 1 }}>
-          <Button id="deleteConfirm" className="btn danger-solid" type="submit" variant="contained" color="error">{S.deleteConfirm}</Button>
+          <HoldButton id="deleteConfirm" className="btn danger-solid" variant="contained" color="error" onHold={del}>{S.deleteConfirm}</HoldButton>
           <Button id="deleteCancel" className="btn secondary" variant="outlined" onClick={() => { setOpen(false); setPw(''); }}>{S.cancel}</Button>
         </Stack>
         <Typography id="deleteMsg" role="alert" color="error" variant="body2">{msg}</Typography>
@@ -558,9 +558,12 @@ function FamilySection() {
     setMsg(r.name ? S.familyJoined.replace('{name}', r.name) : S.familyBadCode);
     if (r.name) { setTheirs(''); load(); }
   };
+  const [sending, setSending] = useState(null);
   const send = async (e, p) => {
     e.preventDefault();
-    const r = await call({ action: 'send', id: p.id, task: tasks[p.id] ?? '' });
+    if (sending) return;
+    setSending(p.id);
+    const r = await call({ action: 'send', id: p.id, task: tasks[p.id] ?? '' }).finally(() => setSending(null));
     if (!r) return;
     setMsg(r.ok ? S.familySent : S.familyNotSent);
     if (r.ok) setTasks({ ...tasks, [p.id]: '' });
@@ -590,7 +593,7 @@ function FamilySection() {
       {list.helping.map((p) => person(p,
         <Stack component="form" direction="row" onSubmit={(e) => send(e, p)} sx={{ gap: 1, width: '100%', alignItems: 'center' }}>
           <TextField size="small" fullWidth label={S.familyTaskLabel.replace('{name}', p.name)} value={tasks[p.id] ?? ''} onChange={(e) => setTasks({ ...tasks, [p.id]: e.target.value })} slotProps={{ htmlInput: { maxLength: 300, className: 'familyTask' } }} />
-          <Button type="submit" className="btn familySend" variant="contained" color="secondary" disabled={!(tasks[p.id] ?? '').trim()}>{S.familySend}</Button>
+          <MorphButton type="submit" className="btn familySend" variant="contained" color="secondary" disabled={!(tasks[p.id] ?? '').trim()} busy={sending === p.id} aria-label={S.familySend}>{S.familySend}</MorphButton>
         </Stack>))}
       {list.helpers.length > 0 && <Typography component="h3" sx={{ fontSize: 14, fontWeight: 600, mt: 2 }}>{S.familyHelpers}</Typography>}
       {list.helpers.map((p) => person(p))}
@@ -1277,8 +1280,8 @@ function GuidePanel({ c, m, i }) {
       <SaveGuide m={m} />
       <ShareGuide m={m} />
       {m.guide !== 'running' && (
-        <Button id="panelLive" className="btn" variant="contained" color="secondary" startIcon={<PlayIcon />} sx={{ mt: 0.5 }}
-          onClick={() => mg.invoke('chat:choose', { id: c.id, index: i, choice: 'live' })}>{S.liveGuide}</Button>
+        <PressButton id="panelLive" className="btn" variant="contained" color="secondary" startIcon={<PlayIcon />} sx={{ mt: 0.5, alignSelf: 'flex-start' }}
+          onClick={() => mg.invoke('chat:choose', { id: c.id, index: i, choice: 'live' })}>{S.liveGuide}</PressButton>
       )}
     </Stack>
   );
@@ -1320,6 +1323,7 @@ function App() {
   const [cat, setCat] = useState('account');
   const [menuOpen, setMenuOpen] = useState(false);
   const [question, setQuestion] = useState('');
+  const [flights, setFlights] = useState(0); // paper planes sent: each one flies off the Send button
   const [slash, setSlash] = useState({ sel: 0, off: false });
   const [share, setShare] = useState(false);
   const [coding, setCoding] = useState(false); // the Coding section: its conversations go to the coding agent
@@ -1441,11 +1445,11 @@ function App() {
     if (!q) return;
     if (coding && (thread?.agent || !thread)) {
       setHint('');
-      if (await sendAgent(q)) { setQuestion(''); refresh(); }
+      if (await sendAgent(q)) { setQuestion(''); setFlights((n) => n + 1); refresh(); }
       return;
     }
     if (thread?.pending) return; // one question at a time; the text stays in the box
-    setQuestion('');
+    setQuestion(''); setFlights((n) => n + 1);
     const files = attachments;
     setAttachments([]); setAttachMsg('');
     const sh = share;
@@ -1570,10 +1574,7 @@ function App() {
                 <IconButton id="share" aria-label={S.shareScreen} aria-pressed={share} onClick={shareClick}
                   sx={share ? { bgcolor: 'secondary.main', color: 'secondary.contrastText', '&:hover': { bgcolor: 'secondary.dark' } } : { color: 'text.secondary' }}>{<DesktopIcon sx={{ fontSize: 18 }} />}</IconButton>
               </Tooltip></>}
-              {agentOn && thread?.pending && !thread.agent?.pending ? <StopButton c={thread} /> : <IconButton id="send" type="submit" aria-label={S.go}
-                sx={{ width: 34, height: 34, ml: 0.5, color: 'secondary.contrastText', bgcolor: 'secondary.main', transition: 'transform .15s, background-color .15s', '&:hover': { bgcolor: 'secondary.dark', transform: 'scale(1.06)' }, '&:active': { transform: 'scale(.95)' } }}>
-                {<ArrowUpwardIcon sx={{ fontSize: 18 }} />}
-              </IconButton>}
+              {agentOn && thread?.pending && !thread.agent?.pending ? <StopButton c={thread} /> : <SendButton id="send" aria-label={S.go} flights={flights} sx={{ ml: 0.5 }} />}
             </Stack>
           </Box>
           {agentOn && !locked && <CodingBar c={thread} folder={folder} pickFolder={pickFolder} mode={agentMode} setMode={setAgentMode} busy={!!thread?.pending} />}

@@ -5,9 +5,9 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import {
-  ArrowUp, CalendarDays, ChartColumn, Check, ChevronRight, ChevronsUpDown, Circle, CircleAlert, CircleCheck, CircleDot, CircleHelp, CirclePlay, CircleStop, CircleX,
+  CalendarDays, ChartColumn, Check, ChevronRight, ChevronsUpDown, Circle, CircleAlert, CircleCheck, CircleDot, CircleHelp, CirclePlay, CircleStop, CircleX,
   Clock, Code, Copy, Eye, EyeOff, FilePen, FileSearch, FileText, FolderOpen, Globe, Link, ListChecks, ListOrdered, Lock, LogOut, MapPin, Menu,
-  MessageSquare, Monitor, MousePointerClick, PanelLeft, Paperclip, Plug, Plus, Puzzle, RefreshCw, Search, Settings, ShieldCheck, Sparkles, SquarePen,
+  MessageSquare, Monitor, MousePointerClick, PanelLeft, Paperclip, Plug, Plus, Puzzle, RefreshCw, Search, Send, Settings, ShieldCheck, Sparkles, SquarePen,
   SquareTerminal, TriangleAlert, Undo2, User, X,
 } from 'lucide-react';
 
@@ -18,7 +18,7 @@ const thin = (Glyph, move) => function ThinIcon({ sx, fontSize = 'medium', ...pr
 };
 
 export const AddIcon = thin(Plus, 'turn');
-export const ArrowUpwardIcon = thin(ArrowUp, 'lift');
+export const SendIcon = thin(Send, 'fly');
 export const AttachFileIcon = thin(Paperclip, 'wiggle');
 export const AskIcon = thin(CircleHelp);
 export const ChevronRightIcon = thin(ChevronRight);
