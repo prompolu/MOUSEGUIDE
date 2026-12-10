@@ -14,6 +14,9 @@ const PAGE = `<title>Test app</title><h1>Sign up</h1>
 <img src="http://10.255.255.1/x.png" onerror="document.getElementById('img').textContent = 'image refused'"><p id="img"></p>
 <script>console.error('boom from page')</script>`;
 
+// The app's own rule (main.ts): its pages never navigate, the browser's tabs do.
+app.on('web-contents-created', (_e, wc) => { if (!browser.isTab(wc)) wc.on('will-navigate', (ev) => ev.preventDefault()); });
+
 app.whenReady().then(async () => {
   const server = http.createServer((req, res) => {
     res.setHeader('Content-Type', 'text/html');
@@ -48,6 +51,21 @@ app.whenReady().then(async () => {
 
     await assert.rejects(browser.act(project, { action: 'open', url: 'http://192.168.1.1/' }), /private network/);
     await assert.rejects(browser.act(project, { action: 'open', url: '/etc/hosts' }), /outside the project/);
+
+    // The user's own use: tabs, and the address bar's words searched on Google.
+    browser.tab({ what: 'new' });
+    assert.equal(browser.list().length, 2);
+    browser.go(`localhost:${port}/two`);
+    for (let t = 0; t < 50 && !/\/two$/.test(browser.list()[1].url); t++) await new Promise((r) => setTimeout(r, 100));
+    assert.match(browser.list()[1].url, /\/two$/);
+    assert.match(await browser.act(project, { action: 'read' }), /Title: Two/); // the agent works in the tab in front
+    browser.tab({ what: 'close', id: browser.list()[1].id });
+    assert.deepEqual(browser.list().map((t) => t.front), [true]);
+    assert.match(await browser.act(project, { action: 'read' }), /Clicked/); // back to the first tab, as it was
+    assert.equal(browser.addressFor('how to bake bread', project), 'https://www.google.com/search?q=how%20to%20bake%20bread');
+    assert.equal(browser.addressFor('example.com', project), 'https://example.com');
+    assert.equal(browser.addressFor('localhost:3000', project), 'http://localhost:3000');
+    assert.equal(browser.addressFor('/etc/hosts', project), null);
     console.log('browser e2e: ok');
   } catch (e) {
     console.error('browser e2e: FAILED', e);

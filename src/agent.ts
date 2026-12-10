@@ -75,7 +75,7 @@ export function browserAllows(url: string, root: string): boolean {
   let u: URL;
   try { u = new URL(url); } catch { return false; }
   if (['data:', 'blob:', 'about:', 'chrome-error:'].includes(u.protocol)) return true;
-  if (u.protocol === 'file:') return relPath(root, decodeURIComponent(u.pathname).replace(/^\/([a-z]:)/i, '$1')) !== null;
+  if (u.protocol === 'file:') return !!root && relPath(root, decodeURIComponent(u.pathname).replace(/^\/([a-z]:)/i, '$1')) !== null;
   if (!['http:', 'https:', 'ws:', 'wss:'].includes(u.protocol)) return false;
   const h = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   const v4 = h.match(/^(\d+)\.(\d+)\.\d+\.\d+$/);

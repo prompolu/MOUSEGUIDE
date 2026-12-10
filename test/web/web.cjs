@@ -202,6 +202,7 @@ async function mockServer(route) {
   await page.fill('#question', '');
   check('the website says what its agent can\'t do (commands, MCP)', /can't run commands/.test(await page.textContent('#webAgentNote')));
   check('chat-only buttons (attach, share) are hidden in Coding', await page.isHidden('#attach') && await page.isHidden('#share'));
+  check('no browser button on the website (the desktop app has the browser)', (await page.locator('#browser').count()) === 0);
   await page.click('#folder');
   await page.waitForFunction(() => document.getElementById('folder').textContent.includes('demo'));
   await page.fill('#question', 'Fix the greeting');

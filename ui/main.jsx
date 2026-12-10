@@ -11,9 +11,10 @@ import {
 import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
 import { AgentThread, CodingBar, ProChip, ProGate, StopButton } from './coding.jsx';
 import { HoldButton, MorphButton, PressButton, SendButton } from './fx.jsx';
+import { BrowserPane } from './browser.jsx';
 import { MAX_SKILL_TEXT, SKILL_NAME, pdfDocument, shareLink, skillFromFile, taskKey } from '../src/core.ts';
 import BUILT_IN_SKILLS from '../skills/index.json';
-import { AddIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
+import { AddIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, GlobeIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -1382,6 +1383,21 @@ function App() {
     if (mine === refreshes.current) setThread(t);
   }, []);
   const open = (id) => { currentRef.current = id; setCurrent(id); };
+  // The browser panel beside the chat: opened by its button, or by the Coding agent when it uses the browser.
+  const [browser, setBrowser] = useState({ on: false, used: false });
+  const [browserW, setBrowserW] = useState(() => Math.round(Math.max(420, innerWidth * 0.45)));
+  const [dragging, setDragging] = useState(false);
+  const openBrowser = () => { setBrowser({ on: true, used: true }); mg.invoke('browser:open', { id: thread?.id }); };
+  const sizeBrowser = (w) => setBrowserW(Math.round(Math.min(Math.max(w, 360), innerWidth - 480)));
+  useEffect(() => { if (!web) mg.on('browser:pane', (on) => setBrowser((b) => ({ on: !!on, used: b.used || !!on }))); }, []);
+  useEffect(() => {
+    if (!dragging) return;
+    const move = (e) => sizeBrowser(innerWidth - e.clientX - 10);
+    const up = () => setDragging(false);
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    return () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+  }, [dragging]);
   useEffect(() => {
     mg.on('state:changed', (d) => { if (d?.open) open(d.open); refresh(); });
     // While the agent works, only the open conversation is fetched again, one fetch at a time.
@@ -1511,11 +1527,12 @@ function App() {
   if (thread && thread.messages.length > seen.current.n) typeFrom = seen.current.n;
   let guideAt = -1;
   thread?.messages.forEach((m, i) => { if (m.howto?.steps.length) guideAt = i; }); // a family task has no steps: its card stays in the chat
-  const panel = wide && view === 'home' && chatting && guideAt >= 0 ? 'guide' : null;
+  const browserOn = browser.on && roomy;
+  const panel = wide && view === 'home' && chatting && guideAt >= 0 && !browserOn ? 'guide' : null;
   const slim = roomy && folded && view !== 'settings'; // Settings always show their categories
 
   return (
-    <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: panel ? 'auto minmax(0, 1fr) 340px' : 'auto minmax(0, 1fr)' }, height: '100vh' }}>
+    <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: browserOn ? `auto minmax(0, 1fr) 10px ${browserW}px` : panel ? 'auto minmax(0, 1fr) 340px' : 'auto minmax(0, 1fr)' }, height: '100vh' }}>
       <Box className="titlebar" sx={{ position: 'fixed', top: 0, left: 0, right: 0, height: 36, WebkitAppRegion: 'drag', zIndex: 10, pointerEvents: web ? 'none' : 'auto' }} />
       <Box component="aside" sx={{
         display: 'flex', position: 'relative', ...glass(mode), bgcolor: COLORS[mode].rail, minHeight: 0, zIndex: 20, WebkitAppRegion: 'no-drag',
@@ -1592,6 +1609,7 @@ function App() {
                 <IconButton id="share" aria-label={S.shareScreen} aria-pressed={share} onClick={shareClick}
                   sx={share ? { bgcolor: 'secondary.main', color: 'secondary.contrastText', '&:hover': { bgcolor: 'secondary.dark' } } : { color: 'text.secondary' }}>{<DesktopIcon sx={{ fontSize: 18 }} />}</IconButton>
               </Tooltip></>}
+              {!web && <Tooltip title={S.browserOpen}><IconButton id="browser" aria-label={S.browserOpen} sx={{ color: 'text.secondary' }} onClick={openBrowser}><GlobeIcon sx={{ fontSize: 18 }} /></IconButton></Tooltip>}
               {agentOn && thread?.pending && !thread.agent?.pending ? <StopButton c={thread} /> : <SendButton id="send" aria-label={S.go} flights={flights} sx={{ ml: 0.5 }} />}
             </Stack>
           </Box>
@@ -1632,6 +1650,18 @@ function App() {
             <GuidePanel key={`${thread.id}:${guideAt}`} c={thread} m={thread.messages[guideAt]} i={guideAt} />
           </Box>
         </ThemeProvider>
+      )}
+
+      {browserOn && (
+        <Box role="separator" aria-orientation="vertical" aria-label={S.browserResize} tabIndex={0} onPointerDown={(e) => { e.preventDefault(); setDragging(true); }}
+          onKeyDown={(e) => { const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key]; if (d) { e.preventDefault(); sizeBrowser(browserW + d); } }}
+          sx={{ cursor: 'col-resize', zIndex: 2, mt: `${TOP + 10}px`, display: 'flex', justifyContent: 'center', '&::after': { content: '""', width: 3, borderRadius: 2, my: 3, bgcolor: dragging ? 'secondary.main' : 'transparent', transition: 'background-color .15s' }, '&:hover::after, &:focus-visible::after': { bgcolor: 'divider' } }} />
+      )}
+      {browser.used && !web && (
+        <Box component="section" aria-label={S.browserOpen} sx={{ display: browserOn ? 'block' : 'none', position: 'relative', zIndex: 1, minWidth: 0, m: `${TOP + 10}px 10px 0 0`,
+          ...glass(mode), bgcolor: COLORS[mode].card, borderRadius: '20px 20px 0 0', overflow: 'hidden', ...enter(0, 'fade', 250) }}>
+          <BrowserPane hidden={!browserOn || dragging} close={() => setBrowser((b) => ({ ...b, on: false }))} />
+        </Box>
       )}
 
       <Onboarding state={state} open={needsOnboarding} refresh={async () => { await refresh(); go('home'); }} startStep={startStep} />

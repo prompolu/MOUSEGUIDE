@@ -1,5 +1,5 @@
 // MouseGuide's built-in Coding skills: the packs in skills/ of the repository (marketing, UI/UX, unslop, grill-me,
-// cybersecurity; 880 skills). Each Coding request gets the full text of the one or two that fit it inside the system
+// cybersecurity, secure-agents; 882 skills). Each Coding request gets the full text of the one or two that fit it inside the system
 // prompt, so whichever model answers (Nemotron, Lightning, DeepSeek, Claude or Gemini) follows them, not only a model
 // that would choose to load a skill. They're read from GitHub at a fixed commit, since 9 MB is too big for the
 // function itself; change SKILLS_REF and redeploy after changing a skill (and running skills/build-index.mjs).

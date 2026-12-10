@@ -5,7 +5,7 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import {
-  CalendarDays, ChartColumn, Check, ChevronRight, ChevronsUpDown, Circle, CircleAlert, CircleCheck, CircleDot, CircleHelp, CirclePlay, CircleStop, CircleX,
+  CalendarDays, ChartColumn, Check, ChevronLeft, House, ChevronRight, ChevronsUpDown, Circle, CircleAlert, CircleCheck, CircleDot, CircleHelp, CirclePlay, CircleStop, CircleX,
   Clock, Code, Copy, Eye, EyeOff, FilePen, FileSearch, FileText, FolderOpen, Globe, Link, ListChecks, ListOrdered, Lock, LogOut, MapPin, Menu,
   MessageSquare, Monitor, MousePointerClick, PanelLeft, Paperclip, Plug, Plus, Puzzle, RefreshCw, Search, Send, Settings, ShieldCheck, Sparkles, SquarePen,
   SquareTerminal, TriangleAlert, Undo2, User, X,
@@ -21,6 +21,7 @@ export const AddIcon = thin(Plus, 'turn');
 export const SendIcon = thin(Send, 'fly');
 export const AttachFileIcon = thin(Paperclip, 'wiggle');
 export const AskIcon = thin(CircleHelp);
+export const ChevronLeftIcon = thin(ChevronLeft);
 export const ChevronRightIcon = thin(ChevronRight);
 export const ChatIcon = thin(MessageSquare, 'pop');
 export const CheckCircleIcon = thin(CircleCheck);
@@ -43,6 +44,7 @@ export const LinkIcon = thin(Link, 'wiggle');
 export const ListIcon = thin(ListOrdered);
 export const ChecklistIcon = thin(ListChecks);
 export const LockIcon = thin(Lock);
+export const HomeIcon = thin(House);
 export const LogoutIcon = thin(LogOut, 'nudge');
 export const MenuIcon = thin(Menu);
 export const NewChatIcon = thin(SquarePen, 'wiggle');

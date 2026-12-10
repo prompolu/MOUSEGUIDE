@@ -6,17 +6,18 @@ const SEND = new Set([
   'overlay:control', 'overlay:interactive', 'overlay:controls-rect', 'overlay:hidden-ack',
   'zones:save', 'zones:cancel',
   'bubble:press', 'bubble:drag', 'bubble:release', 'bubble:menu',
+  'browser:go', 'browser:nav', 'browser:tab', 'browser:bounds',
 ]);
 const INVOKE = new Set([
   'app:state', 'auth:submit', 'auth:signout', 'chat:get', 'chat:send', 'chat:choose', 'guide:export', 'family', 'history:clear', 'billing:open',
   'zones:open', 'settings:set', 'onboarding:done', 'perm:request', 'app:relaunch',
   'auth:verify', 'auth:reset', 'auth:resend', 'auth:oauth', 'account:delete', 'link:open',
   'chat:event', 'connector:start', 'connector:disconnect', 'profile:set', 'profile:photo', 'update:install',
-  'agent:folder', 'agent:send', 'agent:act', 'mcp:status',
+  'agent:folder', 'agent:send', 'agent:act', 'mcp:status', 'browser:open',
 ]);
 const RECEIVE = new Set([
   'ask:state', 'overlay:status', 'overlay:step', 'overlay:finish', 'overlay:hide', 'zones:init',
-  'state:changed', 'bubble:busy', 'update:progress', 'agent:changed',
+  'state:changed', 'bubble:busy', 'update:progress', 'agent:changed', 'browser:url', 'browser:focus', 'browser:pane',
 ]);
 
 contextBridge.exposeInMainWorld('mg', {

@@ -211,6 +211,15 @@ const lastImage = (msg) => {
   await main.waitForTimeout(900); // let entrance animations finish
   await main.screenshot({ path: path.join(OUT, 'ui-home.png') });
 
+  // The browser button opens the browser as a panel beside the chat, with its tab and address bar; it closes again.
+  await main.click('#browser');
+  await main.waitForSelector('#address', { state: 'visible' });
+  await main.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 1);
+  await main.screenshot({ path: path.join(OUT, 'ui-browser.png') });
+  console.log('browser panel: ok');
+  await main.click('#browserClose');
+  await main.waitForSelector('#address', { state: 'hidden' });
+
   // Ask in the chat: a "how do I…" question gets the live / written choice, then the live guide starts.
   await main.fill('#question', 'How do I insert a heading?');
   await main.press('#question', 'Enter');

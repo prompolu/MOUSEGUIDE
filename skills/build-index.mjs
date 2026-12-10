@@ -2,8 +2,10 @@
 // function picks Coding skills from. Run it after adding or changing a skill: node skills/build-index.mjs
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = path.dirname(new URL(import.meta.url).pathname);
+const self = fileURLToPath(import.meta.url); // a real path, also with spaces in it
+const root = path.dirname(self);
 
 // The header's description, plain or quoted, on one line or folded over the indented lines that follow it.
 export function description(md) {
@@ -18,7 +20,7 @@ export function description(md) {
   return v;
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (path.resolve(process.argv[1]) === self) {
   const out = [];
   for (const pack of fs.readdirSync(root).filter((d) => fs.statSync(path.join(root, d)).isDirectory()).sort()) {
     for (const name of fs.readdirSync(path.join(root, pack)).sort()) {

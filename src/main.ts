@@ -10,6 +10,7 @@ import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isP
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
+import * as browser from './browser';
 import * as coder from './coder';
 import { cleanMcpServers, Mode, MODES } from './agent';
 import { runTask, sendControl, TaskStatus } from './guide';
@@ -166,6 +167,7 @@ function openMain() {
     webPreferences,
   });
   mainWin.loadFile(page('main'));
+  browser.attach(mainWin);
   mainWin.once('ready-to-show', () => mainWin?.show());
   mainWin.on('closed', () => { mainWin = null; });
 }
@@ -578,6 +580,25 @@ ipcMain.handle('agent:send', (e, d) => {
   const mode: Mode = MODES.includes(d.mode) ? d.mode : 'ask';
   return coder.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, typeof d.folder === 'string' ? d.folder.slice(0, 4096) : null, mode, coderUi);
 });
+// MouseGuide's browser, opened from a chat's browser button; in a Coding conversation its project's files open too.
+// It opens as a panel beside the chat, so a narrow window grows to make room (within the screen).
+ipcMain.handle('browser:open', async (e, d) => {
+  if (!from(e, mainWin) || !mainWin) return;
+  const [w, h] = mainWin.getSize(), area = screen.getDisplayMatching(mainWin.getBounds()).workArea;
+  if (w < 1360 && !mainWin.isMaximized() && !mainWin.isFullScreen()) {
+    const width = Math.min(1360, area.width);
+    mainWin.setBounds({ x: Math.max(area.x, Math.min(mainWin.getBounds().x, area.x + area.width - width)), y: mainWin.getBounds().y, width, height: h });
+  }
+  browser.show(typeof d?.id === 'string' ? (await chat.get(d.id.slice(0, 64)))?.folder : undefined);
+});
+ipcMain.on('browser:bounds', (e, r) => {
+  if (!from(e, mainWin)) return;
+  const ok = r && [r.x, r.y, r.width, r.height].every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n < 20_000) && r.width > 0 && r.height > 0;
+  browser.place(ok ? { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) } : null);
+});
+ipcMain.on('browser:go', (e, s) => { if (from(e, mainWin)) browser.go(str(s, 2000)); });
+ipcMain.on('browser:nav', (e, s) => { if (from(e, mainWin)) browser.nav(str(s, 10)); });
+ipcMain.on('browser:tab', (e, d) => { if (from(e, mainWin)) browser.tab(d); });
 ipcMain.handle('agent:act', (e, d) => (from(e, mainWin) && typeof d?.id === 'string' ? coder.act(d.id.slice(0, 64), d.what, d.value, coderUi) : undefined));
 ipcMain.handle('mcp:status', (e) => (from(e, mainWin) ? coder.mcpStatus() : null));
 ipcMain.handle('chat:send', (e, d) => {
@@ -667,10 +688,11 @@ ipcMain.handle('perm:request', async (e, kind) => {
   return permissions();
 });
 
-// No page may navigate, open windows, embed webviews or get device permissions.
+// No page may navigate, open windows, embed webviews or get device permissions. The browser's tabs may follow links:
+// their own profile checks every address and has no permissions (browser.ts).
 app.on('web-contents-created', (_e, wc) => {
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
-  wc.on('will-navigate', (ev) => ev.preventDefault());
+  if (!browser.isTab(wc)) wc.on('will-navigate', (ev) => ev.preventDefault());
   wc.on('will-attach-webview', (ev) => ev.preventDefault());
 });
 
