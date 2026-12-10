@@ -6,7 +6,7 @@ import { checkBody, checkLocate, MAX_BODY_BYTES, readCapped } from './validate.t
 import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoint, locateRequest, openaiFromGemini } from './gemini.ts';
 import { withCors } from '../_shared/cors.ts';
 import { json, secret } from '../_shared/http.ts';
-import { aboutUser, APP_LANGUAGE, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, checkChat, CLAUDE_OFFER_GUIDE, geminiChatRequest, howto, openaiChatTools, replyLanguage, Skill, WEB_SEARCH } from './chat.ts';
+import { aboutUser, APP_LANGUAGE, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, checkChat, CLAUDE_MAKE_PDF, CLAUDE_OFFER_GUIDE, forApp, geminiChatRequest, howto, pdfReply, openaiChatTools, replyLanguage, Skill, WEB_SEARCH } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
 import { callCoding, codingMessages, CODING_SYSTEM, CodingBusy, codingCost, FastProvider, NEMOTRON_FAST_MODEL, NEMOTRON_MODEL, NEMOTRON_URL, post, postCoding, postFast, textOnly } from './nvidia.ts';
 import { Ask, codingSkills } from './skills.ts';
@@ -230,7 +230,7 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
     max_tokens: 8000,
     output_config: { effort: 'low' },
     system,
-    tools: [CLAUDE_OFFER_GUIDE as Anthropic.Tool],
+    tools: [CLAUDE_OFFER_GUIDE as Anthropic.Tool, CLAUDE_MAKE_PDF as Anthropic.Tool],
     messages: messages.map((m) => ({
       role: m.role,
       content: [
@@ -248,9 +248,10 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
   tokens = claudeTokens(msg.usage);
   cost = claudeCost(msg.usage);
   if (msg.stop_reason === 'refusal') return { reply: { kind: 'answer' as const, text: '' }, tokens, cost };
-  const use = msg.content.find((b) => b.type === 'tool_use' && b.name === 'offer_guide');
+  const use = msg.content.find((b) => b.type === 'tool_use' && (b.name === 'offer_guide' || b.name === 'make_pdf'));
   const text = msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
-  return { reply: use && use.type === 'tool_use' ? howto(use.input, text) : { kind: 'answer' as const, text }, tokens, cost };
+  const reply = use?.type !== 'tool_use' ? { kind: 'answer' as const, text } : use.name === 'make_pdf' ? pdfReply(use.input, text) : howto(use.input, text);
+  return { reply, tokens, cost };
 }
 
 // deno-lint-ignore no-explicit-any
@@ -441,7 +442,7 @@ Deno.serve(withCors(async (req) => {
         out = { reply: out.reply, cost: 0, tokens: 0 };
       }
       await settle(id, out.cost, out.tokens);
-      return json({ reply: out.reply });
+      return json({ reply: forApp(out.reply, body.pdf === true) });
     } catch (e) {
       await settle(id, failedCost(e, estimate), 0, true);
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);

@@ -11,7 +11,7 @@ import {
 import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
 import { AgentThread, CodingBar, ProChip, ProGate, StopButton } from './coding.jsx';
 import { HoldButton, MorphButton, PressButton, SendButton } from './fx.jsx';
-import { MAX_SKILL_TEXT, SKILL_NAME, shareLink, skillFromFile, taskKey } from '../src/core.ts';
+import { MAX_SKILL_TEXT, SKILL_NAME, pdfDocument, shareLink, skillFromFile, taskKey } from '../src/core.ts';
 import BUILT_IN_SKILLS from '../skills/index.json';
 import { AddIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
@@ -249,6 +249,23 @@ function EventCard({ c, m, i }) {
     </Card>
   );
 }
+// A document the AI wrote: a small preview (sandboxed: nothing in it runs) and "Save as PDF".
+function PdfCard({ c, m, i }) {
+  const [done, setDone] = useState(false);
+  const doc = useMemo(() => pdfDocument(m.pdf.title, m.pdf.html), [m.pdf]);
+  const save = async () => { if ((await mg.invoke('pdf:save', { id: c.id, index: i }))?.ok) { setDone(true); setTimeout(() => setDone(false), 2500); } };
+  return (
+    <Card className="choice pdf" sx={{ mt: 1.2, borderRadius: '12px', borderColor: 'text.primary', ...enter(0, 'pop') }}>
+      <CardHead>{m.pdf.title}</CardHead>
+      <Stack sx={{ gap: 1.2, p: 2 }}>
+        <Box component="iframe" title={m.pdf.title} sandbox="" srcDoc={doc} tabIndex={-1}
+          sx={{ width: '100%', height: 240, border: 1, borderColor: 'divider', borderRadius: '8px', bgcolor: '#fff', pointerEvents: 'none' }} />
+        <div><MorphButton className="btn pdfSave" variant="contained" color="secondary" startIcon={done ? null : <FileIcon />} done={done} doneLabel={S.pdfSaved} onClick={save}>{S.pdfSave}</MorphButton></div>
+        {web && <Typography variant="body2" color="text.secondary">{S.pdfWebNote}</Typography>}
+      </Stack>
+    </Card>
+  );
+}
 const Dots = () => (
   <Box component="span" aria-hidden="true" sx={{ display: 'inline-flex', gap: '4px' }}>
     {[0, 1, 2].map((k) => <Box key={k} component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 'secondary.main', animation: `${motion.dots} 1.1s ${k * 0.15}s infinite ease-in-out` }} />)}
@@ -299,6 +316,7 @@ function Answer({ c, m, i, inPanel, typeIt }) {
           ? <Stack className="in-panel" direction="row" sx={{ alignItems: 'center', gap: 1, mt: 1, color: 'text.secondary', fontSize: 13 }}><ListIcon sx={{ fontSize: 18 }} />{S.inPanelNote}</Stack>
           : <ChoiceCard c={c} m={m} i={i} />)}
         {m.event && <EventCard c={c} m={m} i={i} />}
+        {m.pdf && <PdfCard c={c} m={m} i={i} />}
         {m.text && <Stack className="msg-actions" direction="row" sx={{ mt: 0.25, ml: -1 }}><CopyAnswer text={m.text} /></Stack>}
       </>}
     </Box>

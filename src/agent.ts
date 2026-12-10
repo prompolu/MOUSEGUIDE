@@ -61,7 +61,12 @@ export const BROWSER_TOOL: ToolDef = {
     key: S('press: a key such as Enter, Tab, Escape, ArrowDown or Backspace.'),
   }, ['action']),
 };
-export const toolsFor = (shell: boolean, mcp: ToolDef[] = [], browser = false) => [...FILE_TOOLS, ...(shell ? [BASH_TOOL] : []), ...(browser ? [BROWSER_TOOL] : []), ...AGENT_TOOLS, ...mcp];
+export const PDF_TOOL: ToolDef = {
+  name: 'CreatePDF',
+  description: 'Creates a PDF file in the project folder from an HTML document you write (headings, paragraphs, lists, tables, a <style> block; A4 pages). For reports, letters, invoices, documentation. No scripts, and nothing is loaded from outside: images only as data: URLs. It won\'t replace an existing file: pick a new name.',
+  input_schema: obj({ path: S('The new file\'s path, relative to the project folder, ending in .pdf.'), html: S('The document: the inside of an HTML <body>.'), title: S('The document\'s title.') }, ['path', 'html']),
+};
+export const toolsFor = (shell: boolean, mcp: ToolDef[] = [], browser = false, pdf = false) => [...FILE_TOOLS, ...(shell ? [BASH_TOOL] : []), ...(browser ? [BROWSER_TOOL] : []), ...(pdf ? [PDF_TOOL] : []), ...AGENT_TOOLS, ...mcp];
 
 // What the agent's browser may load: public sites, this computer (a dev server) and files in the project folder.
 // Other private addresses (a router's page, a NAS) are refused, for every request a page makes too.
@@ -96,7 +101,7 @@ export function browserUrl(raw: string, root: string): string {
 }
 
 const READ_ONLY = new Set(['Read', 'Glob', 'Grep', 'TodoWrite', 'AskUserQuestion', 'Skill']);
-const EDITS = new Set(['Write', 'Edit']);
+const EDITS = new Set(['Write', 'Edit', 'CreatePDF']);
 
 // ---------- permissions ----------
 // Commands that can destroy data or the system: asked about in every mode, never "always allowed".
@@ -172,7 +177,7 @@ export const IGNORED = new Set(['.git', 'node_modules', 'dist', 'build', 'out', 
 // ---------- file tools, over the desktop's disk or the website's opened folder ----------
 export interface Fs {
   read(rel: string): Promise<string>;                          // throws if it's missing ("… does not exist.") or not a file
-  write(rel: string, text: string): Promise<void>;             // creates folders on the way
+  write(rel: string, text: string | Uint8Array): Promise<void>; // creates folders on the way
   remove(rel: string): Promise<void>;
   list(rel: string): Promise<{ name: string; dir: boolean }[]>;
 }
@@ -421,6 +426,7 @@ export interface Workspace {
   skills(): Promise<SkillInfo[]>;
   mcp?: { names(): string[]; tools(): ToolDef[]; call(name: string, input: Record<string, unknown>): Promise<string> };
   browser?(input: Record<string, unknown>): Promise<string>; // the Browser tool (desktop app)
+  pdf?(rel: string, title: string, html: string): Promise<void>; // CreatePDF (desktop app): writes the PDF at rel
   prepare?(): Promise<void>;        // before each turn: connect MCP servers
 }
 // A conversation while the app runs. Only `state` is stored; undo history lives as long as the app does.
@@ -449,7 +455,7 @@ export async function contextFor(ws: Workspace, mode: Mode, userSkills: TurnDeps
     os: ws.os, folder: ws.root.slice(-200), shell: !!ws.bash, mode, instructions: (await ws.instructions().catch(() => '')).slice(0, 30_000),
     skills: skills.slice(0, 100).map((k) => ({ name: k.name.slice(0, 64), description: k.description.slice(0, 500) })), mcp: ws.mcp?.names() ?? [],
   };
-  return { context, skills, tools: toolsFor(!!ws.bash, ws.mcp?.tools() ?? [], !!ws.browser) };
+  return { context, skills, tools: toolsFor(!!ws.bash, ws.mcp?.tools() ?? [], !!ws.browser, !!ws.pdf) };
 }
 
 // The user sends a message: /init and /review become their prompts, and /skill-name sends that skill's instructions with
@@ -504,6 +510,18 @@ function hostFor(live: Live, d: TurnDeps, skills: SkillInfo[]): Host {
       if (c.name === 'Browser') {
         if (!d.ws.browser) throw new Error('There is no browser here.');
         return d.ws.browser(c.input);
+      }
+      if (c.name === 'CreatePDF') {
+        const rel = relPath(d.ws.root, c.input.path ?? '');
+        if (!rel || !/\.pdf$/i.test(rel)) throw new Error('Give a path in the project folder ending in .pdf.');
+        if (!d.ws.pdf) throw new Error('PDFs can be made in the desktop app only.');
+        if (await d.ws.fs.read(rel).then(() => true, (e: Error) => !/does not exist\.$/.test(e.message))) throw new Error(`${rel} already exists: pick a new name.`);
+        const html = String(c.input.html ?? '');
+        if (!html.trim()) throw new Error('The document is empty.');
+        const turn = live.changes[live.changes.length - 1];
+        if (turn && !turn.some((x) => x.rel === rel)) turn.push({ rel, before: null }); // undo deletes it
+        await d.ws.pdf(rel, String(c.input.title ?? '').slice(0, 120) || rel.replace(/^.*\//, '').replace(/\.pdf$/i, ''), html); // pdfDocument caps its length
+        return `Created ${rel}.`;
       }
       if (c.name.startsWith('mcp__')) {
         if (!d.ws.mcp) throw new Error('No MCP servers here.');

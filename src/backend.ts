@@ -116,11 +116,12 @@ export const locate = async (taskId: string, target: string, goal: string, image
 export const billingUrl = async (action: 'checkout' | 'portal', plan?: 'pro' | 'max') => (await call<{ url: string }>('billing', { action, plan })).url;
 
 export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task: string; steps: string[]; text: string }
-  | { kind: 'event'; text: string; event: { summary: string; start: string; end: string; location?: string; description?: string } };
+  | { kind: 'event'; text: string; event: { summary: string; start: string; end: string; location?: string; description?: string } }
+  | { kind: 'pdf'; text: string; pdf: { title: string; html: string } };
 
 // One chat answer; the conversation so far goes up (the server checks it and counts it against the daily limit).
 export const chat = async (messages: { role: string; text: string; image?: string; files?: unknown[] }[], skills: { name: string; instructions: string }[] = [], coding = false) =>
-  (await call<{ reply: ChatReply }>('guide', await withOwnKey({ mode: 'chat', messages, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(coding ? { coding } : {}) }))).reply;
+  (await call<{ reply: ChatReply }>('guide', await withOwnKey({ mode: 'chat', messages, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, pdf: true, ...(coding ? { coding } : {}) }))).reply;
 
 // One step of the Coding agent (see agent.ts): the conversation and the tools that run here go up, the AI's next
 // message comes back with the results of the tools the server ran itself.

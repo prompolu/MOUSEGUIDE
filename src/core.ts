@@ -308,6 +308,7 @@ export interface ChatMsg {
   guide?: 'running' | 'done' | 'stopped' | 'failed';
   files?: string[];                          // names of attached files (the files themselves are never stored)
   event?: CalendarEvent & { status?: 'added' | 'cancelled' | 'failed'; link?: string }; // drafted by the AI, added only if the user confirms
+  pdf?: { title: string; html: string };     // a document the AI wrote: the user saves it as a PDF
   outside?: string;                          // the how-to came from someone else: a shared link ('link') or a helper's name
 }
 
@@ -385,6 +386,19 @@ h1{font-size:1.6rem}h2{font-size:1.1rem;margin:2rem 0 .3rem}figure{position:rela
 section{break-inside:avoid}</style></head><body><h1>${html(task)}</h1>
 ${items}
 <footer>${html(words.made)}</footer></body></html>`;
+}
+
+// A document the AI wrote (make_pdf in the chat, CreatePDF in Coding), ready to print as a PDF. Its own HTML is kept, but
+// it can't load anything or run scripts: the policy allows only its inline styles and data: images. Shared with the website.
+export const MAX_PDF_HTML = 100_000; // kept with the conversation, which on the web lives in the browser's small storage
+export function pdfDocument(title: string, body: string): string {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<title>${html(title)}</title><style>@page{size:A4;margin:18mm}body{font:11pt/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1f1f1f;margin:0}
+h1{font-size:20pt;margin:0 0 .6em}h2{font-size:14pt;margin:1.4em 0 .4em}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}
+img{max-width:100%}</style></head><body>
+${body.slice(0, MAX_PDF_HTML).replace(/<script\b[\s\S]*?(<\/script>|$)|<\/?(script|iframe|object|embed|meta|base|link|form)\b[^>]*>|<img\b(?![^>]*\ssrc\s*=\s*["']?data:)[^>]*>/gi, '')}
+</body></html>`;
 }
 
 // One row of the conversation list: a guide (and how it went) or a plain chat. Shared with the website.
@@ -478,7 +492,7 @@ const HISTORY_CHARS = 40_000;
 export function apiWindow(messages: ChatMsg[]): { role: 'user' | 'assistant'; text: string; image?: string }[] {
   const api = messages.map((m) => ({
     role: m.role,
-    text: (m.howto ? `${m.text}\n${m.howto.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}` : m.text).trim().slice(0, 8000) || '…',
+    text: (m.howto ? `${m.text}\n${m.howto.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}` : m.pdf ? `${m.text}\n[PDF "${m.pdf.title}"]\n${m.pdf.html}` : m.text).trim().slice(0, 8000) || '…',
   }));
   let start = Math.max(0, api.length - 59);
   for (let total = 0, i = api.length - 1; i >= start; i--) {

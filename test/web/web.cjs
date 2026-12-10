@@ -82,6 +82,7 @@ async function mockServer(route) {
       return json(200, { message: { text: 'Fixed the typo in **hello.py**.' } });
     }
     if (JSON.stringify(body.messages ?? '').includes('LIMIT-TEST')) return json(429, { error: 'chat_limit' }); // today's free questions are used up
+    if (body.messages?.at(-1)?.text?.includes('PDF-TEST')) return json(200, { reply: { kind: 'pdf', text: 'Here is your CV.', pdf: { title: 'My CV', html: `<h1>Ann Smith</h1><script>window.__xss=7</script><img src=x onerror="window.__xss=8"><p>Cook, 20 years.</p>` } } });
     chatN++;
     if (chatN === 1) return json(200, { reply: { kind: 'answer', text: `Hello ${XSS}\n- item ${XSS}\n---\n\`\`\`\nls -la ${XSS}\n\`\`\`` } });
     if (chatN === 3) return json(200, { reply: { kind: 'answer', text: 'Your PDF says hello.' } });
@@ -306,6 +307,24 @@ async function mockServer(route) {
   check('pressing Add creates exactly that event', created.event.summary.startsWith('Dentist') && created.event.start === '2026-12-01T10:00:00+01:00');
   await page.click('#thread .event .link');
   check('"Open in Google Calendar" opens the event', (await page.evaluate(() => window.__opened.splice(0)))[0] === 'https://www.google.com/calendar/event?eid=abc');
+
+  // ---------- a document the AI wrote: a preview, and "Save as PDF" through the browser's print window ----------
+  await page.evaluate(() => { window.__frames = []; new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.tagName === 'IFRAME' && n.parentNode === document.body) window.__frames.push({ sandbox: n.getAttribute('sandbox'), doc: n.srcdoc, title: document.title }); }))).observe(document.body, { childList: true }); });
+  await page.fill('#question', 'PDF-TEST make my CV');
+  await page.press('#question', 'Enter');
+  await page.waitForSelector('#thread .pdf .pdfSave');
+  const pdfReq = JSON.parse(sent.filter((x) => x.path === '/functions/v1/guide').pop().body);
+  const preview = page.frames().find((f) => f.url() === 'about:srcdoc');
+  const shown = preview ? await preview.evaluate(() => document.body.innerText).catch((e) => String(e)) : 'no frame';
+  check('the app says it can show PDFs; the document shows in a preview where nothing runs', pdfReq.pdf === true && /Ann Smith[\s\S]*Cook, 20 years/.test(shown)
+    && await page.getAttribute('#thread .pdf iframe', 'sandbox') === '' && /My CV/.test(await page.textContent('#thread .pdf')), shown.slice(0, 120));
+  await page.click('#thread .pdf .pdfSave');
+  await page.waitForFunction(() => window.__frames.length > 0);
+  const printed = await page.evaluate(() => window.__frames[0]);
+  check('"Save as PDF" prints the document from a hidden frame with no scripts', printed.sandbox === 'allow-same-origin allow-modals' && printed.doc.includes('<h1>Ann Smith</h1>')
+    && printed.doc.includes("default-src 'none'") && !/<script/i.test(printed.doc), JSON.stringify({ ...printed, doc: printed.doc.length }));
+  await page.waitForTimeout(1300);
+  check('the print frame is gone afterwards, and nothing in the document ran', !(await page.$('body > iframe')) && await page.evaluate(() => window.__xss === undefined));
 
   // ---------- the daily limit offers Pro, and can be put away ----------
   await page.fill('#question', 'LIMIT-TEST one more question');

@@ -137,7 +137,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       if (shot) api[api.length - 1].image = shot.data;
       if (files.length) api[api.length - 1].files = files;
       const skills = core.skillsFor(text, core.cleanSkills(ls.get('skills', [])) ?? []);
-      const { reply } = await call('guide', withOwnKey({ mode: 'chat', messages: api, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(c.coding ? { coding: true } : {}) }));
+      const { reply } = await call('guide', withOwnKey({ mode: 'chat', messages: api, skills, tz: Intl.DateTimeFormat().resolvedOptions().timeZone, pdf: true, ...(c.coding ? { coding: true } : {}) }));
       const p = reply.point;
       const point = p && [p.x, p.y].every((n) => typeof n === 'number' && n >= 0 && n <= 1000) ? { x: p.x, y: p.y } : null;
       update(id, (c) => {
@@ -145,7 +145,9 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
           ? { role: 'assistant', text: String(reply.text ?? ''), howto: { task: String(reply.task ?? ''), steps: (reply.steps ?? []).map(String), ...(point ? { point } : {}) } }
           : reply.kind === 'event' && reply.event
             ? { role: 'assistant', text: String(reply.text ?? ''), event: { summary: String(reply.event.summary), start: String(reply.event.start), end: String(reply.event.end), ...(reply.event.location ? { location: String(reply.event.location) } : {}), ...(reply.event.description ? { description: String(reply.event.description) } : {}) } }
-            : { role: 'assistant', text: String(reply.text ?? '') || S.refused });
+            : reply.kind === 'pdf' && reply.pdf
+              ? { role: 'assistant', text: String(reply.text ?? ''), pdf: { title: String(reply.pdf.title).slice(0, 120), html: String(reply.pdf.html).slice(0, core.MAX_PDF_HTML) } }
+              : { role: 'assistant', text: String(reply.text ?? '') || S.refused });
         c.pending = false;
         if (shot && point) previews.set(`${id}:${c.messages.length - 1}`, shot.url);
       });
@@ -378,6 +380,20 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       if (!d || !Number.isInteger(d.index)) return;
       if (d.choice === 'live') return window.open('../download/', '_blank', 'noopener'); // the live guide needs the desktop app: the site's download page
       if (d.choice === 'written') { update(str(d.id, 64), (c) => { const m = c.messages[d.index]; if (m?.howto) m.choice = 'written'; }); changed(d.id); }
+    },
+    // A document the AI wrote: the browser's print window saves it as a PDF. Drawn in a hidden frame where nothing runs.
+    'pdf:save': async (d) => {
+      const id = str(d?.id, 64), doc = conversations().find((c) => c.id === id)?.messages[d?.index]?.pdf;
+      if (!doc) return { ok: false };
+      const f = document.createElement('iframe');
+      f.setAttribute('sandbox', 'allow-same-origin allow-modals'); // same origin so this page can print it; no scripts
+      f.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
+      f.srcdoc = core.pdfDocument(doc.title, doc.html);
+      await new Promise((r) => { f.onload = r; document.body.append(f); });
+      const title = document.title;
+      document.title = doc.title; // the file name the print window suggests
+      try { f.contentWindow.print(); } finally { document.title = title; setTimeout(() => f.remove(), 1000); }
+      return { ok: true };
     },
     // The user's answer to an event the AI drafted: only "add" creates it, on the server.
     'chat:event': async (d) => {

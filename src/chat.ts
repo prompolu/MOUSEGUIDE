@@ -6,7 +6,7 @@ import type { TaskStatus } from './guide';
 import { t } from './i18n';
 import * as privacy from './privacy';
 import * as store from './store';
-import { apiWindow, Attachment, ChatMsg, errorKey, settleAfterRestart, Skill, skillsFor } from './core';
+import { apiWindow, Attachment, ChatMsg, errorKey, MAX_PDF_HTML, settleAfterRestart, Skill, skillsFor } from './core';
 import type { AgentState } from './agent';
 
 // Chat conversations, kept only on this computer inside the encrypted settings file. Screenshots the user
@@ -109,7 +109,9 @@ export async function send(id: string | null, text: string, share: boolean, ui: 
         ? { role: 'assistant', text: reply.text, howto: { task: reply.task, steps: reply.steps } }
         : reply.kind === 'event'
           ? { role: 'assistant', text: reply.text, event: reply.event }
-          : { role: 'assistant', text: reply.text || t('refused') });
+          : reply.kind === 'pdf'
+            ? { role: 'assistant', text: reply.text, pdf: { title: String(reply.pdf.title).slice(0, 120), html: String(reply.pdf.html).slice(0, MAX_PDF_HTML) } }
+            : { role: 'assistant', text: reply.text || t('refused') });
       c.pending = false;
     });
   } catch (e) {

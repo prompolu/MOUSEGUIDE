@@ -337,6 +337,22 @@ test('a finished guide becomes a self-contained written how-to, with nothing fro
   assert.equal((doc.match(/<section>/g) ?? []).length, 2);
 });
 
+test('a document the AI wrote prints as a PDF: its own look kept, nothing in it can run or load', async () => {
+  const { pdfDocument, apiWindow, MAX_PDF_HTML } = await import('../src/core.ts');
+  const doc = pdfDocument('Letter <to> Ann', '<h1>Dear Ann</h1><style>h1{color:navy}</style><script>alert(1)</script><iframe src="https://x"></iframe><img src="https://evil.example/t.png"><META http-equiv="refresh" content="0;url=https://x">');
+  assert.match(doc, /<title>Letter &#60;to&#62; Ann<\/title>/);
+  assert.match(doc, /Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"/); // the outside image can't load
+  assert.match(doc, /<h1>Dear Ann<\/h1><style>h1\{color:navy\}<\/style>\n?<\/body>|<h1>Dear Ann<\/h1><style>h1\{color:navy\}<\/style>/);
+  assert.doesNotMatch(doc, /alert/); // a script's text is dropped too
+  assert.doesNotMatch(doc, /<script|<iframe|http-equiv="refresh"/i);
+  assert.doesNotMatch(doc, /evil\.example/); // outside images aren't even tried
+  assert.match(pdfDocument('t', '<img alt="logo" src="data:image/png;base64,QUJD">'), /<img alt="logo" src="data:image\/png;base64,QUJD">/);
+  assert.ok(pdfDocument('t', 'x'.repeat(MAX_PDF_HTML + 500)).length < MAX_PDF_HTML + 1000);
+  // a later question can refer to the document: it goes back to the AI with the conversation
+  const api = apiWindow([{ role: 'user', text: 'Write my letter' }, { role: 'assistant', text: 'Here it is.', pdf: { title: 'Letter', html: '<p>Dear Ann</p>' } }, { role: 'user', text: 'Sign it Bob' }]);
+  assert.equal(api[1].text, 'Here it is.\n[PDF "Letter"]\n<p>Dear Ann</p>');
+});
+
 test('a task guided three times is offered to the coding agent', async () => {
   const { countDone, toAutomate, taskKey } = await import('../src/core.ts');
   let done = countDone(countDone(undefined, 'Rename my photos'), 'rename my photos');

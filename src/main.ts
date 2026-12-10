@@ -14,6 +14,7 @@ import * as coder from './coder';
 import { cleanMcpServers, Mode, MODES } from './agent';
 import { runTask, sendControl, TaskStatus } from './guide';
 import { Language, setLanguage, strings, t } from './i18n';
+import { makePdf } from './pdf';
 import * as privacy from './privacy';
 import * as store from './store';
 
@@ -636,6 +637,17 @@ ipcMain.handle('guide:export', async (e, task) => {
   const r = await dialog.showSaveDialog(mainWin, { defaultPath: path.join(app.getPath('documents'), `${name}.html`), filters: [{ name: 'HTML', extensions: ['html'] }] });
   if (r.canceled || !r.filePath) return { ok: false };
   await writeFile(r.filePath, guideDocument(lastGuide.task, lastGuide.steps, { lang: t('lang'), step: t('docStep'), made: t('docMade') }));
+  shell.showItemInFolder(r.filePath);
+  return { ok: true };
+});
+// A document the AI wrote in the chat, saved where the user picks. Read from the stored conversation, never the page.
+ipcMain.handle('pdf:save', async (e, d) => {
+  const doc = from(e, mainWin) && mainWin && Number.isInteger(d?.index) ? (await chat.get(str(d.id, 64)))?.messages[d.index]?.pdf : null;
+  if (!doc || !mainWin) return { ok: false };
+  const name = doc.title.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 80) || 'MouseGuide';
+  const r = await dialog.showSaveDialog(mainWin, { defaultPath: path.join(app.getPath('documents'), `${name}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+  if (r.canceled || !r.filePath) return { ok: false };
+  await writeFile(r.filePath, await makePdf(doc.title, doc.html));
   shell.showItemInFolder(r.filePath);
   return { ok: true };
 });

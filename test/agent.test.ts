@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  answer, applyEdit, browserAllows, browserUrl, cleanMcpServers, compact, mcpToolName, newLive, stop, storable, undo, userTurn, decide, dangerous, fileTool, forServer, globRegex, newState, numbered, parseSkill, relPath, remember, runTurn,
+  answer, applyEdit, browserAllows, browserUrl, cleanMcpServers, compact, contextFor, mcpToolName, newLive, stop, storable, undo, userTurn, decide, dangerous, fileTool, forServer, globRegex, newState, numbered, parseSkill, relPath, remember, runTurn,
   type AgentState, type Call, type Fs, type Host, type StepReply,
 } from '../src/agent.ts';
 
@@ -271,6 +271,35 @@ test('a user turn: /init expands, skills load, files change, undo puts them back
   assert.deepEqual(await undo(live2, fs2), ['x.txt']);
   assert.equal(fs2.files['x.txt'], 'X');
   assert.match((live2.state.messages.at(-1) as { text: string }).text, /could not be put back: locked\.txt/);
+});
+
+test('CreatePDF: a new .pdf in the project, asked about like an edit, never over a file; undo removes it', async () => {
+  const none = { edits: false, commands: [], tools: [] };
+  assert.equal(decide('ask', call('CreatePDF', { path: 'a.pdf', html: 'x' }), none), 'ask');
+  assert.equal(decide('plan', call('CreatePDF', { path: 'a.pdf', html: 'x' }), none), 'block');
+  const live = newLive(newState('edits'));
+  const made: string[][] = [];
+  const w = { ...ws({ 'old.pdf': '%PDF-1.4' }), pdf: async (rel: string, title: string, html: string) => { made.push([rel, title, html]); w.fs.files[rel] = '%PDF-1.4 new'; } };
+  let tools: string[] = [];
+  const steps: StepReply[] = [
+    { message: { text: '', calls: [call('CreatePDF', { path: 'report/q1.pdf', html: '<h1>Q1</h1>' }, '1'), call('CreatePDF', { path: 'old.pdf', html: 'x' }, '2'),
+      call('CreatePDF', { path: '../x.pdf', html: 'x' }, '3'), call('CreatePDF', { path: 'notes.txt', html: 'x' }, '4')] } },
+    { message: { text: 'Done.' } },
+  ];
+  await userTurn(live, 'make the report', { ws: w, userSkills: [], errorText: String, save: () => undefined,
+    step: async (_m: unknown, t: { name: string }[]) => { tools = t.map((x) => x.name); return steps.shift()!; } } as never);
+  assert.ok(tools.includes('CreatePDF'));
+  const out = (live.state.messages[2] as { results: { output: string }[] }).results.map((r) => r.output);
+  assert.equal(out[0], 'Created report/q1.pdf.');
+  assert.match(out[1], /old\.pdf already exists/);
+  assert.match(out[2], /ending in \.pdf/);
+  assert.match(out[3], /ending in \.pdf/);
+  assert.deepEqual(made, [['report/q1.pdf', 'q1', '<h1>Q1</h1>']]);
+  assert.deepEqual(await undo(live, w.fs), ['report/q1.pdf']);
+  assert.deepEqual(w.fs.files, { 'old.pdf': '%PDF-1.4' });
+  // without a PDF maker (the website), the tool isn't offered at all
+  const { tools: webTools } = await contextFor(ws({}) as never, 'ask', []);
+  assert.ok(!webTools.some((t) => t.name === 'CreatePDF'));
 });
 
 test('/skill-name sends that skill\'s full text with the message, so any model follows it', async () => {

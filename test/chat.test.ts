@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatReplyFromGemini, chatStep, checkChat, checkEvent, geminiChatRequest, howto } from '../supabase/functions/guide/chat.ts';
+import { chatReplyFromGemini, chatStep, checkChat, checkEvent, forApp, geminiChatRequest, howto, openaiChatTools } from '../supabase/functions/guide/chat.ts';
 
 const u = (text: string, image?: string) => ({ role: 'user', text, ...(image ? { image } : {}) });
 const a = (text: string) => ({ role: 'assistant', text });
@@ -55,7 +55,7 @@ test('attachments and skills: types, sizes, counts and only on user messages', (
   assert.ok(req.tools[0].functionDeclarations.some((d: any) => d.name === 'drive_read'));
   assert.ok(!geminiChatRequest([{ role: 'user', text: 'x' }], 'sys').tools[0].functionDeclarations.some((d: any) => d.name === 'drive_read'));
   const names = (r: any) => r.tools[0].functionDeclarations.map((d: any) => d.name);
-  assert.deepEqual(names(geminiChatRequest([{ role: 'user', text: 'news?' }], 'sys', false, true)), ['offer_guide', 'web_search']);
+  assert.deepEqual(names(geminiChatRequest([{ role: 'user', text: 'news?' }], 'sys', false, true)), ['offer_guide', 'make_pdf', 'web_search']);
   assert.ok(!names(geminiChatRequest([{ role: 'user', text: 'x' }], 'sys')).includes('web_search'));
 });
 
@@ -73,6 +73,15 @@ test('events: sane times only; tool calls vs final replies', () => {
   assert.ok('calls' in search && search.calls[0].name === 'web_search'); // the server runs it, then asks again
   const step2 = chatStep(parts([{ functionCall: { name: 'propose_event', args: { summary: 'Gym', start: '2026-12-01T18:00:00Z', end: '2026-12-01T19:00:00Z', intro: 'Here it is' } } }]));
   assert.deepEqual('reply' in step2 && step2.reply, { kind: 'event', text: 'Here it is', event: { summary: 'Gym', start: '2026-12-01T18:00:00Z', end: '2026-12-01T19:00:00Z' } });
+  const doc = chatStep(parts([{ functionCall: { name: 'make_pdf', args: { title: ' My CV ', html: '<h1>Ann</h1>', intro: 'Your CV:' } } }]));
+  assert.deepEqual('reply' in doc && doc.reply, { kind: 'pdf', text: 'Your CV:', pdf: { title: 'My CV', html: '<h1>Ann</h1>' } });
+  const empty = chatStep(parts([{ text: 'Sorry' }, { functionCall: { name: 'make_pdf', args: { title: 'x', html: '  ' } } }]));
+  assert.deepEqual('reply' in empty && empty.reply, { kind: 'answer', text: 'Sorry' }); // nothing to save: just the words
+  assert.ok(geminiChatRequest([{ role: 'user', text: 'hi' }], 's').tools[0].functionDeclarations.some((t) => t.name === 'make_pdf'));
+  assert.ok(openaiChatTools(false, false).some((t) => t.function.name === 'make_pdf')); // the fallback model can make one too
+  const cv = { kind: 'pdf' as const, text: 'Your CV:', pdf: { title: 'My CV', html: '<style>h1{color:red}</style><h1>Ann &amp; Bo</h1><ul><li>Cook</li><li>Driver</li></ul>' } };
+  assert.deepEqual(forApp(cv, true), cv);
+  assert.deepEqual(forApp(cv, false), { kind: 'answer', text: 'Your CV:\n\n**My CV**\n\nAnn & Bo\n- Cook\n- Driver' }); // older apps: the text, readable
   const step3 = chatStep(parts([{ functionCall: { name: 'delete_everything', args: {} } }, { text: 'ok' }]));
   assert.deepEqual('reply' in step3 && step3.reply, { kind: 'answer', text: 'ok' }); // unknown tools are ignored, never run
 });
@@ -80,8 +89,8 @@ test('events: sane times only; tool calls vs final replies', () => {
 test('Nemotron (Gemini overloaded) reads like Gemini: a guide offer, a tool call to run, or an answer', async () => {
   const { asGemini, chatStep, openaiChatTools } = await import('../supabase/functions/guide/chat.ts');
   const call = (name: string, args: string) => ({ choices: [{ message: { content: 'Sure.', tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: args } }] } }] });
-  assert.deepEqual(openaiChatTools(false, true).map((t) => t.function.name), ['offer_guide', 'web_search']);
-  assert.equal(openaiChatTools(true, true).length, 6);
+  assert.deepEqual(openaiChatTools(false, true).map((t) => t.function.name), ['offer_guide', 'make_pdf', 'web_search']);
+  assert.equal(openaiChatTools(true, true).length, 7);
   const guide = chatStep(asGemini(call('offer_guide', '{"task":"Dark mode","steps":["Open View","Tick Dark"],"intro":"Here is how."}')));
   assert.deepEqual('reply' in guide && guide.reply, { kind: 'howto', task: 'Dark mode', steps: ['Open View', 'Tick Dark'], text: 'Here is how.' });
   const search = chatStep(asGemini(call('web_search', '{"query":"news"}')));

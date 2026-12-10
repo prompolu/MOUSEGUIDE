@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as backend from './backend';
 import * as browser from './browser';
+import { makePdf } from './pdf';
 import * as chat from './chat';
 import { errorKey, type Skill } from './core';
 import { t } from './i18n';
@@ -115,6 +116,7 @@ function workspace(root: string): Workspace {
     mcp: { names: () => hub.status().connected, tools: () => hub.tools(), call: (n, i) => hub.call(n, i) },
     prepare: async () => hub.sync(cleanMcpServers(await store.get('mcpServers')) ?? {}),
     browser: (input) => browser.act(root, input),
+    pdf: async (rel, title, html) => diskFs(root).write(rel, await makePdf(title, html)),
   };
 }
 
