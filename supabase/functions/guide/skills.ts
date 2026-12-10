@@ -5,7 +5,7 @@
 // function itself; change SKILLS_REF and redeploy after changing a skill (and running skills/build-index.mjs).
 import { NO_TOOLS } from './chat.ts';
 
-export const SKILLS_REF = 'a9a00b200bb2de7da77820af744cc8d7c8c63042';
+export const SKILLS_REF = '368fd0702fc797b4abae6ac67d25dd6b06d7a8aa';
 const BASE = `https://raw.githubusercontent.com/prompolu/MOUSEGUIDE/${SKILLS_REF}/skills/`;
 const MAX_SKILLS = 2;
 const CANDIDATES = 20;
