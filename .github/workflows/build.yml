@@ -291,13 +291,11 @@ jobs:
       # signs "<file name> <SHA-256>" here, with the same key that signs the Mac app, and checks the signature.
       - name: Sign the Windows installer for the in-app updater
         shell: bash
-        env:
-          SUPABASE_URL: ${{ vars.MOUSEGUIDE_SUPABASE_URL }}
         run: |
           set -euo pipefail
           umask 077
-          FN="$SUPABASE_URL/functions/v1/signing-key"
-          case "$FN" in https://*.supabase.co/functions/v1/signing-key) ;; *) echo "::error::MOUSEGUIDE_SUPABASE_URL is not set"; exit 1 ;; esac
+          FN="$(jq -r .supabaseUrl mouseguide.config.json)/functions/v1/signing-key" # the same server the app uses, as for the Mac key
+          case "$FN" in https://*.supabase.co/functions/v1/signing-key) ;; *) echo "::error::No Supabase URL in mouseguide.config.json"; exit 1 ;; esac
           exes=(installers/MouseGuide*Setup*.exe)
           [ "${#exes[@]}" = 1 ] && [ -f "${exes[0]}" ] || { echo "::error::Expected one Windows installer"; exit 1; }
           ver=$(basename "${exes[0]}" | sed -nE 's/^MouseGuide[ .]Setup[ .]([0-9]+\.[0-9]+\.[0-9]+)\.exe$/\1/p')
