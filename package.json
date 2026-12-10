@@ -15,7 +15,7 @@
     "dist:mac": "npm run build && electron-builder --mac --publish never"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.119.2",
+    "@supabase/supabase-js": "2.120.0",
     "uiohook-napi": "1.5.5"
   },
   "devDependencies": {
