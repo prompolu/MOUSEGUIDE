@@ -56,9 +56,11 @@ export async function set(key: string, value: unknown): Promise<void> {
   return writing;
 }
 
-// Forget everything on this computer (account deletion).
+// Forget everything of this account on this computer (account deletion).
 export async function reset(): Promise<void> {
   await writing;
+  const others = Object.entries(await all()).filter(([k]) => k.startsWith('account:')); // other accounts used here (chat.ts)
   cache = Promise.resolve({});
   await fs.rm(file(), { force: true });
+  for (const [k, v] of others) await set(k, v);
 }

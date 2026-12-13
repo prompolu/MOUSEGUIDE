@@ -8,8 +8,10 @@ import * as privacy from './privacy';
 import * as store from './store';
 import { apiWindow, Attachment, ChatMsg, errorKey, MAX_PDF_HTML, settleAfterRestart, Skill, skillsFor } from './core';
 import type { AgentState } from './agent';
+import { syncChats, type SyncState } from './sync';
 
-// Chat conversations, kept only on this computer inside the encrypted settings file. Screenshots the user
+// Chat conversations, kept on this computer inside the encrypted settings file, and on the server for the user's other
+// devices only once they turned that on (sync.ts). Screenshots the user
 // shares go to the AI with their message and are never stored: only a "shared" flag is.
 export interface Conversation {
   id: string;
@@ -30,27 +32,70 @@ const MAX_CONVERSATIONS = 50;
 
 export const list = async () => (await store.get<Conversation[]>(KEY)) ?? [];
 export const get = async (id: string) => (await list()).find((c) => c.id === id) ?? null;
-export const clear = () => store.set(KEY, []);
+
+let onChange = () => {};
+export const whenChanged = (fn: () => void) => { onChange = fn; };
 
 let lock: Promise<unknown> = Promise.resolve();
-// Read-modify-write of one conversation, one at a time, so a reply and a guide result can't overwrite each other.
+// Read-modify-write of the list, one at a time, so a reply, a guide result and a sync can't overwrite each other.
+function locked<T>(fn: () => Promise<T>): Promise<T> {
+  const run = lock.then(fn);
+  lock = run.catch(() => undefined);
+  return run;
+}
+
+export const clear = () => locked(async () => {
+  await store.set(KEY, []);
+  const s = await store.get<SyncState>('sync');
+  if (s?.on) await store.set('sync', { ...s, seen: {}, clear: Date.now() }); // on the other devices too, at the next exchange
+  onChange();
+});
+
+// Each account has its own things on this computer: another one signing in doesn't see, use or sync the last one's,
+// which wait here, encrypted, until that account is back. What was here before this belongs to the first that signs in.
+const OWN = [KEY, 'sync', 'userGeminiKey', 'skills', 'mcpServers', 'guidesDone'];
+export const forAccount = (uid: string) => locked(async () => {
+  const owner = await store.get<string>('owner');
+  if (owner === uid) return;
+  if (owner) await store.set(`account:${owner}`, Object.fromEntries(await Promise.all(OWN.map(async (k) => [k, await store.get(k)]))));
+  const mine = await store.get<Record<string, unknown>>(`account:${uid}`);
+  if (owner || mine) {
+    for (const k of OWN) await store.set(k, k === KEY ? settled((mine?.[k] as Conversation[]) ?? []) : mine?.[k]);
+    await store.set(`account:${uid}`, undefined);
+  }
+  await store.set('owner', uid);
+});
+
+// One exchange with the server (sync.ts). Resolves to whether anything changed here.
+export const sync = (running: (id: string) => boolean, replaced: (id: string) => void) => syncChats<Conversation>({
+  uid: async () => { const uid = await backend.userId(); if (uid) await forAccount(uid); return uid; },
+  rpc: backend.syncChats,
+  read: async () => ({ chats: await list(), state: await store.get<SyncState>('sync') }),
+  write: (fn) => locked(async () => {
+    const chats = await list(), state = await store.get<SyncState>('sync'), next = fn(chats, state);
+    if (next.chats !== chats) await store.set(KEY, next.chats);
+    if (next.state !== state) await store.set('sync', next.state);
+  }),
+  running, replaced, newId: randomUUID,
+});
+
 export function update(id: string, fn: (c: Conversation) => void): Promise<Conversation | null> {
-  const run = lock.then(async () => {
+  return locked(async () => {
     const all = await list();
     const c = all.find((x) => x.id === id);
     if (!c) return null;
     fn(c);
     c.updated = new Date().toISOString();
     await store.set(KEY, [c, ...all.filter((x) => x.id !== id)].slice(0, MAX_CONVERSATIONS));
+    onChange();
     return c;
   });
-  lock = run.catch(() => undefined);
-  return run;
 }
 
+const settled = (all: Conversation[]) => all.map((c) => settleAfterRestart(c, t(errorKey('network'))));
 export async function resetPending() {
   const all = await list();
-  if (all.some((c) => c.pending || c.agent?.pending || c.messages.some((m) => m.guide === 'running'))) await store.set(KEY, all.map((c) => settleAfterRestart(c, t(errorKey('network')))));
+  if (all.some((c) => c.pending || c.agent?.pending || c.messages.some((m) => m.guide === 'running'))) await store.set(KEY, settled(all));
 }
 
 export interface ChatUi {
@@ -61,7 +106,8 @@ export interface ChatUi {
 
 export async function create(title: string, extra: Partial<Conversation> = {}): Promise<string> {
   const c: Conversation = { id: randomUUID(), title: title.slice(0, 80), updated: new Date().toISOString(), messages: [], ...extra };
-  await store.set(KEY, [c, ...(await list())].slice(0, MAX_CONVERSATIONS));
+  await locked(async () => store.set(KEY, [c, ...(await list())].slice(0, MAX_CONVERSATIONS)));
+  onChange();
   return c.id;
 }
 

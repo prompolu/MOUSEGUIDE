@@ -1,33 +1,8 @@
 // Runs the real migration in an in-memory Postgres to check the daily limit and step cap.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-
-const dir = new URL('../supabase/migrations/', import.meta.url);
-const migrations = readdirSync(dir).sort().map((f) => readFileSync(new URL(f, dir), 'utf8'));
-const ALICE = '00000000-0000-0000-0000-00000000000a';
-const BOB = '00000000-0000-0000-0000-00000000000b';
-
-async function db() {
-  const pg = new PGlite({ extensions: { pgcrypto } });
-  // Just enough of Supabase's own schema for the migration to run.
-  await pg.exec(`
-    create role anon; create role authenticated; create role service_role;
-    -- Supabase's defaults: every new table in public is fully granted to the API roles.
-    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-    create schema vault;
-    create table vault.decrypted_secrets (name text, decrypted_secret text);
-    insert into vault.decrypted_secrets values ('GEMINI_API_KEY', 'test-key'), ('OTHER', 'nope');
-    create schema extensions; create extension pgcrypto schema extensions;
-    create schema auth; create table auth.users (id uuid primary key, email text, created_at timestamptz not null default now(), email_confirmed_at timestamptz, last_sign_in_at timestamptz);
-    create function auth.uid() returns uuid language sql as 'select null::uuid';
-    insert into auth.users values ('${ALICE}'), ('${BOB}');
-  `);
-  for (const m of migrations) await pg.exec(m);
-  return pg;
-}
+import { ALICE, BOB, db } from './db.ts';
 
 const start = async (pg: PGlite, user: string) =>
   (await pg.query<{ id: string | null }>('select public.start_task($1) as id', [user])).rows[0].id;
@@ -259,6 +234,8 @@ test('my_usage shows only the signed-in user: plan, both windows with when they 
   const freeAt = new Date(u.window.free_at).getTime() - Date.now();
   assert.ok(freeAt > 3.9 * 3600e3 && freeAt <= 4 * 3600e3, String(freeAt)); // over the limit: frees up in ~4 hours
   assert.deepEqual([u.week.used, u.week.limit, u.week.free_at], [100_100, 500_000, null]);
+  const nextAt = new Date(u.week.next_at).getTime() - Date.now();
+  assert.ok(nextAt > 6.9 * 864e5 && nextAt <= 7 * 864e5, String(nextAt)); // under the limit: says when that use turns 7 days old
   assert.deepEqual(u.questions, { used: 1, limit: 20, free_at: null });
   assert.equal(u.today.chat, 1200); // older apps still find their fields
   assert.equal(u.budget, 1_000_000);

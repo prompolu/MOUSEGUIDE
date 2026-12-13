@@ -27,6 +27,7 @@ const site = http.createServer((req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
+let syncDb = null; // once set, conversations sync through the real database functions (test/db.ts)
 const XSS = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script> <a href="javascript:window.__xss=3">a</a>';
 const sent = [];
 let chatN = 0, emailConfirmed = true, familyLinked = false;
@@ -46,10 +47,15 @@ async function mockServer(route) {
   if (u.pathname === '/auth/v1/settings') return json(200, { external: {} });
   if (u.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
   if (u.pathname.startsWith('/rest/v1/profiles')) return json(200, profileRow);
+  if (syncDb && u.pathname === '/rest/v1/rpc/sync_chats') {
+    const a = JSON.parse(req.postData());
+    return json(200, (await syncDb.query('select public.sync_chats($1, $2, $3, $4) as v', [a.p_on, a.p_since, a.p_clear, JSON.stringify(a.p_changes)])).rows[0].v);
+  }
+  if (syncDb && u.pathname === '/rest/v1/rpc/set_chat_sync') return json(200, (await syncDb.query('select public.set_chat_sync($1) as v', [JSON.parse(req.postData()).p_on])).rows[0].v);
   if (u.pathname === '/rest/v1/rpc/family_list') return json(200, { helpers: [], helping: familyLinked ? [{ id: 'p1', name: 'Mum' }] : [] });
   if (u.pathname === '/rest/v1/rpc/family_join') { const ok = JSON.parse(req.postData()).p_code === 'K7QM 4XPA'; familyLinked ||= ok; return json(200, ok ? 'Mum' : null); }
   if (u.pathname === '/rest/v1/rpc/family_send') return json(200, true);
-  if (u.pathname === '/rest/v1/rpc/my_usage') return json(200, { plan: 'free', questions: { used: 7, limit: 20, free_at: null }, window: { used: 100000, limit: 100000, free_at: new Date(Date.now() + 36e5).toISOString() }, week: { used: 200000, limit: 500000, free_at: null }, days: usageDays });
+  if (u.pathname === '/rest/v1/rpc/my_usage') return json(200, { plan: 'free', questions: { used: 7, limit: 20, free_at: null }, window: { used: 100000, limit: 100000, free_at: new Date(Date.now() + 36e5).toISOString() }, week: { used: 200000, limit: 500000, free_at: null , next_at: new Date(Date.now() + 2 * 864e5).toISOString()}, days: usageDays });
   if (u.pathname === '/rest/v1/rpc/update_my_profile') {
     const { p } = JSON.parse(req.postData());
     for (const k of Object.keys(p)) profileRow[k] = p[k] === '' ? null : p[k];
@@ -309,8 +315,7 @@ async function mockServer(route) {
   await page.click('#thread .event .link');
   check('"Open in Google Calendar" opens the event', (await page.evaluate(() => window.__opened.splice(0)))[0] === 'https://www.google.com/calendar/event?eid=abc');
 
-  // ---------- a document the AI wrote: a preview, and "Save as PDF" through the browser's print window ----------
-  await page.evaluate(() => { window.__frames = []; new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.tagName === 'IFRAME' && n.parentNode === document.body) window.__frames.push({ sandbox: n.getAttribute('sandbox'), doc: n.srcdoc, title: document.title }); }))).observe(document.body, { childList: true }); });
+  // ---------- a document the AI wrote: a preview, and "Save as PDF" as a real file ----------
   await page.fill('#question', 'PDF-TEST make my CV');
   await page.press('#question', 'Enter');
   await page.waitForSelector('#thread .pdf .pdfSave');
@@ -326,13 +331,33 @@ async function mockServer(route) {
   check('"View" opens the whole document over the app, sandboxed, with "Save as PDF" beside it', /Cook, 20 years/.test(read) && await reader.getAttribute('sandbox') === '' && await page.isVisible('#pdfView .pdfSave'), read.slice(0, 120));
   await page.keyboard.press('Escape');
   await reader.waitFor({ state: 'detached' });
+  // The words of a PDF from web/pdf.js (up to 255 different letters): its letter codes, read through its own table.
+  const pdfWords = (file) => {
+    const map = Object.fromEntries([...file.matchAll(/<([0-9a-f]{2})> <([0-9a-f]{4})>/g)].map((m) => [m[1], String.fromCharCode(parseInt(m[2], 16))]));
+    return [...file.matchAll(/<([0-9a-f]+)> Tj/g)].map((m) => m[1].match(/../g).map((c) => map[c]).join('')).join('|');
+  };
+  await page.evaluate(() => {
+    window.__saved = []; window.__printed = 0;
+    new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.tagName === 'IFRAME' && n.parentNode === document.body && /allow-modals/.test(n.getAttribute('sandbox'))) window.__printed++; }))).observe(document.body, { childList: true });
+    window.showSaveFilePicker = async (o) => ({ createWritable: async () => ({ write: async (b) => { window.__saved.push({ name: o.suggestedName, file: new TextDecoder('latin1').decode(await b.arrayBuffer()) }); }, close: async () => {} }) });
+  });
   await page.click('#thread .pdf .pdfSave');
-  await page.waitForFunction(() => window.__frames.length > 0);
-  const printed = await page.evaluate(() => window.__frames[0]);
-  check('"Save as PDF" prints the document from a hidden frame with no scripts', printed.sandbox === 'allow-same-origin allow-modals' && printed.doc.includes('<h1>Ann Smith</h1>')
-    && printed.doc.includes("default-src 'none'") && !/<script/i.test(printed.doc), JSON.stringify({ ...printed, doc: printed.doc.length }));
+  await page.waitForFunction(() => window.__saved.length > 0);
+  const [pdfFile] = await page.evaluate(() => window.__saved);
+  check('"Save as PDF" asks where to save, and writes a real PDF there with its words in it', pdfFile.name === 'My CV.pdf' && pdfFile.file.startsWith('%PDF-') && pdfFile.file.includes('/Count 1/') && pdfWords(pdfFile.file) === 'Ann |Smith|Cook, |20 |years.', `${pdfFile.name} ${pdfFile.file.length} ${pdfWords(pdfFile.file)}`);
+  check('no print window, the layout frame is gone, and nothing in the document ran', !(await page.$('body > iframe')) && await page.evaluate(() => window.__printed === 0 && window.__xss === undefined));
+  await page.evaluate(() => { window.showSaveFilePicker = async () => { throw new DOMException('closed', 'AbortError'); }; });
+  await page.click('#thread .pdf .pdfSave');
+  await page.waitForTimeout(500);
+  check('closing the save window saves nothing', await page.evaluate(() => window.__saved.length === 1 && window.__printed === 0) && !(await page.$('#thread .pdf [role=alert]')));
+  await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+  const [got] = await Promise.all([page.waitForEvent('download'), page.click('#thread .pdf .pdfSave')]);
+  check('a browser without a save window downloads the same file', got.suggestedFilename() === 'My CV.pdf' && pdfWords(fs.readFileSync(await got.path(), 'latin1')) === 'Ann |Smith|Cook, |20 |years.');
+  await page.evaluate(() => { window.mgPdf = async () => { throw new Error('test: cannot draw'); }; });
+  await page.click('#thread .pdf .pdfSave');
+  await page.waitForFunction(() => window.__printed === 1);
   await page.waitForTimeout(1300);
-  check('the print frame is gone afterwards, and nothing in the document ran', !(await page.$('body > iframe')) && await page.evaluate(() => window.__xss === undefined));
+  check('only a browser that can\'t make the file gets the print window, with a word on what to choose there', /Save as PDF" as the printer/.test(await page.textContent('#thread .pdf')) && !(await page.$('body > iframe')));
 
   // ---------- the daily limit offers Pro, and can be put away ----------
   await page.fill('#question', 'LIMIT-TEST one more question');
@@ -437,8 +462,8 @@ async function mockServer(route) {
   await page.click('#usageRing');
   check('the rail\'s usage ring opens the usage page', await page.isVisible('#usageSection'));
   const win = await page.textContent('#usageWindow .usageDetail'), week = await page.textContent('#usageWeek .usageDetail');
-  check('usage: the 4-hour limit is reached and says when it frees up; the week is 40% used', win.startsWith('100% used · frees up at')
-    && (await page.getAttribute('#usageWindow .meter', 'aria-valuenow')) === '100' && week === '40% used' && (await page.getAttribute('#usageWeek .meter', 'aria-valuenow')) === '40', `${win} | ${week}`);
+  check('usage: the 4-hour limit is reached and says when it frees up; the week is 40% used and says when that starts to come back', win.startsWith('100% used · frees up at')
+    && (await page.getAttribute('#usageWindow .meter', 'aria-valuenow')) === '100' && /^40% used · starts to come back \w{3}/.test(week) && (await page.getAttribute('#usageWeek .meter', 'aria-valuenow')) === '40', `${win} | ${week}`);
   check('usage: today\'s free questions', (await page.textContent('#usageQuestions .usageDetail')) === '7 of 20' && (await page.getAttribute('#usageQuestions .meter', 'aria-valuenow')) === '35');
   check('the rail ring shows the limit closest to being reached', (await page.getAttribute('#usageRing', 'aria-label')).startsWith('100%'));
   const bars = await page.$$eval('#usageChart svg rect', (r) => ({ chat: r.filter((x) => x.classList.contains('s1')).length, guide: r.filter((x) => x.classList.contains('s2')).length }));
@@ -485,6 +510,63 @@ async function mockServer(route) {
   await page.waitForFunction(() => document.getElementById('email')?.textContent === 'Ana');
   const left = await page.evaluate(() => [localStorage.getItem('mg.conversations'), localStorage.getItem('mg.owner')]);
   check('another account signing in on this browser doesn\'t get the last one\'s conversations', !left[0]?.includes('How do I insert') && left[1] === '"u1"', JSON.stringify(left));
+
+  // ---------- the same conversations on two devices of one account ----------
+  {
+  const { ALICE, db } = await import('../db.ts');
+  const pg = await db();
+  await pg.exec(`create or replace function auth.uid() returns uuid language sql as 'select ''${ALICE}''::uuid'`);
+  syncDb = pg;
+  const copies = async () => (await pg.query('select data from public.chats')).rows.map((r) => r.data).join('\n');
+  const look = (p) => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // back to this tab
+  const ask = async (p, text) => {
+    await p.fill('#question', text); await p.press('#question', 'Enter');
+    await p.waitForFunction((t) => { const c = JSON.parse(localStorage.getItem('mg.conversations'))?.[0]; return c && !c.pending && c.messages.at(-1)?.role === 'assistant' && c.messages.at(-2)?.text === t; }, text);
+  };
+  const listed = (p, text) => p.waitForFunction((t) => document.getElementById('history')?.textContent.includes(t), text, { timeout: 8000 }).then(() => true, () => false);
+  await page.click('#chatNav'); await page.click('#new');
+  await ask(page, 'Made on device one');
+  await look(page);
+  await page.waitForSelector('#syncAsk');
+  await page.waitForTimeout(2500); // past the 2 seconds after a change
+  check('sync is asked first: nothing is kept on the server before the answer', (await copies()) === '');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: path.join(OUT, 'web-sync-ask.png') });
+  const two = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  await two.route(`${cfg.supabaseUrl}/**`, mockServer);
+  const other = await two.newPage();
+  other.on('pageerror', (e) => errors.push(e.message));
+  await other.goto(URL_);
+  await other.click('#ob1Next'); await other.click('#ob2Next');
+  await other.fill('#emailIn', 'web@example.com'); await other.fill('#passwordIn', 'correct-horse-battery9');
+  await other.check('#agree'); await other.click('#signIn');
+  await other.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
+  await ask(other, 'Made on device two');
+  await page.click('#syncYes');
+  await page.waitForFunction(() => !document.getElementById('syncAsk'));
+  await look(other);
+  check('turned on once, it is on for both: each device gets the other\'s conversations', await listed(other, 'Made on device one') && (await look(page), await listed(page, 'Made on device two')) && !(await other.$('#syncAsk')));
+  await other.locator('#history .conv', { hasText: 'Made on device one' }).click();
+  await other.waitForFunction(() => document.getElementById('thread').textContent.includes('Made on device one'));
+  await ask(other, 'Continued on device two');
+  await page.locator('#history .conv', { hasText: 'Made on device one' }).click();
+  await other.waitForTimeout(2500); await look(page);
+  check('a conversation continued on one device shows its new messages in the other, where it is open', await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Continued on device two'), null, { timeout: 8000 }).then(() => true, () => false));
+  check('and nothing is duplicated', (await page.locator('#history .conv').count()) === 2 && (await other.locator('#history .conv').count()) === 2);
+  await other.click('#account'); await other.click('#menuSettings'); await other.click('[data-cat="privacy"]');
+  await other.waitForTimeout(900);
+  await other.screenshot({ path: path.join(OUT, 'web-sync-settings.png') });
+  check('Settings → Privacy shows it on, and says clearing clears every device', await other.isChecked('#sync') && /all your devices/.test(await other.textContent('#historyLabel')));
+  await other.uncheck('#sync');
+  await other.waitForFunction(() => document.querySelector('label[for="sync"]') && !document.querySelector('#sync:disabled'));
+  check('turning it off deletes the server\'s copies and keeps the device\'s', (await copies()) === '' && (await other.evaluate(() => JSON.parse(localStorage.getItem('mg.conversations')).length)) === 2);
+  await other.check('#sync'); await other.waitForTimeout(500); await look(page); await page.waitForTimeout(1000);
+  check('on again: still no duplicates', (await page.locator('#history .conv').count()) === 2 && (await pg.query('select * from public.chats')).rows.length === 2);
+  await other.click('#clear');
+  await other.waitForTimeout(1000); await look(page);
+  check('"Clear history" on one device clears the other', await page.waitForFunction(() => !document.querySelector('#history .conv'), null, { timeout: 8000 }).then(() => true, () => false) && (await copies()) === '');
+  await two.close();
+  }
   await page.click('#account'); await page.click('#menuSettings');
 
   // ---------- deleting the account wipes this browser ----------

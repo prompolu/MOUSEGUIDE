@@ -15,8 +15,20 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   // ---------- this browser's storage (best effort: private windows may refuse it) ----------
   const ls = {
     get(k, fallback) { try { const v = localStorage.getItem(`mg.${k}`); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
-    set(k, v) { try { if (v === undefined) localStorage.removeItem(`mg.${k}`); else localStorage.setItem(`mg.${k}`, JSON.stringify(v)); } catch { /* full or blocked */ } },
+    set(k, v) { try { if (v === undefined) localStorage.removeItem(`mg.${k}`); else localStorage.setItem(`mg.${k}`, JSON.stringify(v)); return true; } catch { return false; /* full or blocked */ } },
   };
+
+  // The browser's print window, with "Save as PDF" among its printers. Drawn in a hidden frame where nothing runs.
+  async function printDocument(title, html) {
+    const f = document.createElement('iframe');
+    f.setAttribute('sandbox', 'allow-same-origin allow-modals'); // same origin so this page can print it; no scripts
+    f.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
+    f.srcdoc = html;
+    await new Promise((r) => { f.onload = r; document.body.append(f); });
+    const was = document.title;
+    document.title = title; // the file name the print window suggests
+    try { f.contentWindow.print(); } finally { document.title = was; setTimeout(() => f.remove(), 1000); }
+  }
 
   // ---------- text: the app's own, with the website's honest versions where they differ ----------
   const language = () => { const l = ls.get('language', 'auto'); return l === 'auto' ? (navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en') : l; };
@@ -61,7 +73,8 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
 
   // ---------- conversations, kept in this browser ----------
   const conversations = () => { const v = ls.get('conversations', []); return Array.isArray(v) ? v : []; };
-  const saveAll = (all) => ls.set('conversations', all.slice(0, MAX_CONVERSATIONS));
+  // A full storage gives up the oldest conversations, not the one just changed.
+  const saveAll = (all) => { all = all.slice(0, MAX_CONVERSATIONS); while (!ls.set('conversations', all) && all.length > 1) all = all.slice(0, -1); };
   const previews = new Map(); // "id:index" -> the shared screenshot shown under that answer (memory only, never stored)
   const listeners = [];
   const changed = (open) => listeners.forEach((fn) => fn({ open }));
@@ -72,8 +85,26 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     fn(c);
     c.updated = new Date().toISOString();
     saveAll([c, ...all.filter((x) => x.id !== id)]);
+    if (ls.get('sync')?.on) sync.soon();
     return c;
   }
+  // The same conversations on all the user's devices, if they turned that on (src/sync.ts, shared with the desktop
+  // app): when the page opens or comes back to the front, 2 seconds after a change here, and every minute in view.
+  const sync = window.mgSync.syncLoop(() => window.mgSync.syncChats({
+    uid: async () => (await sb.auth.getSession()).data.session?.user.id ?? null,
+    rpc: async (args) => { const { data, error } = await sb.rpc('sync_chats', args); if (error) throw new Error(error.message); return data; },
+    read: async () => ({ chats: conversations(), state: ls.get('sync') }),
+    write: async (fn) => {
+      const chats = conversations(), state = ls.get('sync'), next = fn(chats, state);
+      if (next.chats !== chats) saveAll(next.chats);
+      if (next.state !== state) ls.set('sync', next.state);
+    },
+    running: (id) => !!lives.get(id)?.running || timers.has(id),
+    replaced: (id) => { lives.delete(id); for (const k of previews.keys()) if (k.startsWith(`${id}:`)) previews.delete(k); },
+    newId: () => crypto.randomUUID(),
+  }), () => changed());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync.run(); });
+  setInterval(() => { if (!document.hidden && ls.get('sync')?.on) sync.run(); }, 60_000);
 
   // ---------- one screenshot, chosen by the user ----------
   let picked = null; // { data: base64 JPEG, url: data URL } waiting for the next message
@@ -359,6 +390,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         mcpServers: {},
         perms: { screen: true, input: true },
         providers: await loadProviders(),
+        sync: e ? ls.get('sync')?.on : undefined, // null: not asked yet; undefined: not known
         billingEnabled: e ? (billingOn ??= await call('billing', { action: 'status' }).then((r) => r?.enabled === true, () => false)) : false,
         ownKey: !!ls.get('geminiKey', ''),
         update: null,
@@ -381,18 +413,27 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       if (d.choice === 'live') return window.open('../download/', '_blank', 'noopener'); // the live guide needs the desktop app: the site's download page
       if (d.choice === 'written') { update(str(d.id, 64), (c) => { const m = c.messages[d.index]; if (m?.howto) m.choice = 'written'; }); changed(d.id); }
     },
-    // A document the AI wrote: the browser's print window saves it as a PDF. Drawn in a hidden frame where nothing runs.
+    // A document the AI wrote, saved as a PDF: where the user picks (Chrome, Edge), else the browser's own download. If
+    // this browser can't make the file (pdf.js), its print window can.
     'pdf:save': async (d) => {
       const id = str(d?.id, 64), doc = conversations().find((c) => c.id === id)?.messages[d?.index]?.pdf;
       if (!doc) return { ok: false };
-      const f = document.createElement('iframe');
-      f.setAttribute('sandbox', 'allow-same-origin allow-modals'); // same origin so this page can print it; no scripts
-      f.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
-      f.srcdoc = core.pdfDocument(doc.title, doc.html);
-      await new Promise((r) => { f.onload = r; document.body.append(f); });
-      const title = document.title;
-      document.title = doc.title; // the file name the print window suggests
-      try { f.contentWindow.print(); } finally { document.title = title; setTimeout(() => f.remove(), 1000); }
+      const name = `${doc.title.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 80) || 'MouseGuide'}.pdf`, html = core.pdfDocument(doc.title, doc.html);
+      let file = null; // asked for first: the browser allows it only right after the click
+      if (window.showSaveFilePicker) {
+        try { file = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] }); }
+        catch (e) { if (e.name === 'AbortError') return { ok: false }; } // closed without choosing; anything else: a download
+      }
+      let pdf;
+      try { pdf = await window.mgPdf(doc.title, html); }
+      catch (e) { console.error('pdf', e); await file?.remove?.().catch(() => undefined); await printDocument(doc.title, html); return { ok: true, printed: true }; }
+      if (file) {
+        try { const w = await file.createWritable(); await w.write(pdf); await w.close(); return { ok: true }; }
+        catch (e) { console.error('pdf', e); return { ok: false, failed: true }; }
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(pdf); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
       return { ok: true };
     },
     // The user's answer to an event the AI drafted: only "add" creates it, on the server.
@@ -430,12 +471,18 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       } catch (e) { return { message: e.code === 'not_configured' ? S.connectorUnavailable : S.serverError }; }
     },
     'connector:disconnect': () => call('connectors', { action: 'disconnect' }).catch(() => {}),
-    'history:clear': () => { for (const l of lives.values()) agent.stop(l); ls.set('conversations', []); previews.clear(); lives.clear(); folders.clear(); },
+    'history:clear': () => {
+      for (const l of lives.values()) agent.stop(l);
+      ls.set('conversations', []); previews.clear(); lives.clear(); folders.clear();
+      const s = ls.get('sync');
+      if (s?.on) { ls.set('sync', { ...s, seen: {}, clear: Date.now() }); sync.run(); } // on the other devices too
+    },
     'onboarding:done': () => ls.set('onboarded', true),
     'link:open': open,
-    'settings:set': (d) => {
+    'settings:set': async (d) => {
       if (d?.key === 'language' && ['auto', 'en', 'fr'].includes(d.value)) { ls.set('language', d.value); location.reload(); return { ok: true }; }
       if (d?.key === 'theme' && ['system', 'light', 'dark'].includes(d.value)) { ls.set('theme', d.value); paintTheme(); return { ok: true }; }
+      if (d?.key === 'sync' && typeof d.value === 'boolean') { const ok = !(await sb.rpc('set_chat_sync', { p_on: d.value })).error; if (ok) await sync.run(); return { ok }; }
       if (d?.key === 'skills') { const k = core.cleanSkills(d.value); if (!k) return { ok: false }; ls.set('skills', k); return { ok: true }; }
       if (d?.key === 'geminiKey' && d.value === '') { ls.set('geminiKey', undefined); return { ok: true }; }
       if (d?.key === 'geminiKey' && core.isGeminiKey(d.value)) { ls.set('geminiKey', d.value); return { ok: true }; }
@@ -474,7 +521,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       }
       try { await call('account', { action: 'delete' }); } catch (e) { return { ok: false, message: e.code === 'network' ? S.network : S.serverError }; }
       await sb.auth.signOut({ scope: 'local' });
-      for (const k of ['conversations', 'geminiKey', 'onboarded', 'language', 'skills', 'sidebar', 'owner']) ls.set(k, undefined); // nothing of the account stays here
+      for (const k of ['conversations', 'geminiKey', 'onboarded', 'language', 'skills', 'sidebar', 'owner', 'sync']) ls.set(k, undefined); // nothing of the account stays here
       previews.clear();
       for (const l of lives.values()) agent.stop(l);
       lives.clear(); folders.clear(); nextFolder = null;
@@ -507,17 +554,20 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     }),
   });
 
+  let syncedFor;
   sb.auth.onAuthStateChange((_e, session) => {
     // A shared browser: another account signing in must not see the last one's chats, key or skills. The same account
     // signing back in keeps them. (Data saved before this check is adopted by the first account that signs in.)
     const uid = session?.user.id;
     if (uid && ls.get('owner', uid) !== uid) {
-      for (const k of ['conversations', 'geminiKey', 'skills']) ls.set(k, undefined);
+      for (const k of ['conversations', 'geminiKey', 'skills', 'sync']) ls.set(k, undefined);
       previews.clear();
       for (const l of lives.values()) agent.stop(l);
       lives.clear(); folders.clear(); nextFolder = null;
     }
     if (uid) ls.set('owner', uid);
+    if (uid && uid !== syncedFor) setTimeout(() => sync.run(), 0);
+    syncedFor = uid;
     setTimeout(() => changed(), 0); // sign-in from another tab, OAuth return, expiry
   });
 })();

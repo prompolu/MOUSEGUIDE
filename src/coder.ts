@@ -129,9 +129,9 @@ const errorText = (e: unknown) => t(errorKey(e instanceof backend.GuideError ? e
 export interface CoderUi { changed(id: string): void; done(id: string): void }
 
 // The screen sees the conversation as it is now, while the store gets a lighter copy at most once a second.
-export function view(c: chat.Conversation): chat.Conversation {
+export function view(c: chat.Conversation): chat.Conversation & { folderMissing?: boolean } {
   const l = live.get(c.id);
-  return l ? { ...c, agent: l.state, pending: l.running, error: l.error, draft: l.draft } : c;
+  return { ...c, ...(l ? { agent: l.state, pending: l.running, error: l.error, draft: l.draft } : {}), ...(c.agent && !c.folder ? { folderMissing: true } : {}) };
 }
 async function persist(id: string) {
   const l = live.get(id);
@@ -139,6 +139,9 @@ async function persist(id: string) {
   if (l) await chat.update(id, (c) => { c.agent = storable(l.state, 4000, 4000); c.error = l.error; c.draft = l.draft; c.pending = false; });
 }
 const timers = new Map<string, NodeJS.Timeout>();
+// For sync: not while the agent works in it (or its last second isn't stored yet); a newer version replaces what is in memory.
+export const atWork = (id: string) => !!live.get(id)?.running || timers.has(id);
+export const forget = (id: string) => { live.delete(id); };
 function deps(id: string, folder: string, ui: CoderUi, userSkills: Skill[]): TurnDeps {
   return {
     ws: workspace(folder),
@@ -159,10 +162,13 @@ async function liveFor(id: string) {
   return { l, folder: c.folder };
 }
 
-export async function pickFolder(win: BrowserWindow | null): Promise<string | null> {
+// id: a conversation from another device, which gets its folder on this one.
+export async function pickFolder(win: BrowserWindow | null, id?: string): Promise<string | null> {
   const opts = { properties: ['openDirectory' as const, 'createDirectory' as const] };
   const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-  return r.canceled ? null : r.filePaths[0] ?? null;
+  const folder = r.canceled ? null : r.filePaths[0] ?? null;
+  if (folder && id) await chat.update(id, (c) => { if (c.agent && !c.folder) c.folder = folder; });
+  return folder;
 }
 
 // A message in a Coding conversation (a new one needs its folder). The turn runs on; the id comes back right away.

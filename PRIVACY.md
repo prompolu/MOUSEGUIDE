@@ -1,19 +1,29 @@
 # MouseGuide privacy policy
 
-*Last updated: 29 November 2026*
+*Last updated: 13 December 2026*
 
 MouseGuide is a desktop assistant that answers questions and shows you, step by step, where to click on your own screen. This page explains what it collects, why, and what never leaves your computer.
 
 ## What stays on your computer
 
-- **Your conversations and guide history.** They're stored only on your computer, encrypted with your operating system's key store (Keychain on macOS, DPAPI on Windows). We never receive them.
+- **Your conversations and guide history.** They're stored on your computer, encrypted with your operating system's key store (Keychain on macOS, DPAPI on Windows). We keep a copy only if you turn on *Show my conversations on all my devices* (see below).
 - **Your private zones and settings,** encrypted in the same file.
 - **Your own Gemini key,** if you add one. It's encrypted in the same file and sent only with your own AI requests.
 - **What you type.** During a live guide, MouseGuide notices *that* a key was pressed (and whether it was Enter, Tab or a modifier) so it can tell when a step is done. It never records which keys you press.
 
+## Your conversations on all your devices (off until you turn it on)
+
+MouseGuide asks once whether you want the same conversations on every device you sign in to. If you say yes:
+
+- Your conversations, Coding ones included, are copied to MouseGuide's server (Supabase, EU region: Paris) and kept there with your account, so your other devices can show them. That is the text of your questions and the answers, documents the AI wrote for you, and in Coding what the agent read and did, with long outputs shortened.
+- Screenshots, the files you attach, and the folder and permissions you gave the Coding agent are never part of it.
+- The copies are encrypted on the way and on the server's disks, and only your account can read them through MouseGuide. They are not end-to-end encrypted: the people who run the server could technically read them. We don't, and MouseGuide's dashboard doesn't show them.
+- The newest 50 conversations are kept. *Clear history* deletes them on the server and on all your devices. Turning it off in *Settings → Privacy* deletes the server's copies; each device keeps its own.
+
 ## Attachments, skills and Google
 
 - **Attached files** (photos, PDFs, text files) go to Google Gemini with the message you attach them to, and aren't kept by MouseGuide: only their names stay in your conversation on your device. Photos are re-saved first, which removes hidden data such as their location.
+- **The web page open in MouseGuide's browser,** beside a chat (desktop app): its address, title and text go to Google Gemini with each message you send there, and aren't kept by MouseGuide. The line above the message box names the page, and its ✕ turns this off. What is typed in the page's fields isn't sent, nor the part of the address after the "?"; bank and password manager sites are never read.
 - **Skills** you write stay on your device and are sent with the messages they apply to.
 - **Google Calendar and Drive** (only if you connect them in Settings): MouseGuide's server keeps an encrypted Google access key for your account, readable only by the server, so it can read your calendar and Drive when you ask about them, and add an event only after you press "Add". What it reads goes to Google Gemini with your question and isn't kept. Disconnecting in Settings, or deleting your account, deletes that key and revokes MouseGuide's access at Google.
 
@@ -23,7 +33,7 @@ MouseGuide is a desktop assistant that answers questions and shows you, step by 
 - Changes to files and commands run on your computer, and by default only after you allow them.
 - **Web searches** go to Google (Gemini with Google Search); **web pages** the agent opens are fetched by our server.
 - **MCP servers** you add in Settings run on your computer and receive what the agent sends them; their settings, tokens included, stay encrypted on your computer.
-- Coding conversations are kept like your chats: on your device, with long outputs shortened.
+- Coding conversations are kept like your chats: on your device, with long outputs shortened, and on our server only if you turned on your conversations on all your devices.
 
 ## Your profile and usage
 
@@ -33,12 +43,12 @@ MouseGuide is a desktop assistant that answers questions and shows you, step by 
 
 ## What the people running MouseGuide can see
 
-A private dashboard, open only to MouseGuide's owner after a password plus Face ID or a PIN, shows totals and daily counts (sign-ups, active users, messages, guides, AI tokens used, error reports) and the latest accounts with their email address, plan, sign-up date and last day of activity. It never shows questions, answers or screenshots: MouseGuide doesn't keep them.
+A private dashboard, open only to MouseGuide's owner after a password plus Face ID or a PIN, shows totals and daily counts (sign-ups, active users, messages, guides, AI tokens used, error reports) and the latest accounts with their email address, plan, sign-up date and last day of activity. It never shows questions, answers, conversations or screenshots.
 
 ## The website version
 
 MouseGuide also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ (chat and written steps; no live guide). There:
-- Your **conversations, your sign-in session and your own Gemini key** (if you add one) are kept in that browser's storage on your device. They're not encrypted by your operating system the way the desktop app does it, so don't use the website on a shared computer you don't trust. *Settings → Clear history* removes the conversations; deleting your account removes everything.
+- Your **conversations, your sign-in session and your own Gemini key** (if you add one) are kept in that browser's storage on your device (your conversations also on our server, only if you turn that on). They're not encrypted by your operating system the way the desktop app does it, so don't use the website on a shared computer you don't trust. *Settings → Clear history* removes the conversations; deleting your account removes everything.
 - A **screenshot** is sent only when you pick one (a screen, window or tab in your browser's sharing dialog, or a photo on a phone). It isn't stored: it disappears when you close the page. Photos are re-encoded first, which removes their metadata (such as location).
 - The website has no password-field detection or private zones: only share what you'd want Google to see.
 
@@ -49,6 +59,8 @@ MouseGuide also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ 
 | Your email address and a password hash, or your Google / Apple identity | When you create an account | Supabase (our server host, EU region: Paris) | Yes, until you delete your account |
 | Your plan and usage counts (messages, guides, AI tokens and their cost) | Every guide and chat message | Supabase | Yes: counts only, no content |
 | Your profile: name, color, emoji, "About me", and a photo if you add one | When you save your profile | Supabase (photo in private storage) | Yes, until you change it or delete your account |
+| Your conversations, if you turned on *Show my conversations on all my devices* | After each change | Supabase (EU region: Paris) | Yes, until you clear your history, turn it off or delete your account |
+| The address, title and text of the page open in MouseGuide's browser | With each message in the chat beside it, until you turn it off | Our server, then Google Gemini | No |
 | Your profile name and "About me" | With each question | Google Gemini | See below |
 | Your question and the conversation so far | Each chat message | Our server, then Google Gemini | No |
 | In Coding: your message, and the files, search results and command output the agent reads | Each step of the Coding agent | Our server, then NVIDIA, DeepSeek (China) or Anthropic (web searches: Google) | No |
@@ -72,11 +84,12 @@ These checks happen on your computer. If MouseGuide can't run them (for example 
 - **Your account, plan and usage counts:** to provide the service you asked for (contract).
 - **Your profile:** because you chose to fill it in (consent); you can clear it or remove the photo at any time.
 - **Questions and screenshots:** to answer you and guide you, at your request (contract). They're forwarded to Google and not kept by MouseGuide.
+- **Conversations kept for your other devices:** because you turned it on (consent); you can turn it off at any time, which deletes them from our server.
 - **Error reports:** our legitimate interest in fixing bugs. They contain no screenshots, questions or answers.
 
 ## Your rights
 
-You can **delete your account** at any time in *Settings → Account → Delete my account*. This removes your account, plan, profile, photo and usage on our server, cancels any subscription, and erases MouseGuide's data on that computer. You can also ask us for a copy of your data, or to correct it, by opening an issue at https://github.com/prompolu/MOUSEGUIDE/issues. If you think we've misused your data, you can complain to your data protection authority (in France: the CNIL).
+You can **delete your account** at any time in *Settings → Account → Delete my account*. This removes your account, plan, profile, photo, usage and any conversations kept on our server, cancels any subscription, and erases MouseGuide's data on that computer. You can also ask us for a copy of your data, or to correct it, by opening an issue at https://github.com/prompolu/MOUSEGUIDE/issues. If you think we've misused your data, you can complain to your data protection authority (in France: the CNIL).
 
 ## Children
 

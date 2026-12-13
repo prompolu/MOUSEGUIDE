@@ -61,10 +61,17 @@ export const BROWSER_TOOL: ToolDef = {
     key: S('press: a key such as Enter, Tab, Escape, ArrowDown or Backspace.'),
   }, ['action']),
 };
+// The same words as in supabase/functions/guide/chat.ts.
+export const PDF_PARTS = `Design it with care; plain text is never enough.
+1. Plan first: who reads this, and what do they need from it? Put that at the top. One idea per section, headings that say something, short sentences, no filler. Use only facts you were given or know to be true: never invent figures, names, dates or quotes, and leave a blank such as [date] where one is missing.
+2. The app already styles headings, lists and tables. Pick the part that suits the content: <div class="doc-hero"><h1>Title</h1><p>one line about it</p></div> opens the document; <div class="doc-cards"> holding <div class="doc-card"><b>figure</b><span>label</span></div> for two to four key figures; a table to compare things; <ol class="doc-steps"> for steps in order; <div class="doc-note"> for the point to remember; <div class="doc-warn"> for a real risk; <div class="doc-cols"> holding two <div> for short content side by side; <span class="doc-tag"> for skills or labels; <mark> to highlight the words or figures that matter most.
+3. Hold back: one or two highlights of a few words per section, one or two boxes per page, no emoji, and only the parts that help. If everything stands out, nothing does.
+4. Color: one color that suits the subject, set with <style>:root{--doc:#1d4e89}</style> (a deep shade; without it the document is green). No other styles unless the user asks for a certain look.
+5. By kind: a report opens with its key figures and conclusion, then the detail, then what to do next. A CV has the name and role in the hero, then experience with results, skills as tags, on one page if it fits. A recipe or how-to has the facts in cards, what is needed as a list, then steps. A letter or other formal document stays sober: no hero, boxes, tags or highlights, just well-set text with the sender, date, greeting and signature.`;
 export const PDF_TOOL: ToolDef = {
   name: 'CreatePDF',
-  description: 'Creates a PDF file in the project folder from an HTML document you write (headings, paragraphs, lists, tables, a <style> block; A4 pages). For reports, letters, invoices, documentation. No scripts, and nothing is loaded from outside: images only as data: URLs. It won\'t replace an existing file: pick a new name.',
-  input_schema: obj({ path: S('The new file\'s path, relative to the project folder, ending in .pdf.'), html: S('The document: the inside of an HTML <body>.'), title: S('The document\'s title.') }, ['path', 'html']),
+  description: 'Creates a PDF file in the project folder from an HTML document you write (headings, paragraphs, lists, tables; A4 pages). For reports, letters, invoices, documentation. No scripts, and nothing is loaded from outside: images only as data: URLs. It won\'t replace an existing file: pick a new name.',
+  input_schema: obj({ path: S('The new file\'s path, relative to the project folder, ending in .pdf.'), html: S(`The document: the inside of an HTML <body>. ${PDF_PARTS}`), title: S('The document\'s title.') }, ['path', 'html']),
 };
 export const toolsFor = (shell: boolean, mcp: ToolDef[] = [], browser = false, pdf = false) => [...FILE_TOOLS, ...(shell ? [BASH_TOOL] : []), ...(browser ? [BROWSER_TOOL] : []), ...(pdf ? [PDF_TOOL] : []), ...AGENT_TOOLS, ...mcp];
 

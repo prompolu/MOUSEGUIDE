@@ -129,6 +129,14 @@ const OFFER_GUIDE = {
   },
 };
 
+// How to design a document, and the parts of the app's document style (PDF_STYLE in src/core.ts; the Coding agent's copy is in src/agent.ts). Apps
+// older than 0.17 show them as plain text blocks.
+export const PDF_PARTS = `Design it with care; plain text is never enough.
+1. Plan first: who reads this, and what do they need from it? Put that at the top. One idea per section, headings that say something, short sentences, no filler. Use only facts you were given or know to be true: never invent figures, names, dates or quotes, and leave a blank such as [date] where one is missing.
+2. The app already styles headings, lists and tables. Pick the part that suits the content: <div class="doc-hero"><h1>Title</h1><p>one line about it</p></div> opens the document; <div class="doc-cards"> holding <div class="doc-card"><b>figure</b><span>label</span></div> for two to four key figures; a table to compare things; <ol class="doc-steps"> for steps in order; <div class="doc-note"> for the point to remember; <div class="doc-warn"> for a real risk; <div class="doc-cols"> holding two <div> for short content side by side; <span class="doc-tag"> for skills or labels; <mark> to highlight the words or figures that matter most.
+3. Hold back: one or two highlights of a few words per section, one or two boxes per page, no emoji, and only the parts that help. If everything stands out, nothing does.
+4. Color: one color that suits the subject, set with <style>:root{--doc:#1d4e89}</style> (a deep shade; without it the document is green). No other styles unless the user asks for a certain look.
+5. By kind: a report opens with its key figures and conclusion, then the detail, then what to do next. A CV has the name and role in the hero, then experience with results, skills as tags, on one page if it fits. A recipe or how-to has the facts in cards, what is needed as a list, then steps. A letter or other formal document stays sober: no hero, boxes, tags or highlights, just well-set text with the sender, date, greeting and signature.`;
 // The app turns it into a PDF the user saves; nothing is saved until they choose to.
 export const MAKE_PDF = {
   name: 'make_pdf',
@@ -137,7 +145,7 @@ export const MAKE_PDF = {
     type: 'object',
     properties: {
       title: { type: 'string', description: 'The document\'s title, also its file name, in the language of the user\'s latest message.' },
-      html: { type: 'string', description: 'The whole document as the inside of an HTML <body> (h1, h2, p, ul, ol, table, strong…), with a <style> block if it needs its own look. No scripts, links to load or outside images. A4 pages.' },
+      html: { type: 'string', description: `The whole document as the inside of an HTML <body> (h1, h2, p, ul, ol, table, strong…). No scripts, links to load or outside images. A4 pages. ${PDF_PARTS}` },
       intro: { type: 'string', description: 'One short sentence for the user, in the language of their latest message.' },
     },
     required: ['title', 'html'],

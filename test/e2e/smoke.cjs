@@ -19,7 +19,9 @@ const BUTTON = { x: 200, y: 150 }; // where the fake app's "Insert" button sits 
 const T0 = Date.now();
 const log = (m) => console.log(`[${((Date.now() - T0) / 1000).toFixed(1)}s] ${m}`);
 const requests = [];
+let pg = null; // the real database functions, once conversations sync (test/db.ts)
 const chats = [];
+const last = { files: undefined }; // what went with the newest chat message
 const locates = [];
 const agentSteps = [];
 let plan = 'free'; // Coding is part of Pro: the run upgrades before it
@@ -51,12 +53,19 @@ const server = http.createServer((req, res) => {
         refresh_token: 'r', user: { id: 'u1', aud: 'authenticated', role: 'authenticated', email: 'test@example.com', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
       });
     }
+    if (req.url.startsWith('/recipe') || req.url.startsWith('/bank')) {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      return res.end(`<title>${req.url.startsWith('/bank') ? 'My Bank' : 'Lemon cake'}</title><h1>Bake at 180 degrees</h1><input value="typed-secret">`);
+    }
     if (req.url.startsWith('/rest/v1/profiles')) return send(200, plan === 'pro' ? [{ plan: 'pro' }] : []);
+    const rpc = pg && { '/rest/v1/rpc/sync_chats': ['sync_chats($1, $2, $3, $4)', (a) => [a.p_on, a.p_since, a.p_clear, JSON.stringify(a.p_changes)]], '/rest/v1/rpc/set_chat_sync': ['set_chat_sync($1)', (a) => [a.p_on]] }[req.url];
+    if (rpc) return pg.query(`select public.${rpc[0]} as v`, rpc[1](JSON.parse(body))).then((r) => send(200, r.rows[0].v));
     if (req.url.startsWith('/auth/v1/settings')) return send(200, { external: { google: false, apple: false } });
     if (req.url.startsWith('/functions/v1/guide')) {
       const parsed = JSON.parse(body);
       assert.equal(req.headers.authorization, `Bearer ${jwt}`);
       if (parsed.mode === 'chat') {
+        last.files = parsed.messages.at(-1).files;
         if (parsed.messages.at(-1).text === 'Write my CV') return send(200, { reply: { kind: 'pdf', text: 'Here it is.', pdf: { title: 'My CV', html: `<h1>Ann Smith</h1>${'<p>Cook, 20 years.</p>'.repeat(80)}<p>The last line.</p>` } } });
         chats.push(parsed);
         return send(200, { reply: { kind: 'howto', task: 'Insert a heading', steps: ['Click **Insert**', 'Click Heading'], text: 'Sure, here is how.' } });
@@ -233,6 +242,15 @@ const lastImage = (msg) => {
   await main.waitForSelector('#address', { state: 'visible' });
   await main.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 1);
   await main.screenshot({ path: path.join(OUT, 'ui-browser.png') });
+  // The chat reads the page in front there, and says so; not its fields, its address's private part, or a bank.
+  const visit = async (p) => { await main.fill('#address', `localhost:${server.address().port}${p}`); await main.press('#address', 'Enter'); };
+  assert.equal(await main.$('#pageRead'), null); // nothing to read on the start page
+  await visit('/bank');
+  await main.waitForFunction(() => /bank|banque/.test(document.getElementById('pageRead')?.textContent));
+  await visit('/recipe?token=private-code');
+  await main.waitForFunction(() => /Lemon cake/.test(document.getElementById('pageRead')?.textContent));
+  await main.waitForTimeout(900);
+  await main.screenshot({ path: path.join(OUT, 'ui-page-read.png') });
   console.log('browser panel: ok');
 
   // A document the AI wrote: "View" shows all of it over the app (the browser's page makes way), "Save as PDF" writes it.
@@ -242,6 +260,19 @@ const lastImage = (msg) => {
   await main.press('#question', 'Enter');
   await main.waitForSelector('#thread .pdf .pdfOpen');
   await until(true);
+  const pageText = Buffer.from(last.files?.[0]?.data ?? '', 'base64').toString();
+  assert.equal(last.files?.length, 1);
+  assert.match(last.files[0].name, /: Lemon cake$/);
+  assert.match(pageText, /Bake at 180 degrees/);
+  assert.doesNotMatch(pageText, /typed-secret|private-code/);
+  assert.match(await main.textContent('#thread'), /: Lemon cake/); // the message says what went with it
+  await main.click('#pageStop');
+  await main.waitForSelector('#pageLet');
+  await main.fill('#question', 'Write my CV');
+  await main.press('#question', 'Enter');
+  await main.waitForFunction(() => document.querySelectorAll('#thread .pdf').length === 2);
+  assert.equal(last.files, undefined); // switched off: the page stays here
+  console.log('the chat reads the browser page: ok');
   await main.click('#thread .pdf .pdfOpen');
   const doc = await (await main.waitForSelector('#pdfView iframe')).contentFrame();
   await doc.waitForSelector('text=The last line.');
@@ -261,6 +292,30 @@ const lastImage = (msg) => {
   await main.waitForSelector('#pdfView', { state: 'detached' });
   await until(true);
   console.log('pdf view and save: ok');
+
+  // The same conversations on every device: asked first, then sent; one made on another device shows up here.
+  const { ALICE, db } = await import('../db.ts');
+  const made = await db();
+  await made.exec(`create or replace function auth.uid() returns uuid language sql as 'select ''${ALICE}''::uuid'`);
+  pg = made;
+  const rows = async () => (await pg.query('select id, data from public.chats')).rows;
+  const front = () => app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('main.html')).emit('focus'); });
+  await front();
+  await main.waitForSelector('#syncAsk');
+  await main.screenshot({ path: path.join(OUT, 'ui-sync.png') });
+  assert.equal((await rows()).length, 0); // nothing before the answer
+  await main.click('#syncYes');
+  await main.waitForSelector('#syncAsk', { state: 'detached' });
+  const sentUp = await rows();
+  assert.equal(sentUp.length, 1);
+  assert.match(sentUp[0].data, /Write my CV/);
+  const on = (await pg.query('select sync_chats as n from public.profiles where id = $1', [ALICE])).rows[0].n;
+  const theirs = { id: 'from-the-phone', base: 0, updated: new Date().toISOString(), data: JSON.stringify({ title: 'Asked on the phone', messages: [{ role: 'user', text: 'Asked on the phone' }, { role: 'assistant', text: 'Answered there.' }] }) };
+  await pg.query('select public.sync_chats($1, 0, false, $2)', [on, JSON.stringify([theirs])]);
+  await front();
+  await main.locator('#history .conv', { hasText: 'Asked on the phone' }).click();
+  await main.waitForFunction(() => document.getElementById('thread').textContent.includes('Answered there.'));
+  console.log('conversations on every device: ok');
   await main.click('#browserClose');
   await main.waitForSelector('#address', { state: 'hidden' });
   await main.click('#new');

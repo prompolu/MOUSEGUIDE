@@ -388,6 +388,43 @@ ${items}
 <footer>${html(words.made)}</footer></body></html>`;
 }
 
+// The look of every document, so the AI only writes the content. The doc-* parts are described to it in PDF_PARTS
+// (supabase/functions/guide/chat.ts and agent.ts); the prefix keeps them apart from a document's own classes. No opacity, position or
+// float: they put the PDF's text out of order, which breaks CVs for recruiters' software and screen readers.
+const PDF_STYLE = `@page{size:A4;margin:16mm}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+/* --doc: the document's one color, which the AI may change; --ink is it, dark enough for white text on it */
+:root{--doc:#2f5a3b}
+body{--ink:oklch(from var(--doc) min(l,.43) c h);--line:color-mix(in oklab,var(--doc) 24%,#fff);--soft:color-mix(in oklab,var(--doc) 8%,#fff);font:10.5pt/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:#23282a;margin:0}
+h1{font-size:25pt;line-height:1.15;letter-spacing:-.02em;color:var(--ink);margin:0 0 .5em}
+h2{font-size:14.5pt;line-height:1.3;letter-spacing:-.01em;color:var(--ink);margin:1.7em 0 .5em;padding-bottom:.3em;border-bottom:1.5px solid var(--line)}
+h3{font-size:11.5pt;margin:1.3em 0 .3em}h1,h2,h3{break-after:avoid}
+p{margin:0 0 .8em}ul,ol{margin:0 0 1em;padding-left:1.4em}li{margin:.25em 0}li::marker{color:var(--ink);font-weight:700}a{color:var(--ink)}
+mark{background:#ffe889;color:inherit;padding:.06em .2em;margin:0 -.1em;border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+table{border-collapse:collapse;width:100%;margin:.6em 0 1.2em;font-variant-numeric:tabular-nums}
+th{background:var(--ink);color:#fff;font-weight:600}th,td{padding:7px 10px;text-align:left;vertical-align:top}
+/* the shadows close the hairline gaps drawn between two cells of the same color */
+th:not(:last-child){box-shadow:1px 0 var(--ink)}
+td{border-bottom:1px solid var(--line)}tbody tr:nth-child(even) td{background:var(--soft)}tbody tr:nth-child(even) td:not(:last-child){box-shadow:1px 0 var(--soft)}
+blockquote{margin:1em 0;padding:.2em 0 .2em 1em;border-left:3px solid var(--line);color:#4b5450;font-style:italic}
+code{font:.92em ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:.1em .3em;border-radius:3px}
+pre{background:var(--soft);padding:10px 12px;border-radius:8px;white-space:pre-wrap}pre code{padding:0}
+hr{border:0;border-top:1.5px solid var(--line);margin:1.6em 0}img{max-width:100%}
+tr,blockquote,.doc-hero,.doc-note,.doc-warn,.doc-card,.doc-steps>li{break-inside:avoid}
+.doc-hero{background:var(--ink);color:#fff;border-radius:14px;padding:26px 28px;margin:0 0 1.6em}
+.doc-hero h1{color:#fff;margin:0}.doc-hero p{color:color-mix(in oklab,#fff 86%,var(--ink));font-size:11.5pt;margin:.5em 0 0}
+.doc-note,.doc-warn{border-radius:10px;padding:12px 16px;margin:1em 0;background:var(--soft)}.doc-warn{background:#fdf0d5}
+.doc-note>:last-child,.doc-warn>:last-child{margin-bottom:0}
+.doc-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:1em 0 1.4em}
+.doc-card{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.doc-card b{display:block;font-size:17pt;line-height:1.2;color:var(--ink)}.doc-card span{color:#55605a;font-size:9.5pt}
+.doc-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}.doc-cols h2{margin-top:.6em}
+.doc-tag{display:inline-block;background:color-mix(in oklab,var(--doc) 16%,#fff);color:var(--ink);border-radius:99px;padding:.1em .75em;margin:0 .2em .35em 0;font-size:9.5pt;font-weight:600}
+.doc-steps{list-style:none;padding:0;counter-reset:s}
+.doc-steps>li{counter-increment:s;padding:3px 0 9px 38px;margin:0}
+.doc-steps>li::before{content:counter(s);display:inline-block;margin:-3px 13px 0 -38px;width:25px;height:25px;border-radius:50%;background:var(--ink);color:#fff;font-weight:700;font-size:10pt;line-height:25px;text-align:center}
+@media screen{body{padding:min(16mm,6vw)}}`;
+
 // A document the AI wrote (make_pdf in the chat, CreatePDF in Coding), ready to print as a PDF. Its own HTML is kept, but
 // it can't load anything or run scripts: the policy allows only its inline styles and data: images. On screen it gets the
 // page's margins, and its links do nothing (new windows are blocked there). Shared with the website.
@@ -395,9 +432,7 @@ export const MAX_PDF_HTML = 100_000; // kept with the conversation, which on the
 export function pdfDocument(title: string, body: string): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-<title>${html(title)}</title><style>@page{size:A4;margin:18mm}body{font:11pt/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1f1f1f;margin:0}
-h1{font-size:20pt;margin:0 0 .6em}h2{font-size:14pt;margin:1.4em 0 .4em}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}
-img{max-width:100%}@media screen{body{padding:min(18mm,6vw)}}</style><base target="_blank"></head><body>
+<title>${html(title)}</title><style>${PDF_STYLE}</style><base target="_blank"></head><body>
 ${body.slice(0, MAX_PDF_HTML).replace(/<script\b[\s\S]*?(<\/script>|$)|<\/?(script|iframe|object|embed|meta|base|link|form)\b[^>]*>|<img\b(?![^>]*\ssrc\s*=\s*["']?data:)[^>]*>/gi, '')}
 </body></html>`;
 }

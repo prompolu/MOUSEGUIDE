@@ -6,7 +6,7 @@ import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep, toAutomate, readShare } from './core';
+import { cleanAttachments, MAX_ATTACHMENTS, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep, toAutomate, readShare } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -18,6 +18,7 @@ import { Language, setLanguage, strings, t } from './i18n';
 import { makePdf } from './pdf';
 import * as privacy from './privacy';
 import * as store from './store';
+import { syncLoop, type SyncState } from './sync';
 
 const DEFAULT_SHORTCUT = 'CommandOrControl+Shift+Space';
 const mac = process.platform === 'darwin';
@@ -169,6 +170,7 @@ function openMain() {
   mainWin.loadFile(page('main'));
   browser.attach(mainWin);
   mainWin.once('ready-to-show', () => mainWin?.show());
+  mainWin.on('focus', () => sync.run());
   mainWin.on('closed', () => { mainWin = null; });
 }
 
@@ -338,8 +340,17 @@ function permissions() {
   };
 }
 
+// The same conversations on all the user's devices, if they turned that on (sync.ts): at start, when the window comes
+// to the front, 2 seconds after a change here, and every minute while it is on.
+const sync = syncLoop(() => chat.sync(coder.atWork, coder.forget), () => notifyMain());
+chat.whenChanged(async () => { if ((await store.get<SyncState>('sync'))?.on) sync.soon(); });
+let syncedFor: string | null = null;
+
 async function appState() {
   const email = await backend.currentEmail().catch(() => null);
+  const uid = await backend.userId().catch(() => null);
+  if (uid) await chat.forAccount(uid);
+  if (uid !== syncedFor) { syncedFor = uid; if (uid) sync.run(); } // just signed in
   const open = openNext;
   openNext = null;
   return {
@@ -367,6 +378,7 @@ async function appState() {
     mcpServers: await coder.mcpServers(),
     profile: email ? await backend.profile().catch(() => null) : null,
     usage: email ? await backend.usage().catch(() => null) : null,
+    sync: email ? (await store.get<SyncState>('sync'))?.on : undefined, // null: not asked yet; undefined: not known
     connectors: email ? await backend.connectors() : null,
     version: app.getVersion(),
   };
@@ -387,6 +399,7 @@ async function setSetting(key: unknown, value: unknown): Promise<{ ok: boolean; 
     if (!linux) app.setLoginItemSettings({ openAtLogin: value, args: ['--hidden'] });
     return { ok: true };
   }
+  if (key === 'sync' && typeof value === 'boolean') { const ok = await backend.setChatSync(value); if (ok) await sync.run(); return { ok }; }
   if (key === 'learning' && typeof value === 'boolean') { await store.set('learning', value); return { ok: true }; }
   if (key === 'shortcut' && isShortcut(value)) {
     if (!registerShortcut(value)) return { ok: false, error: t('shortcutTaken') };
@@ -568,12 +581,12 @@ ipcMain.handle('account:delete', async (e, d) => {
   registerShortcut(DEFAULT_SHORTCUT);
   return { ok: true };
 });
-ipcMain.handle('auth:signout', async (e) => { if (from(e, mainWin)) await backend.signOut(); });
+ipcMain.handle('auth:signout', async (e) => { if (from(e, mainWin)) { coder.stopAll(); browser.forget(); await backend.signOut(); } });
 ipcMain.handle('chat:get', async (e, id) => {
   const c = from(e, mainWin) ? await chat.get(str(id, 64)) : null;
   return c ? coder.view(c) : null;
 });
-ipcMain.handle('agent:folder', (e) => (from(e, mainWin) ? coder.pickFolder(mainWin) : null));
+ipcMain.handle('agent:folder', (e, d) => (from(e, mainWin) ? coder.pickFolder(mainWin, typeof d?.id === 'string' ? d.id.slice(0, 64) : undefined) : null));
 ipcMain.handle('agent:send', (e, d) => {
   const text = str(d?.text, 20_000).trim();
   if (!from(e, mainWin) || !text) return null;
@@ -601,11 +614,13 @@ ipcMain.on('browser:nav', (e, s) => { if (from(e, mainWin)) browser.nav(str(s, 1
 ipcMain.on('browser:tab', (e, d) => { if (from(e, mainWin)) browser.tab(d); });
 ipcMain.handle('agent:act', (e, d) => (from(e, mainWin) && typeof d?.id === 'string' ? coder.act(d.id.slice(0, 64), d.what, d.value, coderUi) : undefined));
 ipcMain.handle('mcp:status', (e) => (from(e, mainWin) ? coder.mcpStatus() : null));
-ipcMain.handle('chat:send', (e, d) => {
+ipcMain.handle('chat:send', async (e, d) => {
   const text = str(d?.text, 8000).trim();
   if (!from(e, mainWin) || !text) return null;
   const files = cleanAttachments(d.files);
   if (!files) return null;
+  const open = d.page === true && files.length < MAX_ATTACHMENTS ? await browser.readPage() : null; // it goes like an attached text file
+  if (open) files.push({ name: `${t('webPage')} ${open.title.replace(/[\u0000-\u001f]/g, ' ')}`.slice(0, 120), mime: 'text/plain', data: Buffer.from(open.text).toString('base64') });
   return chat.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, d.share === true, chatUi, files, d.coding === true);
 });
 ipcMain.handle('chat:choose', (e, d) => {
@@ -782,6 +797,7 @@ app.whenReady().then(async () => {
   setInterval(checkForUpdate, 24 * 3600_000);
   collectHelp();
   setInterval(collectHelp, 60_000);
+  setInterval(async () => { if ((await store.get<SyncState>('sync'))?.on) sync.run(); }, 60_000);
   const link = process.argv.find((a) => a.startsWith('mouseguide://')); // Windows and Linux: a link can start the app
   if (link) handleLink(link);
 });

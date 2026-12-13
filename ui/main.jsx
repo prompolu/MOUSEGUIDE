@@ -253,11 +253,13 @@ function EventCard({ c, m, i }) {
 }
 // A document the AI wrote: read it here, or save it as a PDF.
 function PdfCard({ c, m, i }) {
-  const [state, setState] = useState(''); // '', 'done' or 'failed'
+  const [state, setState] = useState(''); // '', 'busy', 'done', 'printed' (the website's print window) or 'failed'
   const save = async () => {
+    if (state === 'busy') return;
+    setState('busy');
     const r = await mg.invoke('pdf:save', { id: c.id, index: i }).catch(() => ({ failed: true }));
-    setState(r?.ok ? 'done' : r?.failed ? 'failed' : '');
-    if (r?.ok) setTimeout(() => setState(''), 2500);
+    setState(r?.printed ? 'printed' : r?.ok ? 'done' : r?.failed ? 'failed' : '');
+    if (r?.ok && !r.printed) setTimeout(() => setState(''), 2500);
   };
   const done = state === 'done';
   return (
@@ -265,10 +267,10 @@ function PdfCard({ c, m, i }) {
       <CardHead>{m.pdf.title}</CardHead>
       <Stack sx={{ gap: 1.2, p: 2 }}>
         <PdfPreview title={m.pdf.title} html={m.pdf.html} actions={<>
-          <MorphButton className="btn pdfSave" variant="contained" color="secondary" startIcon={done ? null : <FileIcon />} done={done} doneLabel={S.pdfSaved} onClick={save}>{S.pdfSave}</MorphButton>
+          <MorphButton className="btn pdfSave" variant="contained" color="secondary" startIcon={done || state === 'busy' ? null : <FileIcon />} busy={state === 'busy'} aria-label={state === 'busy' ? S.pdfSave : undefined} done={done} doneLabel={S.pdfSaved} onClick={save}>{S.pdfSave}</MorphButton>
           {state === 'failed' && <Typography role="alert" variant="body2" color="error" sx={{ alignSelf: 'center' }}>{S.pdfFailed}</Typography>}
         </>} />
-        {web && <Typography variant="body2" color="text.secondary">{S.pdfWebNote}</Typography>}
+        {state === 'printed' && <Typography variant="body2" color="text.secondary">{S.pdfWebNote}</Typography>}
       </Stack>
     </Card>
   );
@@ -383,7 +385,7 @@ const pctOf = (w) => (w?.limit ? Math.min(100, Math.round((w.used / w.limit) * 1
 const freeAt = (iso) => {
   const d = new Date(iso);
   const sameDay = d.toDateString() === new Date().toDateString();
-  return d.toLocaleString(undefined, sameDay ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString(undefined, sameDay ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 // One limit (the last 4 hours, or the last 7 days): how much of it is used, and when it frees up once it's reached.
 function Meter({ id, label, w, detail }) {
@@ -396,7 +398,7 @@ function Meter({ id, label, w, detail }) {
       <LinearProgress className={`meter ${pct >= 100 ? 'full' : ''}`} variant="determinate" value={bar} color={pct >= 100 ? 'error' : 'secondary'}
         aria-label={label} aria-valuenow={pct} sx={{ height: 10, borderRadius: 5, my: 1, '& .MuiLinearProgress-bar': { borderRadius: 5, transition: 'transform .9s cubic-bezier(.2,.8,.2,1)' } }} />
       <Typography className="usageDetail" variant="body2" color="text.secondary">
-        {detail ?? S.usageDetail.replace('{pct}', pct).replace('{when}', w.free_at ? S.usageFreeAt.replace('{time}', freeAt(w.free_at)) : '')}
+        {detail ?? S.usageDetail.replace('{pct}', pct).replace('{when}', w.free_at ? S.usageFreeAt.replace('{time}', freeAt(w.free_at)) : w.next_at ? S.usageNextAt.replace('{time}', freeAt(w.next_at)) : '')}
       </Typography>
     </Box>
   );
@@ -837,6 +839,39 @@ function CategoryList({ state, cat, pick }) {
   );
 }
 
+// The same conversations on all the user's devices (src/sync.ts): one switch for their account.
+const setSync = (value) => mg.invoke('settings:set', { key: 'sync', value }).then((r) => !!r?.ok, () => false);
+function SyncRow({ on, refresh }) {
+  const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false);
+  const change = async (e) => { setBusy(true); setFailed(!(await setSync(e.target.checked))); await refresh(); setBusy(false); };
+  return (
+    <Row id="syncRow">
+      <Box sx={{ flex: '1 1 260px' }}>
+        <label htmlFor="sync">{S.syncLabel}</label>
+        <Typography id="syncHelp" variant="body2" color="text.secondary">{S.syncHelp}</Typography>
+        {failed && <Typography role="alert" variant="body2" color="error">{S.syncFailed}</Typography>}
+      </Box>
+      <Switch id="sync" checked={busy ? !on : on} disabled={busy} onChange={change} slotProps={{ input: { 'aria-describedby': 'syncHelp' } }} />
+    </Row>
+  );
+}
+// Asked once per account, above the conversations: nothing leaves this device before the answer.
+function SyncAsk({ refresh }) {
+  const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false);
+  const answer = async (value) => { setBusy(true); setFailed(!(await setSync(value))); await refresh(); setBusy(false); };
+  return (
+    <Box id="syncAsk" role="region" aria-labelledby="syncTitle" sx={{ flex: 'none', p: 1.5, mb: 1, borderRadius: '14px', bgcolor: 'action.hover', ...enter(0) }}>
+      <Typography id="syncTitle" sx={{ fontSize: 13, fontWeight: 600 }}>{S.syncTitle}</Typography>
+      <Typography sx={{ fontSize: 12.5, color: 'text.secondary', mt: 0.5 }}>{S.syncAsk}</Typography>
+      {failed && <Typography role="alert" sx={{ fontSize: 12.5, color: 'error.main', mt: 0.5 }}>{S.syncFailed}</Typography>}
+      <Stack direction="row" sx={{ gap: 1, mt: 1 }}>
+        <Button id="syncYes" size="small" variant="contained" color="secondary" disabled={busy} onClick={() => answer(true)}>{S.syncYes}</Button>
+        <Button id="syncNo" size="small" color="inherit" disabled={busy} onClick={() => answer(false)}>{S.syncNo}</Button>
+      </Stack>
+    </Box>
+  );
+}
+
 function Settings({ state, refresh, onSignedOut, setPerms, saveSkills, shown, cat }) {
   const s = state.settings;
   const only = (k) => hide(cat === k);
@@ -851,7 +886,8 @@ function Settings({ state, refresh, onSignedOut, setPerms, saveSkills, shown, ca
           <Typography id="privacyText" variant="body2" color="text.secondary">{S.privacyNote}</Typography>
           <Stack direction="row" sx={{ gap: 2, my: 1 }}><LinkButton onClick={() => openDoc('privacy/')}>{S.privacyPolicy}</LinkButton><LinkButton onClick={() => openDoc('terms/')}>{S.terms}</LinkButton></Stack>
           <Row id="zonesRow" className={hide(!web)}><span id="zonesLabel">{S.trayZones.replace('…', '')}</span><Button id="zones" className="btn secondary" variant="outlined" onClick={() => mg.invoke('zones:open')}>{S.trayZones}</Button></Row>
-          <Row><span id="historyLabel">{S.historyLabel}</span><Button id="clear" className="btn danger" variant="outlined" color="error" onClick={async () => { await mg.invoke('history:clear'); onSignedOut(true); }}>{S.clearHistory}</Button></Row>
+          {state.sync !== undefined && <SyncRow on={state.sync > 0} refresh={refresh} />}
+          <Row><Box id="historyLabel">{S.historyLabel}<Typography variant="body2" color="text.secondary">{state.sync > 0 ? S.historyAll : S.historyHere}</Typography></Box><Button id="clear" className="btn danger" variant="outlined" color="error" onClick={async () => { await mg.invoke('history:clear'); onSignedOut(true); }}>{S.clearHistory}</Button></Row>
         </Section>
       </div>
       <div className={only('connections')}>{state.email ? <><ConnectorsSection state={state} refresh={refresh} /><FamilySection /></> : <div id="connectorsSection" className="hidden" />}</div>
@@ -1225,7 +1261,7 @@ const rowSx = (on) => ({
 const groupSx = { display: 'block', fontSize: 12, fontWeight: 600, color: 'text.secondary', pt: 1.5, pb: 0.5 };
 const pill = { '& .MuiOutlinedInput-root': { borderRadius: 99, bgcolor: 'background.paper' } };
 
-function ConvList({ state, current, chatOpen, openConv, newChat, coding }) {
+function ConvList({ state, current, chatOpen, openConv, newChat, coding, refresh }) {
   const [q, setQ] = useState('');
   const words = q.trim().toLowerCase();
   const mine = state.conversations.filter((c) => !!c.coding === coding); // Chat and Coding each list their own
@@ -1239,6 +1275,7 @@ function ConvList({ state, current, chatOpen, openConv, newChat, coding }) {
         <TextField id="searchChats" type="search" size="small" fullWidth placeholder={S.searchChats} value={q} onChange={(e) => setQ(e.target.value)} sx={{ '& .MuiOutlinedInput-root': { borderRadius: '10px', bgcolor: 'action.hover', fontSize: 13 }, '& fieldset': { border: 0 } }}
           slotProps={{ htmlInput: { 'aria-label': S.searchChats }, input: { startAdornment: <Box component="span" sx={{ display: 'flex', mr: 1, color: 'text.secondary' }}>{<SearchIcon sx={{ fontSize: 16 }} />}</Box> } }} />
       </Box>
+      {state.sync === null && <SyncAsk refresh={refresh} />}
       <Glide list fade component="ul" id="history" sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', listStyle: 'none', m: 0, py: 0, mx: '-10px', px: '10px' }}>
         {groups.map(([g, list]) => [
           <Typography key={g} component="li" sx={groupSx}>{S[g]}</Typography>,
@@ -1395,6 +1432,11 @@ function App() {
   const [dragging, setDragging] = useState(false);
   const openBrowser = () => { setBrowser({ on: true, used: true }); mg.invoke('browser:open', { id: thread?.id }); };
   const sizeBrowser = (w) => setBrowserW(Math.round(Math.min(Math.max(w, 360), innerWidth - 480)));
+  // The page in front there goes with each message in a normal chat, named above the box, until the user says no.
+  const [page, setPage] = useState({ title: '', reads: '' });
+  const [readPage, setReadPage] = useState(() => localStorage.getItem('mg.readPage') !== 'no');
+  const letRead = (on) => { setReadPage(on); localStorage.setItem('mg.readPage', on ? 'yes' : 'no'); };
+  useEffect(() => { if (!web) mg.on('browser:url', (s) => setPage({ title: s.tabs.find((t) => t.id === s.active)?.title || s.url, reads: s.reads })); }, []);
   useEffect(() => { if (!web) mg.on('browser:pane', (on) => setBrowser((b) => ({ on: !!on, used: b.used || !!on }))); }, []);
   useEffect(() => {
     if (!dragging) return;
@@ -1495,7 +1537,7 @@ function App() {
     const sh = share;
     setShare(false);
     if (!currentRef.current) seen.current = { id: null, n: 0, fresh: true };
-    open(await mg.invoke('chat:send', { id: currentRef.current, text: q, share: sh, files, coding }));
+    open(await mg.invoke('chat:send', { id: currentRef.current, text: q, share: sh, files, coding, page: !!pageHere && readPage }));
     refresh();
   };
   const pickFiles = async (files) => {
@@ -1534,6 +1576,7 @@ function App() {
   let guideAt = -1;
   thread?.messages.forEach((m, i) => { if (m.howto?.steps.length) guideAt = i; }); // a family task has no steps: its card stays in the chat
   const browserOn = browser.on && roomy;
+  const pageHere = browserOn && !agentOn && !!page.reads; // the Coding agent has its own way to read it
   const panel = wide && view === 'home' && chatting && guideAt >= 0 && !browserOn ? 'guide' : null;
   const slim = roomy && folded && view !== 'settings'; // Settings always show their categories
 
@@ -1559,7 +1602,7 @@ function App() {
           <SideNav view={view} cat={cat} go={(v, c) => go(v, c, true)} coding={coding} section={section} newChat={newChat} slim={slim} pro={paid} />
           {slim ? <Box sx={{ flex: 1 }} /> : view === 'settings'
             ? <CategoryList state={state} cat={cat} pick={(k) => { setCat(k); setMenuOpen(false); }} />
-            : <ConvList state={state} current={current} chatOpen={chatting} openConv={openConv} newChat={newChat} coding={coding} />}
+            : <ConvList state={state} current={current} chatOpen={chatting} openConv={openConv} newChat={newChat} coding={coding} refresh={refresh} />}
           {!slim && <UpdateBox update={state.update} />}
           <ProfileRow state={state} go={(v, c) => go(v, c, true)} slim={slim} signOut={async () => { await mg.invoke('auth:signout'); signedOut(); }} />
         </Stack>
@@ -1633,6 +1676,17 @@ function App() {
             </Stack>
           )}
           <Typography id="shareNote" className={hide(share)} variant="body2" color="secondary" sx={{ m: '6px 6px 0', ...enter(0, 'fade') }}>{S.shareOn}</Typography>
+          {pageHere && (
+            <Stack id="pageRead" direction="row" sx={{ alignItems: 'center', gap: 0.7, m: '8px 4px 0', fontSize: 13, color: 'text.secondary', minWidth: 0 }}>
+              <GlobeIcon sx={{ fontSize: 16, flex: 'none' }} />
+              {page.reads === 'private' ? S.pagePrivate : !readPage ? <LinkButton id="pageLet" sx={{ fontSize: 13 }} onClick={() => letRead(true)}>{S.pageLet}</LinkButton> : (
+                <>
+                  <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{S.pageReads} <Box component="span" sx={{ color: 'text.primary' }}>{page.title}</Box></Box>
+                  <Tooltip title={S.pageStop}><IconButton id="pageStop" size="small" aria-label={S.pageStop} onClick={() => letRead(false)}><CloseIcon fontSize="small" /></IconButton></Tooltip>
+                </>
+              )}
+            </Stack>
+          )}
           <Stack id="attached" className={hide(attachments.length > 0)} direction="row" sx={{ gap: 0.8, flexWrap: "wrap", m: '8px 4px 0' }}>
             {attachments.map((f, i) => (
               <Box component="span" className="file-chip" key={`${f.name}${i}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.7, border: 1, borderColor: 'divider', borderRadius: 2, pl: 1.2, fontSize: 13, maxWidth: 280, ...enter(i, 'pop') }}>

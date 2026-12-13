@@ -347,7 +347,7 @@ test('a document the AI wrote prints as a PDF: its own look kept, nothing in it 
   assert.doesNotMatch(doc, /<script|<iframe|http-equiv="refresh"/i);
   assert.doesNotMatch(doc, /evil\.example/); // outside images aren't even tried
   assert.match(pdfDocument('t', '<img alt="logo" src="data:image/png;base64,QUJD">'), /<img alt="logo" src="data:image\/png;base64,QUJD">/);
-  assert.ok(pdfDocument('t', 'x'.repeat(MAX_PDF_HTML + 500)).length < MAX_PDF_HTML + 1000);
+  assert.equal(pdfDocument('t', 'x'.repeat(MAX_PDF_HTML + 500)).length, pdfDocument('t', '').length + MAX_PDF_HTML); // what the AI wrote is capped
   // a later question can refer to the document: it goes back to the AI with the conversation
   const api = apiWindow([{ role: 'user', text: 'Write my letter' }, { role: 'assistant', text: 'Here it is.', pdf: { title: 'Letter', html: '<p>Dear Ann</p>' } }, { role: 'user', text: 'Sign it Bob' }]);
   assert.equal(api[1].text, 'Here it is.\n[PDF "Letter"]\n<p>Dear Ann</p>');
@@ -377,4 +377,14 @@ test('shared guide links: round-trip with accents, capped, and anything malforme
     enc({ t: 'a'.repeat(301), s: [] }), enc({ t: 'a', s: Array(31).fill('b') }), enc({ t: 'a', s: ['b'.repeat(501)] }), '__4', 'A'.repeat(30_001), 'YQ==', 'a"b']) {
     assert.equal(readShare(bad), null, bad.slice(0, 40));
   }
+});
+
+test('the AI is told about the parts of the document style, the same ones in the chat and in Coding', async () => {
+  const { pdfDocument } = await import('../src/core.ts');
+  const { PDF_PARTS, PDF_TOOL } = await import('../src/agent.ts');
+  const server = await import('../supabase/functions/guide/chat.ts');
+  const classes = (s: string) => [...new Set(s.match(/doc-[a-z]+/g))].sort();
+  assert.equal(server.PDF_PARTS, PDF_PARTS);
+  assert.deepEqual(classes(PDF_PARTS), classes(pdfDocument('t', '')));
+  for (const tool of [JSON.stringify(PDF_TOOL), JSON.stringify(server.MAKE_PDF)]) assert.ok(tool.includes('doc-hero'));
 });

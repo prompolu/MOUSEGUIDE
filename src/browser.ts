@@ -1,5 +1,6 @@
 import { BrowserWindow, Rectangle, session, Session, WebContents, WebContentsView } from 'electron';
 import { browserAllows, browserUrl, cap } from './agent';
+import { isBlocked } from './core';
 
 // MouseGuide's browser, Chromium like Chrome: tabs, an address bar that searches Google. It is a panel beside the chat
 // in the main window (the tabs and address bar are drawn by the app's page, ui/browser.jsx; the page in front is placed
@@ -75,12 +76,19 @@ function fit() {
 }
 
 // What the panel shows: the tabs, and where the one in front is.
+// Whether the chat beside it may read the page in front: not the start page, nor a bank or a password manager (the
+// live guide's rule).
+function readable(wc?: WebContents): '' | 'yes' | 'private' {
+  const url = wc?.getURL();
+  if (!wc || !url || url === HOME || !/^(https?|file):/.test(url)) return '';
+  return isBlocked(new URL(url).hostname, wc.getTitle()) ? 'private' : 'yes';
+}
 function tell() {
   if (!alive(host)) return;
   const wc = active?.view.webContents;
   host.webContents.send('browser:url', {
     tabs: tabs.map((t) => ({ id: t.id, title: t.view.webContents.getTitle(), url: t.view.webContents.getURL(), loading: t.view.webContents.isLoading() })),
-    active: active?.id ?? 0, url: wc?.getURL() ?? '', back: !!wc?.navigationHistory.canGoBack(), forward: !!wc?.navigationHistory.canGoForward(), loading: !!wc?.isLoading(),
+    active: active?.id ?? 0, url: wc?.getURL() ?? '', back: !!wc?.navigationHistory.canGoBack(), forward: !!wc?.navigationHistory.canGoForward(), loading: !!wc?.isLoading(), reads: readable(wc),
   });
 }
 
@@ -241,6 +249,8 @@ export async function act(folder: string, input: Record<string, unknown>): Promi
 }
 
 export const close = () => { if (alive(own)) own.close(); reset(); };
+// Signing out: the next account gets a fresh browser, without the last one's tabs and logins.
+export const forget = () => { close(); ses?.clearStorageData().catch(() => undefined); };
 
 // ---------- the user's own use: the browser button in a chat, and the address bar ----------
 
@@ -252,6 +262,18 @@ export function show(folder?: string) {
   const { wc } = open();
   if (fresh && !wc.getURL()) wc.loadURL(HOME).catch(() => undefined);
   tell();
+}
+
+// The page in front as text, for a message in the chat beside it; null while the panel is closed. What is typed in its
+// fields stays out, and so does the ? part of its address, which can hold private codes.
+export async function readPage(): Promise<{ title: string; text: string } | null> {
+  const wc = active?.view.webContents;
+  if (!rect || readable(wc) !== 'yes') return null;
+  const code = "({ at: location.origin + location.pathname, title: document.title, text: (document.body ? document.body.innerText : '').replace(/\\n{3,}/g, '\\n\\n').trim() })";
+  const p = await Promise.race([wc!.executeJavaScriptInIsolatedWorld(WORLD, [{ code }]).catch(() => null), sleep(3000).then(() => null)]);
+  if (!p) return null;
+  const title = String(p.title || p.at);
+  return { title, text: `The web page open in the user's browser, beside this chat.\nAddress: ${p.at}\nTitle: ${title}\n\n${cap(String(p.text), 30_000) || '(It has no readable text.)'}` };
 }
 
 // What the user typed in the address bar: an address, or else words to search for on Google.

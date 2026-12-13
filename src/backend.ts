@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as store from './store';
 import { inBreachList } from './core';
+import type { Reply } from './sync';
 
 // The Supabase URL and publishable key ship inside the app (they are public by design).
 // Environment variables override the file only in development, so a packaged app can't be redirected.
@@ -43,6 +44,8 @@ export function init(): string | null {
   });
   return null;
 }
+
+export const userId = async (): Promise<string | null> => (await supabase.auth.getSession()).data.session?.user.id ?? null;
 
 export async function currentEmail(): Promise<string | null> {
   const { data } = await supabase.auth.getSession();
@@ -244,3 +247,11 @@ export async function family<T>(fn: 'family_code' | 'family_join' | 'family_list
   if (error) throw new GuideError('server');
   return data as T;
 }
+
+// Conversations on all the user's devices (src/sync.ts): one exchange, and the switch for all of them.
+export async function syncChats(args: Record<string, unknown>): Promise<Reply> {
+  const { data, error } = await supabase.rpc('sync_chats', args);
+  if (error) throw new Error(error.message);
+  return data as Reply;
+}
+export const setChatSync = async (on: boolean): Promise<boolean> => !(await supabase.rpc('set_chat_sync', { p_on: on })).error;
