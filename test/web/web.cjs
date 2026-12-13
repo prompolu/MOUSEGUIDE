@@ -322,7 +322,7 @@ async function mockServer(route) {
   await page.click('#thread .pdf .pdfOpen');
   const reader = page.locator('#pdfView iframe');
   await reader.waitFor();
-  const read = await (await (await reader.elementHandle()).contentFrame()).evaluate(() => document.body.innerText);
+  const read = await page.frameLocator('#pdfView iframe').locator('h1 ~ *', { hasText: 'Cook, 20 years' }).first().innerText(); // waits for the document to load
   check('"View" opens the whole document over the app, sandboxed, with "Save as PDF" beside it', /Cook, 20 years/.test(read) && await reader.getAttribute('sandbox') === '' && await page.isVisible('#pdfView .pdfSave'), read.slice(0, 120));
   await page.keyboard.press('Escape');
   await reader.waitFor({ state: 'detached' });
