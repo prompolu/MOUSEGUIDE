@@ -165,3 +165,9 @@ test('accounts are separate, the server keeps 50 chats and refuses broken ones, 
   await pg.query('delete from auth.users where id = $1', [ALICE]);
   assert.equal((await pg.query('select * from public.chats')).rows.length, 0);
 });
+
+test('someone who is not signed in can call no database function but the keep-alive ping', async () => {
+  const pg = await db();
+  const { rows } = await pg.query<{ f: string }>(`select proname as f from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute')`);
+  assert.deepEqual(rows.map((r) => r.f), ['ping']);
+});
