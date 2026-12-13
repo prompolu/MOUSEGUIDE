@@ -8,6 +8,7 @@ import {
   AskIcon, CheckIcon, ChecklistIcon, ChevronRightIcon, EditFileIcon, ErrorIcon, EventIcon, FileIcon, FindIcon, FolderIcon, GlobeIcon, PlugIcon,
   SearchIcon, ShieldIcon, SkillIcon, StopIcon, TerminalIcon, TodoIcon, TodoNowIcon, UndoIcon,
 } from './icons.jsx';
+import { PdfPreview } from './pdf.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -38,7 +39,7 @@ export const MODES = [['ask', 'modeAsk'], ['edits', 'modeEdits'], ['plan', 'mode
 function label(call) {
   const i = call.input ?? {};
   const map = {
-    Read: [FileIcon, S.toolRead, i.path], Write: [EditFileIcon, S.toolWrite, i.path], Edit: [EditFileIcon, S.toolEdit, i.path],
+    Read: [FileIcon, S.toolRead, i.path], Write: [EditFileIcon, S.toolWrite, i.path], Edit: [EditFileIcon, S.toolEdit, i.path], CreatePDF: [FileIcon, S.toolWrite, i.path],
     Glob: [FindIcon, S.toolGlob, i.pattern], Grep: [SearchIcon, S.toolGrep, i.pattern], Bash: [TerminalIcon, S.toolBash, i.command],
     WebSearch: [GlobeIcon, S.toolWebSearch, i.query], WebFetch: [GlobeIcon, S.toolWebFetch, i.url], Skill: [SkillIcon, S.toolSkill, i.name],
     Browser: [GlobeIcon, S.toolBrowser, [i.action, i.url ?? i.target ?? i.key, i.text && `"${i.text}"`].filter(Boolean).join(' ')],
@@ -59,6 +60,7 @@ function Preview({ call }) {
   if (call.name === 'Edit') return <Box component="pre" className="diff" sx={pre}>{lines(i.old_string, '-', 'rgba(185,28,28,.12)')}{lines(i.new_string, '+', 'rgba(76,122,86,.16)')}</Box>;
   if (call.name === 'Write') return <Box component="pre" className="diff" sx={pre}>{lines(i.content, '+', 'rgba(76,122,86,.12)')}</Box>;
   if (call.name === 'Bash') return <Box component="pre" sx={pre}>$ {i.command}</Box>;
+  if (call.name === 'CreatePDF') return <Stack sx={{ gap: 1, p: 1.25 }}><PdfPreview title={String(i.title || folderName(i.path))} html={String(i.html ?? '')} /></Stack>;
   return <Box component="pre" sx={{ ...pre, color: 'text.secondary' }}>{JSON.stringify(i, null, 2)}</Box>;
 }
 
@@ -77,7 +79,7 @@ function Approval({ c, call }) {
 
 function ToolCard({ c, call, result, running, waiting }) {
   const [Icon, verb, what] = label(call);
-  const [open, setOpen] = useState(call.name === 'Edit' || call.name === 'Write');
+  const [open, setOpen] = useState(['Edit', 'Write', 'CreatePDF'].includes(call.name));
   const shown = open || waiting;
   return (
     <Box className="tool" data-tool={call.name} sx={(t) => ({ border: 1, borderColor: waiting ? 'secondary.main' : 'divider', borderRadius: '12px', overflow: 'hidden', bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,.55)', ...enter(0, 'fade') })}>

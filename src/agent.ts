@@ -565,9 +565,10 @@ export async function undo(live: Live, fs: Fs): Promise<string[]> {
 }
 
 // What is stored: long tool output and Claude's raw blocks are left out (the conversation still continues after a restart).
-// input: long tool inputs (a whole file written) are shortened too; undo keeps its own copies, so it still works.
+// input: long tool inputs (a whole file written) are shortened too; undo keeps its own copies, so it still works. A PDF's
+// document stays whole (up to MAX_PDF_HTML), so it can still be read in the conversation.
 export function storable(s: AgentState, output = 4000, input = Infinity): AgentState {
-  const short = (c: Call): Call => ({ ...c, input: Object.fromEntries(Object.entries(c.input).map(([k, v]) => [k, typeof v === 'string' ? cap(v, input) : v])) });
+  const short = (c: Call): Call => ({ ...c, input: Object.fromEntries(Object.entries(c.input).map(([k, v]) => [k, typeof v === 'string' ? cap(v, c.name === 'CreatePDF' ? 100_000 : input) : v])) });
   return { ...s, messages: s.messages.map((m) => m.role === 'tool' ? { role: 'tool', results: m.results.map((r) => ({ ...r, output: cap(r.output, output) })) }
     : m.role === 'assistant' ? { role: 'assistant', text: m.text, ...(m.calls ? { calls: input < Infinity ? m.calls.map(short) : m.calls } : {}) } : m) };
 }

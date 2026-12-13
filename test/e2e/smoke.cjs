@@ -57,6 +57,7 @@ const server = http.createServer((req, res) => {
       const parsed = JSON.parse(body);
       assert.equal(req.headers.authorization, `Bearer ${jwt}`);
       if (parsed.mode === 'chat') {
+        if (parsed.messages.at(-1).text === 'Write my CV') return send(200, { reply: { kind: 'pdf', text: 'Here it is.', pdf: { title: 'My CV', html: `<h1>Ann Smith</h1>${'<p>Cook, 20 years.</p>'.repeat(80)}<p>The last line.</p>` } } });
         chats.push(parsed);
         return send(200, { reply: { kind: 'howto', task: 'Insert a heading', steps: ['Click **Insert**', 'Click Heading'], text: 'Sure, here is how.' } });
       }
@@ -184,6 +185,22 @@ const lastImage = (msg) => {
     return { want, got };
   });
   assert.deepEqual(placed.got, placed.want, 'the guide overlay must cover the whole screen, menu bar included');
+  // ...while its top panel stays below the menu bar, and so below a Mac's notch.
+  const menuBar = await app.evaluate(({ BrowserWindow, screen }) => {
+    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('overlay.html'));
+    w.showInactive();
+    w.webContents.send('overlay:status', 'Looking at your screen…');
+    const d = screen.getPrimaryDisplay();
+    return d.workArea.y - d.bounds.y;
+  });
+  await overlay.waitForSelector('#status:not(.hidden)');
+  await overlay.waitForTimeout(500); // let its entrance animation finish
+  const { panelTop, offCentre } = await overlay.evaluate(() => { const r = document.getElementById('status').getBoundingClientRect(); return { panelTop: r.top, offCentre: Math.abs(r.left + r.width / 2 - innerWidth / 2) }; });
+  assert.ok(offCentre < 2, `the guide's top panel is ${offCentre} px off the centre`);
+  assert.ok(panelTop >= Math.max(menuBar, process.platform === 'darwin' ? 44 : 0), `the guide's top panel (${panelTop}) is behind the menu bar (${menuBar})`);
+  log(`guide panel at ${panelTop}, menu bar ${menuBar}`);
+  await overlay.screenshot({ path: path.join(OUT, 'ui-guide-panel.png') });
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('overlay.html')).hide());
 
   log('launched');
   // First run: the main window walks through welcome, privacy, then sign-in.
@@ -217,8 +234,36 @@ const lastImage = (msg) => {
   await main.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 1);
   await main.screenshot({ path: path.join(OUT, 'ui-browser.png') });
   console.log('browser panel: ok');
+
+  // A document the AI wrote: "View" shows all of it over the app (the browser's page makes way), "Save as PDF" writes it.
+  const pageShown = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('main.html')).contentView.children.some((v) => v.webContents?.getURL() !== undefined && !v.webContents.getURL().endsWith('main.html') && v.getVisible()));
+  const until = async (want) => { for (let i = 0; i < 50 && await pageShown() !== want; i++) await main.waitForTimeout(100); assert.equal(await pageShown(), want, `browser page shown: ${want}`); };
+  await main.fill('#question', 'Write my CV');
+  await main.press('#question', 'Enter');
+  await main.waitForSelector('#thread .pdf .pdfOpen');
+  await until(true);
+  await main.click('#thread .pdf .pdfOpen');
+  const doc = await (await main.waitForSelector('#pdfView iframe')).contentFrame();
+  await doc.waitForSelector('text=The last line.');
+  await until(false);
+  await main.waitForTimeout(900); // let entrance animations finish
+  await main.screenshot({ path: path.join(OUT, 'ui-pdf.png') });
+  const saved = path.join(home, 'My CV.pdf');
+  await app.evaluate(({ dialog, shell }, filePath) => { shell.showItemInFolder = () => {}; dialog.showSaveDialog = async () => ({ canceled: false, filePath }); }, path.join(home, 'no such folder', 'x.pdf'));
+  await main.click('#pdfView .pdfSave');
+  await main.waitForSelector('#pdfView [role=alert]'); // a file that can't be written says so
+  await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }); }, saved);
+  await main.click('#pdfView .pdfSave');
+  for (let i = 0; i < 100 && !fs.existsSync(saved); i++) await main.waitForTimeout(100);
+  await main.waitForSelector('#pdfView [role=alert]', { state: 'detached' });
+  assert.equal(fs.readFileSync(saved).subarray(0, 5).toString(), '%PDF-');
+  await main.click('#pdfClose');
+  await main.waitForSelector('#pdfView', { state: 'detached' });
+  await until(true);
+  console.log('pdf view and save: ok');
   await main.click('#browserClose');
   await main.waitForSelector('#address', { state: 'hidden' });
+  await main.click('#new');
 
   // Ask in the chat: a "how do I…" question gets the live / written choice, then the live guide starts.
   await main.fill('#question', 'How do I insert a heading?');

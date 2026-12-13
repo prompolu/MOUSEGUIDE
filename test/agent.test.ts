@@ -338,4 +338,9 @@ test('what is stored leaves out long output and raw blocks', () => {
   assert.deepEqual(st.messages[0], { role: 'assistant', text: 'a', calls: [call('Read', {}, 'r')] });
   assert.ok((st.messages[1] as { results: { output: string }[] }).results[0].output.length < 4100);
   assert.equal((s.messages[1] as { results: { output: string }[] }).results[0].output.length, 10_000);
+  const long = 'x'.repeat(10_000);
+  s.messages = [{ role: 'assistant', text: '', calls: [call('CreatePDF', { path: 'a.pdf', html: long }, 'p'), call('Write', { path: 'a', content: long }, 'w')] }];
+  const [pdf, file] = (storable(s, 4000, 4000).messages[0] as { calls: { input: Record<string, string> }[] }).calls;
+  assert.equal(pdf.input.html, long); // the conversation still shows the whole document after a restart
+  assert.ok(file.input.content.length < 4100);
 });

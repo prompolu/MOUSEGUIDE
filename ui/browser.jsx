@@ -28,13 +28,14 @@ export function BrowserPane({ close, hidden }) {
     <Tooltip title={label}><span><IconButton aria-label={label} disabled={!on} onClick={onClick} size="small"><Icon sx={{ fontSize: 18 }} /></IconButton></span></Tooltip>
   );
   const secure = /^https:/.test(at.url);
-  // The page's place, sent to the main process whenever it moves or changes size; none while hidden.
+  // The page's place, sent to the main process whenever it moves or changes size; none while hidden, or while a
+  // document is open over the window (pdf.jsx).
   const spot = useRef(null);
   useLayoutEffect(() => {
     const el = spot.current;
     const send = () => {
       const r = el?.getBoundingClientRect();
-      mg.send('browser:bounds', !hidden && r && r.width > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null);
+      mg.send('browser:bounds', !hidden && !document.getElementById('pdfView') && r && r.width > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null);
     };
     send();
     const ro = new ResizeObserver(send);

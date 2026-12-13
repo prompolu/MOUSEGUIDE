@@ -12,7 +12,8 @@ import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter,
 import { AgentThread, CodingBar, ProChip, ProGate, StopButton } from './coding.jsx';
 import { HoldButton, MorphButton, PressButton, SendButton } from './fx.jsx';
 import { BrowserPane } from './browser.jsx';
-import { MAX_SKILL_TEXT, SKILL_NAME, pdfDocument, shareLink, skillFromFile, taskKey } from '../src/core.ts';
+import { PdfPreview } from './pdf.jsx';
+import { MAX_SKILL_TEXT, SKILL_NAME, shareLink, skillFromFile, taskKey } from '../src/core.ts';
 import BUILT_IN_SKILLS from '../skills/index.json';
 import { AddIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, GlobeIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
@@ -250,18 +251,23 @@ function EventCard({ c, m, i }) {
     </Card>
   );
 }
-// A document the AI wrote: a small preview (sandboxed: nothing in it runs) and "Save as PDF".
+// A document the AI wrote: read it here, or save it as a PDF.
 function PdfCard({ c, m, i }) {
-  const [done, setDone] = useState(false);
-  const doc = useMemo(() => pdfDocument(m.pdf.title, m.pdf.html), [m.pdf]);
-  const save = async () => { if ((await mg.invoke('pdf:save', { id: c.id, index: i }))?.ok) { setDone(true); setTimeout(() => setDone(false), 2500); } };
+  const [state, setState] = useState(''); // '', 'done' or 'failed'
+  const save = async () => {
+    const r = await mg.invoke('pdf:save', { id: c.id, index: i }).catch(() => ({ failed: true }));
+    setState(r?.ok ? 'done' : r?.failed ? 'failed' : '');
+    if (r?.ok) setTimeout(() => setState(''), 2500);
+  };
+  const done = state === 'done';
   return (
     <Card className="choice pdf" sx={{ mt: 1.2, borderRadius: '12px', borderColor: 'text.primary', ...enter(0, 'pop') }}>
       <CardHead>{m.pdf.title}</CardHead>
       <Stack sx={{ gap: 1.2, p: 2 }}>
-        <Box component="iframe" title={m.pdf.title} sandbox="" srcDoc={doc} tabIndex={-1}
-          sx={{ width: '100%', height: 240, border: 1, borderColor: 'divider', borderRadius: '8px', bgcolor: '#fff', pointerEvents: 'none' }} />
-        <div><MorphButton className="btn pdfSave" variant="contained" color="secondary" startIcon={done ? null : <FileIcon />} done={done} doneLabel={S.pdfSaved} onClick={save}>{S.pdfSave}</MorphButton></div>
+        <PdfPreview title={m.pdf.title} html={m.pdf.html} actions={<>
+          <MorphButton className="btn pdfSave" variant="contained" color="secondary" startIcon={done ? null : <FileIcon />} done={done} doneLabel={S.pdfSaved} onClick={save}>{S.pdfSave}</MorphButton>
+          {state === 'failed' && <Typography role="alert" variant="body2" color="error" sx={{ alignSelf: 'center' }}>{S.pdfFailed}</Typography>}
+        </>} />
         {web && <Typography variant="body2" color="text.secondary">{S.pdfWebNote}</Typography>}
       </Stack>
     </Card>

@@ -319,6 +319,13 @@ async function mockServer(route) {
   const shown = preview ? await preview.evaluate(() => document.body.innerText).catch((e) => String(e)) : 'no frame';
   check('the app says it can show PDFs; the document shows in a preview where nothing runs', pdfReq.pdf === true && /Ann Smith[\s\S]*Cook, 20 years/.test(shown)
     && await page.getAttribute('#thread .pdf iframe', 'sandbox') === '' && /My CV/.test(await page.textContent('#thread .pdf')), shown.slice(0, 120));
+  await page.click('#thread .pdf .pdfOpen');
+  const reader = page.locator('#pdfView iframe');
+  await reader.waitFor();
+  const read = await (await (await reader.elementHandle()).contentFrame()).evaluate(() => document.body.innerText);
+  check('"View" opens the whole document over the app, sandboxed, with "Save as PDF" beside it', /Cook, 20 years/.test(read) && await reader.getAttribute('sandbox') === '' && await page.isVisible('#pdfView .pdfSave'), read.slice(0, 120));
+  await page.keyboard.press('Escape');
+  await reader.waitFor({ state: 'detached' });
   await page.click('#thread .pdf .pdfSave');
   await page.waitForFunction(() => window.__frames.length > 0);
   const printed = await page.evaluate(() => window.__frames[0]);

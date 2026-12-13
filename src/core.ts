@@ -389,14 +389,15 @@ ${items}
 }
 
 // A document the AI wrote (make_pdf in the chat, CreatePDF in Coding), ready to print as a PDF. Its own HTML is kept, but
-// it can't load anything or run scripts: the policy allows only its inline styles and data: images. Shared with the website.
+// it can't load anything or run scripts: the policy allows only its inline styles and data: images. On screen it gets the
+// page's margins, and its links do nothing (new windows are blocked there). Shared with the website.
 export const MAX_PDF_HTML = 100_000; // kept with the conversation, which on the web lives in the browser's small storage
 export function pdfDocument(title: string, body: string): string {
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <title>${html(title)}</title><style>@page{size:A4;margin:18mm}body{font:11pt/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1f1f1f;margin:0}
 h1{font-size:20pt;margin:0 0 .6em}h2{font-size:14pt;margin:1.4em 0 .4em}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}
-img{max-width:100%}</style></head><body>
+img{max-width:100%}@media screen{body{padding:min(18mm,6vw)}}</style><base target="_blank"></head><body>
 ${body.slice(0, MAX_PDF_HTML).replace(/<script\b[\s\S]*?(<\/script>|$)|<\/?(script|iframe|object|embed|meta|base|link|form)\b[^>]*>|<img\b(?![^>]*\ssrc\s*=\s*["']?data:)[^>]*>/gi, '')}
 </body></html>`;
 }

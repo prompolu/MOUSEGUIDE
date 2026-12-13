@@ -250,3 +250,7 @@ export function Formatted({ text }) {
     </div>
   );
 }
+
+// For the windows that cover the whole screen: how far down the first free spot is, below the menu bar and the Mac's
+// notch. (Centre such a panel with translate, not transform: the entrance animations end on transform: none.) Apps can hide the menu bar, and the system doesn't tell us about the notch then, so a Mac keeps at least 44 px.
+export const screenTop = () => Math.max(0, screen.availTop - window.screenY, window.mg.platform === 'darwin' ? 44 : 0);

@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Box, Button, Paper, Typography } from '@mui/material';
-import { Themed, enter } from './theme.jsx';
+import { Themed, enter, screenTop } from './theme.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -42,7 +42,7 @@ function Zones() {
           sx={{ position: 'absolute', bgcolor: 'rgba(128,128,128,.85)', border: '2px dashed #fff', cursor: 'pointer', ...enter(0, 'pop', 220) }} />
       ))}
       {drawing && <Box className="zone drawing" style={{ left: drawing.x, top: drawing.y, width: drawing.width, height: drawing.height }} sx={{ position: 'absolute', bgcolor: 'rgba(128,128,128,.6)', border: '2px dashed #fff' }} />}
-      <Paper id="bar" elevation={8} sx={{ position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)', display: 'flex', gap: 1.2, alignItems: 'center', maxWidth: 780, p: '10px 14px', borderRadius: 3, border: 2, borderColor: 'secondary.main', cursor: 'default', ...enter(0, 'rise') }}>
+      <Paper id="bar" elevation={8} sx={{ position: 'absolute', top: screenTop() + 12, left: '50%', translate: '-50% 0', display: 'flex', gap: 1.2, alignItems: 'center', maxWidth: 780, p: '10px 14px', borderRadius: 3, border: 2, borderColor: 'secondary.main', cursor: 'default', ...enter(0, 'rise') }}>
         <Typography id="help" variant="body2">{S.zonesHelp}</Typography>
         <Button id="save" variant="contained" color="secondary" onClick={() => mg.send('zones:save', zones)}>{S.save}</Button>
         <Button id="cancel" variant="outlined" onClick={() => mg.send('zones:cancel')}>{S.cancel}</Button>

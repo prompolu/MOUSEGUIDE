@@ -668,7 +668,8 @@ ipcMain.handle('pdf:save', async (e, d) => {
   const name = doc.title.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 80) || 'MouseGuide';
   const r = await dialog.showSaveDialog(mainWin, { defaultPath: path.join(app.getPath('documents'), `${name}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
   if (r.canceled || !r.filePath) return { ok: false };
-  await writeFile(r.filePath, await makePdf(doc.title, doc.html));
+  try { await writeFile(r.filePath, await makePdf(doc.title, doc.html)); }
+  catch (err) { console.error('pdf', err); return { ok: false, failed: true }; } // a full disk, or the old file open in another app
   shell.showItemInFolder(r.filePath);
   return { ok: true };
 });

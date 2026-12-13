@@ -4,7 +4,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Box, Button, Paper, Typography } from '@mui/material';
 import { keyframes } from '@mui/system';
-import { Themed, motion } from './theme.jsx';
+import { Themed, motion, screenTop } from './theme.jsx';
 import { WarningIcon } from './icons.jsx';
 
 // **Insert** from the AI: the on-screen name in bold, never shown with its asterisks.
@@ -66,7 +66,7 @@ function Overlay() {
     let x = p.x + off, y = p.y + off - 4;
     if (x + w > innerWidth - pad) x = p.x - off - w;
     if (y + h > innerHeight - pad) y = p.y - off + 4 - h;
-    setBubblePos({ left: Math.max(pad, Math.min(x, innerWidth - w - pad)), top: Math.max(pad, Math.min(y, innerHeight - h - pad)) });
+    setBubblePos({ left: Math.max(pad, Math.min(x, innerWidth - w - pad)), top: Math.max(screenTop() + pad, Math.min(y, innerHeight - h - pad)) });
   }, [mode, step]);
 
   // The main process makes the buttons clickable; tell it where they are.
@@ -107,7 +107,7 @@ function Overlay() {
         <Box id="typed" className={s?.mode === 'type' && s.typeText ? '' : 'hidden'} sx={{ mt: 0.8, px: 1, py: 0.5, bgcolor: '#e3f2fd', borderRadius: 1.5, font: '14px ui-monospace, Menlo, Consolas, monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{`${S.typeThis} ${s?.typeText || ''}`}</Box>
       </Paper>
       <Paper id="status" key={`s${text}`} role="status" aria-live="polite" className={`${mode === 'status' || mode === 'finish' ? '' : 'hidden'} ${mode === 'finish' ? 'final' : ''}`}
-        elevation={8} sx={{ position: 'absolute', top: 16, left: '50%', transform: 'translateX(-50%)', maxWidth: 520, px: 2.2, py: 1.2, borderRadius: 6, zIndex: 7, whiteSpace: 'pre-wrap',
+        elevation={8} sx={{ position: 'absolute', top: screenTop() + 12, left: '50%', translate: '-50% 0', maxWidth: 520, px: 2.2, py: 1.2, borderRadius: 6, zIndex: 7, whiteSpace: 'pre-wrap',
           ...(mode === 'finish' ? { bgcolor: '#fff', color: '#1f1f1f', border: `2px solid ${GUIDE}` } : { bgcolor: '#15171a', color: '#fff' }), animation: `${motion.pop} 320ms both` }}>{text}</Paper>
       <Box id="controls" ref={controlsEl} className={mode === 'none' ? 'hidden' : ''} onMouseEnter={() => mg.send('overlay:interactive', true)} onMouseLeave={() => mg.send('overlay:interactive', false)}
         sx={{ position: 'absolute', right: 16, bottom: 16, display: 'flex', gap: 1, zIndex: 8 }}>
