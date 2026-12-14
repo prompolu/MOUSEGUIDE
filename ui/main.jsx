@@ -8,7 +8,7 @@ import {
   InputBase, LinearProgress, List, ListItemButton, ListItemIcon, Menu, MenuItem, NativeSelect, Paper, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup,
   ThemeProvider, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
-import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, WASH, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
+import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
 import { AgentThread, CodingBar, ProChip, ProGate, StopButton } from './coding.jsx';
 import { HoldButton, MorphButton, PressButton, SendButton } from './fx.jsx';
 import { BrowserPane } from './browser.jsx';
@@ -169,7 +169,7 @@ function Steps({ steps }) {
     </Box>
   );
 }
-// The last finished live guide (desktop, in memory until MouseGuide closes) can be saved as a written how-to.
+// The last finished live guide (desktop, in memory until Lemai closes) can be saved as a written how-to.
 // shortcut: set from App's state on every refresh, read by the guide's message and panel.
 let guideDoc = null, automate = [], startAutomation = null;
 function SaveGuide({ m }) {
@@ -183,7 +183,7 @@ function SaveGuide({ m }) {
     </Stack>}
   </>;
 }
-// Steps anyone can follow: the link carries them, so it works for people without MouseGuide too.
+// Steps anyone can follow: the link carries them, so it works for people without Lemai too.
 function ShareGuide({ m }) {
   const [done, setDone] = useState(false);
   if (!m.howto.steps.length) return null;
@@ -304,7 +304,7 @@ function useTyping(text, on) {
 function Message({ c, m, i, inPanel, typeIt }) {
   if (m.role === 'user') {
     return (
-      <Box className="msg user" sx={(t) => ({ ...glass(t.palette.mode), boxShadow: 'none', alignSelf: 'flex-end', maxWidth: { xs: '92%', sm: '80%' }, color: 'text.primary', borderRadius: '18px', px: 2, py: 1.2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...enter(0) })}>
+      <Box className="msg user" dir="auto" sx={(t) => ({ ...glass(t.palette.mode), boxShadow: 'none', alignSelf: 'flex-end', maxWidth: { xs: '92%', sm: '80%' }, color: 'text.primary', borderRadius: '18px', px: 2, py: 1.2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...enter(0) })}>
         {m.text}
         {m.shared && <Box component="span" className="tag" sx={tagSx}><DesktopIcon sx={{ fontSize: 16 }} />{S.screenShared}</Box>}
         {(m.files ?? []).map((f, k) => <Box component="span" key={k} className="tag" sx={tagSx}><AttachFileIcon sx={{ fontSize: 16 }} />{f}</Box>)}
@@ -823,9 +823,9 @@ function CategoryList({ state, cat, pick }) {
   return (
     <>
       <Stack direction="row" sx={{ alignItems: 'center', pb: 0.75 }}>
-        <Typography id="settingsTitle" component="h1" sx={{ fontSize: 12, fontWeight: 600, color: 'text.secondary', px: 0.5 }}>{S.settings}</Typography>
+        <Typography id="settingsTitle" component="h1" sx={{ fontSize: 12, fontWeight: 500, color: 'text.secondary', px: '12px' }}>{S.settings}</Typography>
       </Stack>
-      <Glide list fade component="ul" id="settingsCats" sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', listStyle: 'none', m: 0, py: 0, mx: '-10px', px: '10px' }}>
+      <Glide list fade component="ul" id="settingsCats" sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', listStyle: 'none', m: 0, p: 0 }}>
         {catsFor(state).map(([k, label], i) => (
           <li key={k}>
             <ListItemButton component="button" data-cat={k} aria-current={cat === k ? 'page' : undefined} selected={cat === k} onClick={() => pick(k)}
@@ -920,7 +920,7 @@ function Settings({ state, refresh, onSignedOut, setPerms, saveSkills, shown, ca
               <option value="auto">{S.langAuto}</option><option value="fr">Français</option><option value="en">English</option>
             </NativeSelect></Row>
         </Section>
-        <Typography id="version" variant="body2" color="text.secondary" align="center">{web ? S.webVersion : `MouseGuide ${state.version}`}</Typography>
+        <Typography id="version" variant="body2" color="text.secondary" align="center">{web ? S.webVersion : `Lemai ${state.version}`}</Typography>
       </div>
     </Box>
   );
@@ -950,6 +950,7 @@ const ObCard = ({ id, show, children }) => (
 );
 
 function Onboarding({ state, open, refresh, startStep }) {
+  const mode = useTheme().palette.mode;
   const [step, setStep] = useState(startStep);
   const [stage, setStage] = useState('auth'); // auth | code | finish
   const [codeType, setCodeType] = useState(null);
@@ -1025,9 +1026,9 @@ function Onboarding({ state, open, refresh, startStep }) {
   const providers = state.providers;
   const logo = <Logo size={44} sx={{ display: 'block', margin: '0 auto 14px', animation: `${motion.float} 2.4s ease-in-out 3` }} />;
   return (
-    <Box id="onboarding" component="section" className={hide(open)} sx={(t) => ({ position: 'fixed', inset: 0, background: WASH[t.palette.mode], display: 'flex', zIndex: 1300, overflowY: 'auto' })}>
+    <Box id="onboarding" component="section" className={`${hide(open)} photo-${mode}`} sx={{ position: 'fixed', inset: 0, display: 'flex', zIndex: 1300, overflowY: 'auto' }}>
       <Box aria-hidden="true" sx={{ display: { xs: 'none', md: 'flex' }, flexDirection: 'column', width: '44%', flex: 'none', bgcolor: COLORS.light.panel, backdropFilter: 'blur(24px)', color: '#fff', m: 1.25, borderRadius: '24px', border: `1px solid ${COLORS.dark.edge}`, p: `${TOP + 28}px 56px 56px` }}>
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}><Logo size={28} color={COLORS.dark.secondary} /><Typography sx={{ fontWeight: 700, fontSize: 17, letterSpacing: '-0.01em' }}>MouseGuide</Typography></Stack>
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}><Logo size={28} color={COLORS.dark.secondary} /><Typography sx={{ fontWeight: 700, fontSize: 17, letterSpacing: '-0.01em' }}>Lemai</Typography></Stack>
         <Box sx={{ flex: 1 }} />
         <Typography variant="overline" sx={{ color: COLORS.dark.secondary, mb: 2 }}>{S.obEyebrow}</Typography>
         <Typography sx={{ fontWeight: 600, letterSpacing: '-0.02em', fontSize: { md: 30, lg: 34 }, lineHeight: 1.15, mb: 4 }}>{S.obHeadline}</Typography>
@@ -1129,7 +1130,7 @@ function Ring({ pct, size = 40, color, track, text }) {
     <Box aria-hidden="true" sx={{ position: 'relative', width: size, height: size, flex: 'none' }}>
       <CircularProgress variant="determinate" value={100} size={size} thickness={4.5} sx={{ color: track, position: 'absolute', inset: 0 }} />
       <CircularProgress variant="determinate" value={pct} size={size} thickness={4.5} sx={{ color, position: 'absolute', inset: 0, '& circle': { strokeLinecap: 'round' } }} />
-      <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontWeight: 600, fontSize: Math.round(size * 0.28), color: text }}>{pct}%</Box>
+      <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontWeight: 600, fontSize: Math.round(size * 0.26), color: text }}>{pct}%</Box>
     </Box>
   );
 }
@@ -1137,26 +1138,34 @@ function Ring({ pct, size = 40, color, track, text }) {
 const Eyebrow = ({ children, sx, component = 'div', id }) => <Typography id={id} component={component} variant="overline" sx={{ display: 'block', lineHeight: 1.8, ...sx }}>{children}</Typography>;
 const mono = { fontFamily: FONTS.mono, fontSize: 11.5, color: 'text.secondary' };
 const num2 = (n) => String(n).padStart(2, '0');
-// Blueprint sidebar: New chat and the sections as rows, then the conversations, then you at the bottom. Folded
-// (slim), it keeps only the icons, each named in a tooltip (after Animate UI's sidebar).
-const NavRow = ({ id, Icon, label, on, onClick, children, slim }) => {
+// The sidebar, a night-blue panel in both themes: New chat as its one button, a switch between Chat and Coding, the
+// conversations, then Skills and you at the bottom. Folded (slim), it keeps only the icons, each named in a tooltip.
+const NavRow = ({ id, Icon, label, on, onClick, children, slim, tab }) => {
   const row = (
     <ListItemButton id={id} component="button" selected={on} aria-current={on ? 'page' : undefined} onClick={onClick}
-      sx={{ ...rowSx(on), minHeight: 34, gap: 1.25, fontSize: 13.5, fontWeight: on ? 600 : 400, ...(slim ? { justifyContent: 'center', px: 0 } : {}) }}>
-      <Box component="span" sx={{ display: 'flex', color: on ? 'text.primary' : 'text.secondary' }}><Icon sx={{ fontSize: 18 }} /></Box>
-      <Box component="span" className={slim ? 'sr-only' : undefined}>{children ?? label}</Box>
+      sx={{ ...rowSx(on), width: '100%', mx: 0, minHeight: 32, gap: 1.25, fontSize: 13, fontWeight: on ? 600 : 500, color: on ? 'text.primary' : 'text.secondary', '&:hover': { color: 'text.primary' },
+        ...(tab ? { flex: 1, minHeight: 26, py: 0, px: 1 } : {}), ...(slim || tab ? { justifyContent: 'center' } : {}), ...(slim ? { px: 0, width: 34, minHeight: 34, mx: 'auto' } : {}) }}>
+      {!tab && <Icon sx={{ fontSize: 17 }} />}
+      <Box component="span" className={slim ? 'sr-only' : undefined} sx={{ whiteSpace: 'nowrap' }}>{children ?? label}</Box>
     </ListItemButton>
   );
   return slim ? <Tooltip title={label} placement="right">{row}</Tooltip> : row;
 };
-function SideNav({ view, cat, go, coding, section, newChat, slim, pro }) {
+function SideNav({ view, coding, section, newChat, slim, pro }) {
+  const add = (
+    <Button id="new" variant="contained" aria-label={slim ? S.newChat : undefined} onClick={newChat}
+      sx={{ flex: 'none', minWidth: 0, width: slim ? 34 : '100%', height: 34, px: 0, gap: 0.75, borderRadius: 99, fontSize: 13, alignSelf: 'center', '&:hover': { bgcolor: '#fff' } }}>
+      <NewChatIcon sx={{ fontSize: 15 }} />{!slim && <span id="newLabel">{S.newChat}</span>}
+    </Button>
+  );
   return (
-    <Glide component="nav" aria-label={S.menu} sx={{ display: 'flex', flexDirection: 'column', gap: 0.25, mb: 2.5 }}>
-      <NavRow id="new" Icon={NewChatIcon} label={S.newChat} onClick={newChat} slim={slim}><span id="newLabel">{S.newChat}</span></NavRow>
-      <NavRow id="chatNav" Icon={ChatIcon} label={S.navChat} on={view === 'home' && !coding} onClick={() => section(false)} slim={slim} />
-      <NavRow id="codingNav" Icon={CodeIcon} label={S.navCoding} on={view === 'home' && coding} onClick={() => section(true)} slim={slim}>{pro ? null : <>{S.navCoding}<ProChip /></>}</NavRow>
-      <NavRow id="skillsNav" Icon={ExtensionIcon} label={S.skillsTitle} on={view === 'settings' && cat === 'skills'} onClick={() => go('settings', 'skills')} slim={slim} />
-    </Glide>
+    <Box component="nav" aria-label={S.menu} sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, mb: 1.5 }}>
+      {slim ? <Tooltip title={S.newChat} placement="right">{add}</Tooltip> : add}
+      <Glide sx={{ display: 'flex', flexDirection: slim ? 'column' : 'row', gap: 0.25, ...(slim ? {} : { p: '3px', borderRadius: 99, bgcolor: 'rgba(255,255,255,.07)' }) }}>
+        <NavRow id="chatNav" Icon={ChatIcon} label={S.navChat} on={view === 'home' && !coding} onClick={() => section(false)} slim={slim} tab={!slim} />
+        <NavRow id="codingNav" Icon={CodeIcon} label={S.navCoding} on={view === 'home' && coding} onClick={() => section(true)} slim={slim} tab={!slim}>{pro ? null : <>{S.navCoding}<ProChip /></>}</NavRow>
+      </Glide>
+    </Box>
   );
 }
 // You, at the bottom: your avatar and name open a menu (Account, Usage, Settings, Sign out), next to today's allowance.
@@ -1169,19 +1178,19 @@ function ProfileRow({ state, go, slim, signOut }) {
   const item = (id, Icon, label, act) => <MenuItem id={id} onClick={act} sx={{ fontSize: 13.5, gap: 0.5, minHeight: 38 }}><ListItemIcon sx={{ color: 'text.secondary' }}><Icon sx={{ fontSize: 18 }} /></ListItemIcon>{label}</MenuItem>;
   const account = (
     <ButtonBase id="account" aria-haspopup="menu" aria-expanded={!!menu} aria-controls={menu ? 'accountMenu' : undefined} onClick={(e) => setMenu(e.currentTarget)}
-      sx={{ flex: 1, minWidth: 0, justifyContent: slim ? 'center' : 'flex-start', gap: 1.25, p: 0.75, borderRadius: '10px', '&:hover, &[aria-expanded="true"]': { bgcolor: 'action.hover' } }}>
-      <UserAvatar id="avatar" profile={state.profile} email={state.email} size={28} />
+      sx={{ flex: 1, minWidth: 0, justifyContent: slim ? 'center' : 'flex-start', gap: 1.25, p: '4px 10px 4px 5px', borderRadius: 99, '&:hover, &[aria-expanded="true"]': { bgcolor: 'action.hover' } }}>
+      <UserAvatar id="avatar" profile={state.profile} email={state.email} size={26} />
       <Box component="span" id="email" className={slim ? 'sr-only' : undefined} sx={{ flex: 1, textAlign: 'left', fontSize: 13, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{who}</Box>
       {!slim && <ChevronsIcon sx={{ fontSize: 16, color: 'text.secondary' }} />}
     </ButtonBase>
   );
   return (
-    <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5, mt: 1 }}>
+    <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5, mt: 0.5 }}>
       {slim ? <Tooltip title={who} placement="right">{account}</Tooltip> : account}
       {!slim && pct !== null && (
         <Tooltip title={S.usagePct.replace('{pct}', pct)}>
           <ButtonBase id="usageRing" aria-label={S.usagePct.replace('{pct}', pct)} onClick={() => go('settings', 'usage')} sx={{ borderRadius: '50%', width: 38, height: 38 }}>
-            <Ring pct={pct} size={28} color={t.palette.secondary.main} track={t.palette.divider} text={t.palette.text.secondary} />
+            <Ring pct={pct} size={34} color={t.palette.secondary.main} track={t.palette.divider} text={t.palette.text.secondary} />
           </ButtonBase>
         </Tooltip>
       )}
@@ -1218,13 +1227,14 @@ function Glide({ children, sx, list, fade, ...props }) {
   };
   const rest = () => put(hovered.current ?? box.current?.querySelector('[aria-current="page"]'));
   useLayoutEffect(() => { rest(); if (fade) edges(box.current); });
+  useEffect(() => { const o = new ResizeObserver(() => rest()); o.observe(box.current); return () => o.disconnect(); }, []); // the sidebar unfolding
   const over = (e) => { hovered.current = e.target.closest?.('button') ?? null; rest(); };
   const out = () => { hovered.current = null; rest(); };
   return (
     <Box ref={box} onPointerOver={over} onFocus={over} onPointerLeave={out} onBlur={out} onScroll={fade ? (e) => edges(e.currentTarget) : undefined} {...props}
       sx={{ position: 'relative', '& .MuiListItemButton-root, & .MuiListItemButton-root:hover, & .MuiListItemButton-root.Mui-selected, & .MuiListItemButton-root.Mui-selected:hover': { bgcolor: 'transparent' }, ...(fade ? fadeSx : {}), ...sx }}>
       {at && <Box component={list ? 'li' : 'span'} aria-hidden="true" style={{ top: at.top, height: at.height, left: at.left, right: at.right }}
-        sx={{ position: 'absolute', zIndex: 0, borderRadius: '10px', bgcolor: 'action.selected', pointerEvents: 'none', opacity: at.on ? 1 : 0, transition: 'top .32s cubic-bezier(.2,.8,.2,1), height .32s cubic-bezier(.2,.8,.2,1), opacity .2s' }} />}
+        sx={{ position: 'absolute', zIndex: 0, borderRadius: 99, bgcolor: 'action.selected', pointerEvents: 'none', opacity: at.on ? 1 : 0, transition: ['top', 'height', 'left', 'right'].map((k) => `${k} .32s cubic-bezier(.2,.8,.2,1)`).join() + ', opacity .2s' }} />}
       {children}
     </Box>
   );
@@ -1255,10 +1265,10 @@ const StatusText = ({ status }) => (STATUS[status]
 // One row style for the conversation and settings lists: text on the column's 16 px edge, hover and selection
 // filling out to the column's sides.
 const rowSx = (on) => ({
-  width: 'calc(100% + 20px)', mx: '-10px', px: '10px', minHeight: 40, borderRadius: '10px', gap: 1,
+  width: '100%', px: '12px', py: 0.5, minHeight: 32, borderRadius: 99, gap: 1,
   '&.Mui-selected, &.Mui-selected:hover': { bgcolor: 'action.selected' }, ...(on ? { color: 'text.primary', fontWeight: 600 } : {}),
 });
-const groupSx = { display: 'block', fontSize: 12, fontWeight: 600, color: 'text.secondary', pt: 1.5, pb: 0.5 };
+const groupSx = { display: 'block', fontSize: 12, fontWeight: 500, color: 'text.secondary', px: '12px', pt: 1.5, pb: 0.5 };
 const pill = { '& .MuiOutlinedInput-root': { borderRadius: 99, bgcolor: 'background.paper' } };
 
 function ConvList({ state, current, chatOpen, openConv, newChat, coding, refresh }) {
@@ -1270,13 +1280,13 @@ function ConvList({ state, current, chatOpen, openConv, newChat, coding, refresh
   let n = 0;
   return (
     <>
-      <Typography id="listTitle" component="h2" sx={{ fontSize: 11.5, fontWeight: 600, color: 'text.secondary', px: 0.5, pb: 0.75 }}>{coding ? S.codingTitle : S.chatsTitle}</Typography>
-      <Box sx={{ pb: 1 }}>
-        <TextField id="searchChats" type="search" size="small" fullWidth placeholder={S.searchChats} value={q} onChange={(e) => setQ(e.target.value)} sx={{ '& .MuiOutlinedInput-root': { borderRadius: '10px', bgcolor: 'action.hover', fontSize: 13 }, '& fieldset': { border: 0 } }}
-          slotProps={{ htmlInput: { 'aria-label': S.searchChats }, input: { startAdornment: <Box component="span" sx={{ display: 'flex', mr: 1, color: 'text.secondary' }}>{<SearchIcon sx={{ fontSize: 16 }} />}</Box> } }} />
-      </Box>
+      <h2 id="listTitle" className="sr-only">{coding ? S.codingTitle : S.chatsTitle}</h2>
+      {mine.length > 0 && <Box sx={{ pb: 0.5 }}>
+        <TextField id="searchChats" type="search" size="small" fullWidth placeholder={S.searchChats} value={q} onChange={(e) => setQ(e.target.value)} sx={{ '& .MuiOutlinedInput-root': { borderRadius: 99, fontSize: 13, px: '12px', height: 32, '&.Mui-focused': { bgcolor: 'action.hover' } }, '& input': { px: 0 }, '& fieldset': { border: 0 } }}
+          slotProps={{ htmlInput: { 'aria-label': S.searchChats }, input: { startAdornment: <Box component="span" sx={{ display: 'flex', mr: 1.25, color: 'text.secondary' }}>{<SearchIcon sx={{ fontSize: 18 }} />}</Box> } }} />
+      </Box>}
       {state.sync === null && <SyncAsk refresh={refresh} />}
-      <Glide list fade component="ul" id="history" sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', listStyle: 'none', m: 0, py: 0, mx: '-10px', px: '10px' }}>
+      <Glide list fade component="ul" id="history" sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', listStyle: 'none', m: 0, p: 0 }}>
         {groups.map(([g, list]) => [
           <Typography key={g} component="li" sx={groupSx}>{S[g]}</Typography>,
           ...list.map((c) => {
@@ -1293,9 +1303,7 @@ function ConvList({ state, current, chatOpen, openConv, newChat, coding, refresh
           }),
         ])}
         {!rows.length && (
-          <Stack component="li" className="empty" sx={{ alignItems: 'center', textAlign: 'center', gap: 0.75, py: 4, color: 'text.secondary' }}>
-            {<ChatIcon sx={{ fontSize: 22 }} />}<Typography variant="body2">{mine.length ? S.noMatch : S.noHistory}</Typography>
-          </Stack>
+          <Typography component="li" className="empty" variant="body2" sx={{ px: '12px', py: 1, color: 'text.secondary' }}>{mine.length ? S.noMatch : S.noHistory}</Typography>
         )}
       </Glide>
     </>
@@ -1349,7 +1357,7 @@ function GuidePanel({ c, m, i }) {
   );
 }
 
-// A new version: installed from inside the app on a Mac signed with MouseGuide's certificate, else a download link.
+// A new version: installed from inside the app on a Mac signed with Lemai's certificate, else a download link.
 function UpdateBox({ update }) {
   const [pct, setPct] = useState(null); // null: not started
   const [failed, setFailed] = useState(false);
@@ -1384,7 +1392,7 @@ function App() {
   const [view, setView] = useState('home');
   const [cat, setCat] = useState('account');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(() => (web && sessionStorage.getItem('mg.ask')) || ''); // typed in the home page's box (web/home/site.js)
   const [flights, setFlights] = useState(0); // paper planes sent: each one flies off the Send button
   const [slash, setSlash] = useState({ sel: 0, off: false });
   const [share, setShare] = useState(false);
@@ -1406,7 +1414,7 @@ function App() {
     addEventListener('keydown', key);
     return () => removeEventListener('keydown', key);
   }, [fold]);
-  const darkTheme = useMemo(() => makeTheme(true), []); // the right panel is a dark section in both themes
+  const darkTheme = useMemo(() => makeTheme(true), []); // the sidebar and the right panel are dark in both themes
   const mode = useTheme().palette.mode;
   const currentRef = useRef(null);
   const seen = useRef({ id: null, n: 0 }); // messages already on screen in the open conversation
@@ -1525,6 +1533,7 @@ function App() {
     e?.preventDefault();
     const q = (text ?? question).trim();
     if (!q) return;
+    if (web) sessionStorage.removeItem('mg.ask');
     if (coding && (thread?.agent || !thread)) {
       setHint('');
       if (await sendAgent(q)) { setQuestion(''); setFlights((n) => n + 1); refresh(); }
@@ -1583,43 +1592,49 @@ function App() {
   return (
     <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: browserOn ? `auto minmax(0, 1fr) 10px ${browserW}px` : panel ? 'auto minmax(0, 1fr) 340px' : 'auto minmax(0, 1fr)' }, height: '100vh' }}>
       <Box className="titlebar" sx={{ position: 'fixed', top: 0, left: 0, right: 0, height: 36, WebkitAppRegion: 'drag', zIndex: 10, pointerEvents: web ? 'none' : 'auto' }} />
+      <ThemeProvider theme={darkTheme}>
       <Box component="aside" sx={{
-        display: 'flex', position: 'relative', ...glass(mode), bgcolor: COLORS[mode].rail, minHeight: 0, zIndex: 20, WebkitAppRegion: 'no-drag',
+        display: 'flex', position: 'relative', ...glass('dark'), bgcolor: COLORS[mode].panel, color: 'text.primary', colorScheme: 'dark', '& :focus-visible': { outlineColor: COLORS.dark.secondary }, minHeight: 0, zIndex: 20, WebkitAppRegion: 'no-drag',
         '@media (min-width: 900px)': { m: '10px 0 10px 10px', borderRadius: '20px' },
-        // On phones the menu slides over the chat: nearly opaque there, so no message shows through it.
-        '@media (max-width: 899.95px)': { position: 'fixed', top: 0, bottom: 0, left: 0, width: 'min(372px, 92vw)', bgcolor: COLORS[mode].card, border: 0, transform: menuOpen ? 'none' : 'translateX(-102%)', transition: 'transform .25s cubic-bezier(.2,.8,.2,1), visibility .25s', boxShadow: 8,
+        // On phones the menu slides over the chat: opaque there, so no message shows through it.
+        '@media (max-width: 899.95px)': { position: 'fixed', top: 8, bottom: 8, left: 8, borderRadius: '24px', width: 'min(340px, 86vw)', bgcolor: mode === 'dark' ? COLORS.dark.bg : COLORS.light.night, border: 0, transform: menuOpen ? 'none' : 'translateX(calc(-100% - 24px))', transition: 'transform .25s cubic-bezier(.2,.8,.2,1), visibility .25s', boxShadow: 8,
           visibility: menuOpen ? 'visible' : 'hidden' }, // closed: out of the Tab order and hidden from screen readers too
       }} onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false); }}>
-        <Stack sx={{ width: { md: slim ? 64 : 264 }, flex: { xs: 1, md: 'none' }, minWidth: 0, pt: `${TOP + 10}px`, px: slim ? 1.5 : 2, pb: 1.5, transition: 'width .22s cubic-bezier(.2,.8,.2,1), padding .22s' }}>
-          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: slim ? 'center' : 'flex-start', gap: 1, pl: slim ? 0 : 1, pb: 1.5, minHeight: 40 }}>
-            {!slim && <><Logo size={22} /><Typography sx={{ fontWeight: 700, fontSize: 15, letterSpacing: '-0.01em' }}>MouseGuide</Typography></>}
+        <Stack sx={{ width: { md: slim ? 64 : 264 }, flex: { xs: 1, md: 'none' }, minWidth: 0, pt: `${TOP + 10}px`, px: 1.5, pb: 1.5, transition: 'width .22s cubic-bezier(.2,.8,.2,1), padding .22s' }}>
+          <Stack direction="row" sx={{ alignItems: 'center', justifyContent: slim ? 'center' : 'flex-start', gap: 1.25, pl: slim ? 0 : '12px', pb: 2, minHeight: 40 }}>
+            {!slim && <><Logo size={22} /><Typography sx={{ fontWeight: 700, fontSize: 15, letterSpacing: '-0.01em' }}>Lemai</Typography></>}
             {roomy && view !== 'settings' && (
               <Tooltip title={`${slim ? S.sidebarShow : S.sidebarHide} (${mg.platform === 'darwin' ? '⌘' : 'Ctrl+'}B)`} placement="right">
                 <IconButton id="sidebarToggle" aria-label={slim ? S.sidebarShow : S.sidebarHide} aria-expanded={!slim} onClick={() => fold(!folded)} sx={{ ml: slim ? 0 : 'auto', color: 'text.secondary' }}><PanelIcon sx={{ fontSize: 18 }} /></IconButton>
               </Tooltip>
             )}
           </Stack>
-          <SideNav view={view} cat={cat} go={(v, c) => go(v, c, true)} coding={coding} section={section} newChat={newChat} slim={slim} pro={paid} />
+          <SideNav view={view} coding={coding} section={section} newChat={newChat} slim={slim} pro={paid} />
           {slim ? <Box sx={{ flex: 1 }} /> : view === 'settings'
             ? <CategoryList state={state} cat={cat} pick={(k) => { setCat(k); setMenuOpen(false); }} />
             : <ConvList state={state} current={current} chatOpen={chatting} openConv={openConv} newChat={newChat} coding={coding} refresh={refresh} />}
           {!slim && <UpdateBox update={state.update} />}
-          <ProfileRow state={state} go={(v, c) => go(v, c, true)} slim={slim} signOut={async () => { await mg.invoke('auth:signout'); signedOut(); }} />
+          <Box sx={{ mt: 1, pt: 1, borderTop: 1, borderColor: 'divider' }}>
+            <NavRow id="skillsNav" Icon={ExtensionIcon} label={S.skillsTitle} onClick={() => go('settings', 'skills', true)} slim={slim} />
+            <ProfileRow state={state} go={(v, c) => go(v, c, true)} slim={slim} signOut={async () => { await mg.invoke('auth:signout'); signedOut(); }} />
+          </Box>
         </Stack>
       </Box>
+      </ThemeProvider>
 
-      <Box component="main" onClick={(e) => { if (!e.target.closest('#menu')) setMenuOpen(false); }} sx={{ overflowY: 'auto', position: 'relative', zIndex: 1 }}>
+      <Box component="main" onClick={(e) => { if (!e.target.closest('#menu')) setMenuOpen(false); }} sx={{ overflowY: 'auto', position: 'relative', zIndex: 1, ...(view === 'home' && !chatting ? {} : { bgcolor: COLORS[mode].veil, '@media (min-width: 900px)': { m: '10px', borderRadius: '20px' } }) }}>
         <IconButton id="menu" aria-label={S.menu} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}
-          sx={{ display: { xs: 'inline-flex', md: 'none' }, position: 'fixed', top: 10, left: 10, zIndex: 15, width: 44, height: 44, borderRadius: '14px', ...glass(mode) }}><MenuIcon /></IconButton>
+          sx={{ display: { xs: 'inline-flex', md: 'none' }, position: 'fixed', top: 10, left: 10, zIndex: 15, width: 44, height: 44, borderRadius: '50%', ...glass(mode) }}><MenuIcon /></IconButton>
 
         <Box id="home" component="section" className={`view ${hide(view === 'home')} ${chatting ? 'chatting' : ''}`} key={`home-${view}`}
-          sx={{ position: 'relative', maxWidth: 720, mx: 'auto', px: { xs: 2, sm: 4 }, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: chatting ? 'flex-start' : 'center', pt: { xs: 8, md: `${TOP + 16}px` }, pb: 2.5, ...enter(0, 'fade', 250) }}>
+          sx={{ position: 'relative', maxWidth: 720, mx: 'auto', px: { xs: 2, sm: 4 }, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: chatting ? 'flex-start' : 'safe center', pt: { xs: 8, md: `${TOP + 16}px` }, pb: 2.5, ...enter(0, 'fade', 250) }}>
           {/* Home: the greeting, the question bar and quick actions sit in the middle; in a conversation the bar moves to the bottom. */}
           <Box id="intro" className={hide(!chatting)} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', pb: 3.5 }}>
-            <Typography id="greet" variant="h1" aria-label={greet} sx={{ fontSize: { xs: 22, sm: 26 }, mb: 0.75 }}>
+            <Logo size={52} sx={{ marginBottom: 14, animation: `${motion.float} 2.4s ease-in-out 2` }} />
+            <Typography id="greet" variant="h1" aria-label={greet} sx={{ fontSize: { xs: 30, sm: 44 }, letterSpacing: '-0.03em', mb: 1 }}>
               {greet.split(' ').map((w, i, all) => <Box component="span" aria-hidden="true" key={`${w}${i}`} sx={{ display: 'inline-block', whiteSpace: 'pre', ...enter(i, 'rise', 500) }}>{w}{i < all.length - 1 ? ' ' : ''}</Box>)}
             </Typography>
-            <Typography component="label" htmlFor="question" id="sub" color="text.secondary" sx={{ display: 'block', fontSize: 14, ...enter(3) }}>{coding ? S.codingSub : S.homeSub}</Typography>
+            <Typography component="label" htmlFor="question" id="sub" sx={{ display: 'block', fontSize: { xs: 15, sm: 17 }, fontWeight: 500, opacity: 0.8, ...enter(3) }}>{coding ? S.codingSub : S.homeSub}</Typography>
           </Box>
           {chatting && (
             <Box sx={{ minHeight: 40, display: 'flex', alignItems: 'center', pb: 1, flex: 'none' }}>
@@ -1637,13 +1652,13 @@ function App() {
           </Typography>
           {locked && <ProGate billing={state.billingEnabled} />}
           <Box component="form" id="compose" className={hide(!locked)} onSubmit={send}
-            sx={{ borderRadius: '24px', ...glass(mode), bgcolor: COLORS[mode].box, flex: 'none', transition: 'border-color .2s, box-shadow .2s',
-              '&:focus-within': { borderColor: 'secondary.main', boxShadow: `0 0 0 3px ${mode === 'dark' ? 'rgba(163,201,168,.18)' : 'rgba(63,107,74,.14)'}` }, ...enter(4, 'rise', 450) }}>
+            sx={{ borderRadius: '26px', ...glass(mode), bgcolor: COLORS[mode].box, flex: 'none', transition: 'border-color .2s, box-shadow .2s',
+              '&:focus-within': { borderColor: 'secondary.main', outline: `3px solid ${mode === 'dark' ? 'rgba(156,203,234,.28)' : 'rgba(29,92,134,.2)'}` }, ...enter(4, 'rise', 450) }}>
             {slashOn && <SlashMenu items={slashList} sel={slash.sel} pick={pickSlash} />}
-            <Stack direction="row" sx={{ alignItems: 'flex-end', gap: 0.5, p: '6px 6px 6px 18px' }}>
+            <Stack direction="row" sx={{ alignItems: 'flex-end', justifyContent: 'flex-end', gap: 0.5, p: chatting ? '6px 6px 6px 18px' : '10px 10px 10px 20px', flexWrap: chatting ? 'nowrap' : 'wrap' }}>
               <InputBase id="question" multiline maxRows={7} value={question} onChange={(e) => { setQuestion(e.target.value); setSlash({ sel: 0, off: false }); }} placeholder={coding ? S.codingPlaceholder : S.homePlaceholder}
-                inputProps={{ 'aria-label': S.homeSub, role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': slashOn, 'aria-controls': slashOn ? 'slashMenu' : undefined, 'aria-activedescendant': slashOn ? `slash-${slash.sel}` : undefined }}
-                sx={{ flex: 1, fontSize: { xs: 16, md: 14.5 }, py: '8px', '& textarea::placeholder': { color: 'text.secondary', opacity: 1 } }} onKeyDown={(e) => {
+                inputProps={{ dir: question ? 'auto' : undefined, 'aria-label': S.homePlaceholder, role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': slashOn, 'aria-controls': slashOn ? 'slashMenu' : undefined, 'aria-activedescendant': slashOn ? `slash-${slash.sel}` : undefined }}
+                sx={{ flex: chatting ? 1 : '1 1 100%', minHeight: chatting ? 0 : 62, alignItems: 'flex-start', fontSize: { xs: 16, md: 15 }, py: '8px', '& textarea': { minHeight: { xs: 44, md: 0 } }, '& textarea::placeholder': { color: 'text.secondary', opacity: 1 } }} onKeyDown={(e) => {
                   if (slashOn) {
                     const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
                     if (d) { e.preventDefault(); setSlash({ sel: (slash.sel + d + slashList.length) % slashList.length, off: false }); return; }
@@ -1669,9 +1684,9 @@ function App() {
             <Stack id="quick" direction="row" sx={{ justifyContent: 'center', flexWrap: 'wrap', gap: 1, mt: 2, ...enter(6, 'fade') }}>
               {(coding
                 ? [[ListIcon, S.qaInit, () => fill('/init')], [SearchIcon, S.qaReview, () => fill('/review')], [CodeIcon, S.qaExplain, () => fill(S.qaExplainText)]]
-                : [[PointerIcon, S.qaGuide, () => fill(S.qaGuideText)], [DesktopIcon, S.qaShare, shareClick], [CodeIcon, S.qaCode, () => section(true)], [EventIcon, S.qaPlan, () => fill(S.qaPlanText)]]).map(([Icon, label, act]) => (
+                : [[FileIcon, S.qaDoc, () => fill(S.qaDocText)], [CodeIcon, S.qaCode, () => section(true)], [PointerIcon, S.qaGuide, () => fill(S.qaGuideText)], [EventIcon, S.qaPlan, () => fill(S.qaPlanText)]]).map(([Icon, label, act]) => (
                 <Button key={label} variant="outlined" color="inherit" size="small" startIcon={<Icon sx={{ fontSize: 15 }} />} onClick={act}
-                  sx={{ ...glass(mode), boxShadow: 'none', borderRadius: 99, color: 'text.secondary', fontWeight: 400, fontSize: 12.5, px: 1.5, py: 0.4, '&:hover': { borderColor: COLORS[mode].edge, color: 'text.primary', bgcolor: COLORS[mode].box } }}>{label}</Button>
+                  sx={{ ...glass(mode), bgcolor: COLORS[mode].box, borderRadius: 99, color: 'text.primary', fontWeight: 600, fontSize: 13, px: 1.75, py: 0.5, '&:hover': { borderColor: COLORS[mode].edge, bgcolor: COLORS[mode].solid, transform: 'translateY(-1px)' } }}>{label}</Button>
               ))}
             </Stack>
           )}
@@ -1696,7 +1711,7 @@ function App() {
             ))}
           </Stack>
           <Typography id="attachMsg" className={`attach-msg ${hide(!!attachMsg)}`} role="alert" variant="body2" color="error" sx={{ m: '6px 6px 0' }}>{attachMsg}</Typography>
-          <Typography id="homeNote" className={hide(!chatting)} sx={{ fontSize: 12, color: 'text.secondary', mt: 3, textAlign: 'center', ...enter(9, 'fade') }}>{coding ? S.codingNote : S.privacyNote}</Typography>
+          <Typography id="homeNote" className={hide(!chatting)} sx={{ fontSize: 12, color: 'text.secondary', bgcolor: COLORS[mode].paper, borderRadius: '14px', px: 1.75, py: 0.75, alignSelf: 'center', mt: 3, textAlign: 'center', ...enter(9, 'fade') }}>{coding ? S.codingNote : S.privacyNote}</Typography>
         </Box>
 
         <Settings key={`settings-${view}-${cat}`} shown={view === 'settings'} cat={cat} state={state} refresh={refresh} onSignedOut={signedOut} setPerms={(p) => setState({ ...state, perms: p })} saveSkills={saveSkills} />

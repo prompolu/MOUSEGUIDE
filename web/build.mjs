@@ -1,7 +1,7 @@
 // Builds the website into site/: the home and download pages (web/home/) and, under app/, the desktop app's chat
 // window (renderer/) with web/bridge.js playing the app's part. Run after `npm run build`:  node web/build.mjs
 // Everything is served from the site itself (no third-party scripts), under a strict Content-Security-Policy.
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync, cpSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, cpSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -32,7 +32,7 @@ const swap = (from, to) => {
 };
 swap(/<meta http-equiv="Content-Security-Policy" content="[^"]*">/, `<meta http-equiv="Content-Security-Policy" content="${csp}">`);
 // The app is app/index.html; its scripts, styles and icons are shared with the rest of the site, one folder up.
-swap('<title>MouseGuide</title>', '<title>MouseGuide</title>\n<meta name="description" content="Use MouseGuide in your browser: AI chat with web search, and step-by-step help for any app.">\n<link rel="icon" href="../icon.svg">\n<link rel="apple-touch-icon" href="../apple-touch-icon.png">\n<meta name="apple-mobile-web-app-title" content="MouseGuide">');
+swap('<title>Lemai</title>', '<title>Lemai</title>\n<meta name="description" content="Lemai dans votre navigateur : l’assistant IA marocain, en darija, en français, en arabe et en anglais.">\n<link rel="icon" href="../icon.svg">\n<link rel="apple-touch-icon" href="../apple-touch-icon.png">\n<meta name="apple-mobile-web-app-title" content="Lemai">');
 swap('<link rel="stylesheet" href="ui/main.css">', '<link rel="stylesheet" href="../ui/main.css">');
 swap('<script src="ui/main.js"></script>', ['config.js', 'supabase.js', 'core.js', 'agent.js', 'sync.js', 'pdf.js', 'bridge.js', 'ui/main.js'].map((s) => `<script src="../${s}"></script>`).join('\n  '));
 
@@ -42,8 +42,7 @@ writeFileSync(`${out}app/index.html`, html);
 // The home and download pages around it.
 const SITE = 'https://prompolu.github.io/MOUSEGUIDE/';
 const version = JSON.parse(read('package.json')).version;
-for (const f of ['site.css', 'site.js', 'wallpaper.svg', 'social.jpg']) copyFileSync(`${root}web/home/${f}`, out + f);
-for (const f of ['llms.txt', 'pricing.md']) writeFileSync(out + f, read(`web/home/${f}`).replaceAll('{{version}}', version));
+for (const f of ['site.css', 'site.js', 'social.jpg']) copyFileSync(`${root}web/home/${f}`, out + f);
 // Structured data for search and AI engines, built from what the page shows (its plans and FAQ), so the two can't disagree.
 const home = read('web/home/index.html');
 const text = (h) => h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
@@ -53,40 +52,36 @@ if (plans.length !== 3 || faq.length < 5) throw new Error(`home page: found ${pl
 const ld = {
   '@context': 'https://schema.org',
   '@graph': [
-    { '@type': 'WebSite', '@id': `${SITE}#site`, name: 'MouseGuide', url: SITE },
-    { '@type': 'Organization', '@id': `${SITE}#org`, name: 'MouseGuide', url: SITE, logo: `${SITE}apple-touch-icon.png`, slogan: 'Know exactly where to click, in any app', sameAs: ['https://github.com/prompolu/MOUSEGUIDE'] },
+    { '@type': 'WebSite', '@id': `${SITE}#site`, name: 'Lemai', url: SITE, inLanguage: ['fr', 'ar', 'en'], publisher: { '@id': `${SITE}#org` } },
+    { '@type': 'Organization', '@id': `${SITE}#org`, name: 'Lemai', alternateName: 'MouseGuide', disambiguatingDescription: 'A Moroccan AI assistant. Not connected with LEMAI CRM or AiLEM+.', areaServed: { '@type': 'Country', name: 'Morocco' }, knowsLanguage: ['ary', 'fr', 'ar', 'en'], url: SITE, logo: `${SITE}apple-touch-icon.png`, slogan: 'L’assistant IA marocain pour étudier, travailler et créer', sameAs: ['https://github.com/prompolu/MOUSEGUIDE'] },
     {
-      '@type': 'SoftwareApplication', name: 'MouseGuide', url: SITE, applicationCategory: 'UtilitiesApplication',
+      '@type': 'SoftwareApplication', name: 'Lemai', url: SITE, applicationCategory: 'ProductivityApplication', inLanguage: ['fr', 'en'], countriesSupported: 'MA',
       operatingSystem: 'Windows 10, Windows 11, macOS 12 or later, web browser', softwareVersion: version,
       description: text(/<meta name="description" content="([^"]+)"/.exec(home)[1]), image: `${SITE}social.jpg`,
       downloadUrl: `${SITE}download/`, publisher: { '@id': `${SITE}#org` }, offers: plans,
       featureList: [
-        'Live guide: a glowing cursor points to each click on your screen, step by step, in any app (desktop app)',
-        'Written steps for any task, in the desktop and web app',
-        'AI chat with web search, photos, PDFs and text files',
+        'AI chat in Darija, French, Arabic and English, with web search, photos, PDFs and text files',
+        'Documents as designed PDFs: CVs, letters, quotes, invoices and revision sheets',
+        'Coding agent that builds and tests websites and apps (Pro and Max)',
+        'Live guide: a cursor points to each click on your screen, step by step (desktop app)',
         'Google Calendar and Drive',
-        'Coding agent with files, terminal, its own browser, skills and MCP servers (Pro and Max)',
-        'English and French',
       ],
     },
     { '@type': 'FAQPage', mainEntity: faq },
   ],
 };
-writeFileSync(`${out}index.html`, home.replace('</head>', `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>\n</head>`));
-writeFileSync(`${out}sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['', 'download/', 'privacy/', 'terms/'].map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
-// The shared-guide page: links made by "Copy a link to share" (shareLink in src/core.ts) open here.
-mkdirSync(`${out}g`);
-writeFileSync(`${out}g/index.html`, read('web/home/guide.html'));
+const ldTag = (data) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
+writeFileSync(`${out}lemai.json`, JSON.stringify(ld, null, 2));
 copyFileSync(`${root}web/home/guide.js`, `${out}guide.js`);
-mkdirSync(`${out}download`);
-writeFileSync(`${out}download/index.html`, read('web/home/download.html').replaceAll('{{version}}', version));
-// The privacy and terms pages, from the same Markdown as on GitHub (only what those two files use: headings, lists,
-// one table, bold, italics, links).
-const md = (text) => {
+// The privacy and terms pages, from the same Markdown as on GitHub and the pages in web/home/pages/ (only what those
+// files use: headings, lists, tables, bold, italics, code, links).
+const md = (text, up = '../') => { // up: the way back to the site's root, for links that start with /
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const inline = (t) => esc(t)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>')
     .replace(/\[([^\]]+)\]\(PRIVACY\.md\)/g, '<a href="../privacy/">$1</a>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\[([^\]]+)\]\((https:[^)]+|\/[^)]*)\)/g, (_, t, u) => `<a href="${u.startsWith('/') ? up + u.slice(1) : u}">${t}</a>`)
     .replace(/(^|\s)(https:\/\/[^\s<]*[^\s<.,)])/g, '$1<a href="$2">$2</a>');
   const html = [];
   let list = null;
@@ -106,19 +101,109 @@ const md = (text) => {
       for (; i < lines.length && lines[i].startsWith('|'); i++) if (!/^\|[-| ]+\|$/.test(lines[i])) rows.push(lines[i].slice(1, -1).split('|').map((c) => inline(c.trim())));
       i--;
       const [head, ...body] = rows;
-      html.push(`<div class="table"><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      html.push(`<div class="table"><table>${head.some(Boolean) ? `<thead><tr>${head.map((c) => (c ? `<th scope="col">${c}</th>` : '<td></td>')).join('')}</tr></thead>` : ''}<tbody>${body.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
     } else if (l.trim()) html.push(`<p>${inline(l)}</p>`);
   }
   return html.join('\n');
 };
 const DOCS = [
-  ['PRIVACY.md', 'privacy', 'Privacy policy', 'What MouseGuide collects, why, who it is sent to, and what never leaves your computer.'],
-  ['TERMS.md', 'terms', 'Terms of use', 'The terms for using MouseGuide, the AI assistant that shows you where to click.'],
+  ['PRIVACY.md', 'privacy', 'Privacy policy', 'What Lemai collects, why, who it is sent to, and what never leaves your computer.'],
+  ['TERMS.md', 'terms', 'Terms of use', 'The terms for using Lemai, the AI assistant that shows you where to click.'],
 ];
+// Use cases, comparisons, guides and the About page: web/home/pages/**.md, each starting with its title, description and date.
+const pages = readdirSync(`${root}web/home/pages`, { recursive: true }).map(String).filter((f) => f.endsWith('.md')).sort().map((f) => {
+  const [, head, body] = /^([\s\S]*?)\n---\n([\s\S]*)$/.exec(read(`web/home/pages/${f}`)) ?? [];
+  const meta = Object.fromEntries((head ?? '').split('\n').map((l) => [l.slice(0, l.indexOf(': ')), l.slice(l.indexOf(': ') + 2)]));
+  if (!meta.title || !meta.description || !/^\d{4}-\d\d-\d\d$/.test(meta.updated ?? '')) throw new Error(`${f}: needs a title, a description and an updated date`);
+  return { ...meta, body, dir: f.slice(0, -3).replaceAll('\\', '/'), h1: /^# (.+)$/m.exec(body)[1] };
+});
 for (const [file, dir, title, description] of DOCS) {
-  mkdirSync(`${out}${dir}`);
-  writeFileSync(`${out}${dir}/index.html`, read('web/home/doc.html').replace('{{title}}', title).replace('{{description}}', description).replace('{{dir}}', dir).replace('{{body}}', () => md(read(file))));
+  const body = read(file), updated = new Date(`${/Last updated: ([^*]+)\*/.exec(body)[1]} UTC`).toISOString().slice(0, 10);
+  pages.push({ dir, title: `${title} · Lemai`, description, updated, body, h1: title, legal: true });
 }
+// The site is in three languages: French at the root (Morocco's main language on the web), Arabic in ar/, English in en/.
+// The templates are in English; fr.json and ar.json hold every one of their texts, and the build stops if one is missing.
+// The Arabic page shows the demo in French, as computers in Morocco do.
+const LANGS = {
+  fr: { at: '', locale: 'fr_MA', name: 'Français', about: 'a-propos', more: 'Autres pages', groups: [['ia/', 'Ce que Lemai fait pour vous'], ['guides/', 'Guides']] },
+  ar: { at: 'ar/', locale: 'ar_MA', name: 'العربية', about: 'a-propos', more: 'صفحات أخرى', groups: [['ar/', 'صفحات بالعربية'], ['guides/', 'أدلة بالفرنسية']] },
+  en: { at: 'en/', locale: 'en_US', name: 'English', about: 'en/about', more: 'More pages', groups: [['ia/', 'What Lemai does for you (in French)'], ['guides/', 'Guides (in French)']] },
+};
+const langOf = (dir) => (dir.startsWith('ar/') ? 'ar' : dir.startsWith('en/') || dir === 'privacy' || dir === 'terms' ? 'en' : 'fr');
+const FR = JSON.parse(read('web/home/fr.json')), AR = JSON.parse(read('web/home/ar.json'));
+const missing = new Set();
+const words = (lang, demo = false) => (s) => {
+  const k = s.trim().replace(/\s+/g, ' ');
+  if (lang === 'en' || !/\p{L}{2}/u.test(k) || /^\{\{\w+\}\}$/.test(k)) return s;
+  const v = lang === 'ar' && !demo ? AR[k] : FR[k];
+  if (!v) missing.add(`${lang}: ${k}`);
+  return s.replace(s.trim(), () => v ?? k);
+};
+const attr = (s) => s.replaceAll('"', '&quot;');
+const translate = (page, lang) => {
+  if (lang === 'en') return page;
+  const t = words(lang), [head, body] = page.replace(/<!--[\s\S]*?-->\n?/g, '').split('<body>');
+  const texts = (h, w) => h.replace(/>([^<>]+)</g, (_, x) => `>${w(x)}<`).replace(/\b(aria-label|placeholder|data-ask)="([^"]+)"/g, (_, a, x) => `${a}="${attr(w(x))}"`);
+  const [before, demo, after] = body.includes('<div class="desk"') ? body.split(/(?=<div class="desk")|(?=<i class="notch">)/) : [body, '', ''];
+  return `${head.replace('<html lang="en">', `<html lang="${lang}"${lang === 'ar' ? ' dir="rtl"' : ''}>`).replace(/<title>(.*?)<\/title>/, (_, x) => `<title>${t(x)}</title>`)
+    .replace(/(<meta (?:name="description"|property="og:(?:title|description|image:alt)") content=")([^"]+)"/g, (_, a, x) => `${a}${attr(t(x))}"`)}<body>${texts(before, t)}${texts(demo, words(lang, true))}${texts(after, t)}`;
+};
+const more = (up, lang) => `<nav class="pages" aria-label="${LANGS[lang].more}">${LANGS[lang].groups.map(([g, name]) => `
+  <div><b>${name}</b>${pages.filter((p) => p.dir.startsWith(g)).map((p) => `<a href="${up}${p.dir}/"${langOf(p.dir) === lang ? '' : ` lang="${langOf(p.dir)}" dir="auto"`}>${p.h1}</a>`).join('')}</div>`).join('')}
+</nav>`;
+// One page from its template. dir is its folder ('' for the French home); versions are its folders in each language.
+const page = (template, lang, dir, { versions, ...vars } = {}) => {
+  const up = '../'.repeat(dir.split('/').filter(Boolean).length), L = LANGS[lang];
+  const all = {
+    root: up, home: up + L.at || './', about: `${up}${L.about}/`, url: SITE + dir, locale: L.locale, version, more: more(up, lang),
+    alternates: versions ? [...Object.entries(versions), ['x-default', versions.fr]].map(([l, d]) => `<link rel="alternate" hreflang="${l}" href="${SITE}${d}">`).join('\n') : '',
+    languages: Object.entries(LANGS).filter(([l]) => l !== lang).map(([l, o]) => `<a href="${up + o.at || './'}" lang="${l}" hreflang="${l}">${o.name}</a>`).join('\n  '),
+    ...vars,
+  };
+  const html = translate(read(`web/home/${template}.html`), lang).replace(/\{\{(\w+)\}\}/g, (_, k) => { if (all[k] === undefined) throw new Error(`${template}: {{${k}}}`); return all[k]; })
+    // French writes "18 $", and never leaves a "?" or a "»" alone at the start of a line.
+    .replace(/>([^<>]+)</g, (_, x) => `>${lang === 'fr' ? x.replace(/^\$(\d+)$/, '$1\u00a0$').replace(/ ([?!:;»%])/g, '\u00a0$1').replace(/« /g, '«\u00a0') : x}<`);
+  mkdirSync(out + dir, { recursive: true });
+  writeFileSync(`${out}${dir}index.html`, html);
+  return html;
+};
+const absolute = (t) => t.replace(/\]\(\//g, `](${SITE}`).replaceAll('](PRIVACY.md)', `](${SITE}privacy/)`);
+const known = new Set(['', 'app/', 'download/', ...pages.map((p) => `${p.dir}/`)]);
+for (const p of pages) {
+  for (const [, to] of p.body.matchAll(/\]\(\/([^)#]*)/g)) if (!known.has(to)) throw new Error(`${p.dir}: links to /${to}, which doesn't exist`);
+  const lang = langOf(p.dir), up = '../'.repeat(p.dir.split('/').length), url = `${SITE}${p.dir}/`;
+  // The "## Questions" part of a page is also its structured FAQ.
+  const qa = [...(p.body.split('\n## Questions\n')[1] ?? '').matchAll(/^### (.+)\n\n([\s\S]*?)(?=\n\n?### |$(?![\s\S]))/gm)].map(([, q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: text(md(a)) } }));
+  const graph = { '@context': 'https://schema.org', '@graph': [
+    { '@type': p.dir.startsWith('guides/') ? 'Article' : 'WebPage', '@id': url, url, name: p.title, headline: p.h1, description: p.description, dateModified: p.updated, inLanguage: lang, image: `${SITE}social.jpg`, isPartOf: { '@id': `${SITE}#site` }, author: { '@id': `${SITE}#org` }, publisher: { '@id': `${SITE}#org` } },
+    ld['@graph'][1],
+    { '@type': 'BreadcrumbList', itemListElement: [['Lemai', SITE], [p.h1, url]].map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) },
+    ...(qa.length ? [{ '@type': 'FAQPage', inLanguage: lang, mainEntity: qa }] : []),
+  ] };
+  const body = lang === 'ar' ? p.body.replace('\n## Questions\n', '\n## أسئلة شائعة\n') : p.body;
+  page('doc', lang, `${p.dir}/`, { title: attr(p.title), description: attr(p.description), md: `${SITE}${p.dir}.md`, body: md(body, up), ld: ldTag(graph) });
+  writeFileSync(`${out}${p.dir}.md`, absolute(body)); // the same page as plain Markdown, for AI tools
+}
+const each = (f) => Object.fromEntries(Object.entries(LANGS).map(([l, o]) => [l, f(o.at)]));
+for (const [lang, { at }] of Object.entries(LANGS)) {
+  // The questions of the page, in its own language, are also its structured FAQ.
+  const qa = [...translate(home, lang).matchAll(/<details class="qa"><summary>(.*?)<\/summary><p>(.*?)<\/p>/g)].map(([, q, a]) => ({ '@type': 'Question', name: text(q), acceptedAnswer: { '@type': 'Answer', text: text(a) } }));
+  page('index', lang, at, { versions: each((a) => a), ld: ldTag({ '@context': ld['@context'], '@graph': [...ld['@graph'].slice(0, 3), { '@type': 'FAQPage', inLanguage: lang, mainEntity: qa }] }) });
+  page('download', lang, `${at}download/`, { versions: each((a) => `${a}download/`) });
+}
+page('guide', 'fr', 'g/'); // a shared guide: links made by "Copy a link to share" (shareLink in src/core.ts) open here
+if (missing.size) throw new Error(`no translation in web/home/fr.json or ar.json for:\n${[...missing].join('\n')}`);
+
+// For search engines, feed readers and AI tools: the list of pages, the news feed, and everything as plain text.
+writeFileSync(`${out}sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...Object.values(LANGS).flatMap(({ at }) => [[at, ''], [`${at}download/`, '']]), ...pages.map((p) => [`${p.dir}/`, `<lastmod>${p.updated}</lastmod>`])].map(([u, d]) => `  <url><loc>${SITE}${u}</loc>${d}</url>`).join('\n')}\n</urlset>\n`);
+const xml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const articles = pages.filter((p) => !p.legal && !/about|a-propos/.test(p.dir));
+writeFileSync(`${out}feed.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Lemai</title><link>${SITE}</link><description>Guides de Lemai, l’assistant IA marocain</description><language>fr-ma</language>\n${articles.map((p) => `<item><title>${xml(p.title)}</title><link>${SITE}${p.dir}/</link><guid>${SITE}${p.dir}/</guid><pubDate>${new Date(p.updated).toUTCString()}</pubDate><description>${xml(p.description)}</description></item>`).join('\n')}\n</channel></rss>\n`);
+const fill = (f) => read(`web/home/${f}`).replaceAll('{{version}}', version);
+const llms = fill('llms.txt').replace('{{pages}}', () => pages.filter((p) => !p.legal).map((p) => `- [${p.h1}](${SITE}${p.dir}.md): ${p.description}`).join('\n'));
+writeFileSync(`${out}llms.txt`, llms);
+writeFileSync(`${out}pricing.md`, fill('pricing.md'));
+writeFileSync(`${out}llms-full.txt`, [llms, fill('pricing.md'), ...pages.map((p) => `<!-- ${SITE}${p.dir}/ -->\n${absolute(p.body)}`)].join('\n\n---\n\n'));
 writeFileSync(`${out}config.js`, `window.MG_CONFIG = ${JSON.stringify({ url: cfg.supabaseUrl, key: cfg.supabaseAnonKey, strings: { en, fr } })};\n`);
 // The app's pure logic, compiled as CommonJS: give it its own `exports` and publish it as window.mgCore.
 writeFileSync(`${out}core.js`, `window.mgCore = (function () { var exports = {};\n${read('dist/core.js')}\nreturn Object.freeze(exports); })();\n`);
@@ -132,7 +217,7 @@ cpSync(`${root}renderer/ui`, `${out}ui`, { recursive: true, filter: (f) => !/[/\
 for (const f of ['bridge.js', 'pdf.js']) copyFileSync(`${root}web/${f}`, out + f);
 copyFileSync(`${root}web/apple-touch-icon.png`, `${out}apple-touch-icon.png`);
 for (const f of ['connected.html', 'connected.js']) copyFileSync(`${root}web/${f}`, out + f); // where Google sends people back // iPhone "Add to Home Screen" ignores SVG icons
-writeFileSync(`${out}icon.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="#4c7a56"/><g transform="translate(12 12) scale(.72) translate(-12 -12)" fill="#fff" stroke="#fff" stroke-width="1.3" stroke-linejoin="round">' + [0, 90, 180, 270].map((a) => `<path transform="rotate(${a} 12 12)" d="M12.4 1.5 L12.4 10.9 L14.9 8.9 L18.9 8.6 Z"/>`).join('') + '</g></svg>\n'); // the Guide Star
+copyFileSync(`${root}build/icon.svg`, `${out}icon.svg`); // the star, as on the app's own icon
 writeFileSync(`${out}.nojekyll`, '');
 
 // The owner dashboard: its own page, sharing the site's config, Supabase client and theme.

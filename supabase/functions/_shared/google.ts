@@ -75,7 +75,7 @@ export async function runTool(name: string, args: Any, token: string): Promise<A
       const url = exportAs[meta.mimeType]
         ? `https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=${encodeURIComponent(exportAs[meta.mimeType])}`
         : /^(text\/|application\/json)/.test(meta.mimeType) && Number(meta.size ?? 0) < 2_000_000 ? `https://www.googleapis.com/drive/v3/files/${id}?alt=media` : null;
-      if (!url) return { name: meta.name, error: `MouseGuide can't read ${meta.mimeType} files from Drive; the user can attach the file to the chat instead` };
+      if (!url) return { name: meta.name, error: `Lemai can't read ${meta.mimeType} files from Drive; the user can attach the file to the chat instead` };
       const text = await (await api(url, token)).text();
       return { name: meta.name, text: text.slice(0, 30_000), truncated: text.length > 30_000 };
     }
@@ -94,7 +94,7 @@ export async function createEvent(e: { summary: string; start: string; end: stri
   return (await res.json()).htmlLink as string | undefined;
 }
 
-// email: the MouseGuide account's, chosen ahead on Google's page (the callback accepts only that account).
+// email: the Lemai account's, chosen ahead on Google's page (the callback accepts only that account).
 export const authUrl = (c: GoogleConfig, state: string, email?: string) => `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
   client_id: c.clientId, redirect_uri: c.redirectUri, response_type: 'code', scope: GOOGLE_SCOPES.join(' '),
   access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state, ...(email ? { login_hint: email } : {}),

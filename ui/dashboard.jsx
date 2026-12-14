@@ -1,4 +1,4 @@
-// MouseGuide owner dashboard. Signs in with Supabase; the "admin" server function decides what, if anything, to
+// Lemai owner dashboard. Signs in with Supabase; the "admin" server function decides what, if anything, to
 // return: only for accounts in public.admins, and only after Face ID / Touch ID or the PIN. Everything shown is plain
 // React text (user emails and error messages are untrusted and never parsed as HTML).
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -10,7 +10,7 @@ import { CheckCircleIcon, ErrorIcon, LockIcon, RefreshIcon, WarningIcon } from '
 
 const draw = keyframes`from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; }`;
 
-if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('MouseGuide refuses to run in a frame'); }
+if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Lemai refuses to run in a frame'); }
 
 const { url, key } = window.MG_CONFIG;
 const REPO = 'prompolu/MOUSEGUIDE';
@@ -54,9 +54,9 @@ function Gate({ stage, msg, setMsg, signedIn, faceId, onSignedIn, onUnlock, sign
     <Box id="gate" sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', p: 2 }}>
       <Paper elevation={0} sx={{ width: '100%', maxWidth: 400, p: 4, borderRadius: 4, border: 1, borderColor: 'divider', boxShadow: 3, ...enter(0) }}>
         <Logo size={48} sx={{ display: 'block', marginBottom: 12, animation: `${motion.float} 2.4s ease-in-out 2` }} />
-        <Typography variant="h5" component="h1" sx={{ fontWeight: 700, mb: 2 }}>MouseGuide dashboard</Typography>
+        <Typography variant="h5" component="h1" sx={{ fontWeight: 700, mb: 2 }}>Lemai dashboard</Typography>
         <Stack component="form" id="signin" className={hide(stage === 'signin')} onSubmit={async (e) => { e.preventDefault(); setMsg('…'); const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password }); setPassword(''); setMsg(error ? error.message : ''); if (!error) onSignedIn(); }} sx={{ gap: 2 }}>
-          <Typography color="text.secondary">Sign in with your MouseGuide account.</Typography>
+          <Typography color="text.secondary">Sign in with your Lemai account.</Typography>
           <TextField id="email" label="Email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <TextField id="password" label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           <Button type="submit" variant="contained" color="secondary" size="large">Sign in</Button>
@@ -210,7 +210,7 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
     <Box id="dash" component="main" sx={{ pb: 5 }}>
       <Paper component="header" square elevation={0} className="top" sx={{ borderBottom: 1, borderColor: 'divider', mb: 1 }}>
         <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", gap: 2, ...section, py: 1.5 }}>
-          <Stack direction="row" sx={{ alignItems: "center", gap: 1.5, flex: 1 }}><Logo size={32} /><Typography variant="h6" component="h1" sx={{ fontWeight: 700 }}>MouseGuide dashboard</Typography></Stack>
+          <Stack direction="row" sx={{ alignItems: "center", gap: 1.5, flex: 1 }}><Logo size={32} /><Typography variant="h6" component="h1" sx={{ fontWeight: 700 }}>Lemai dashboard</Typography></Stack>
           <Stack id="range" role="radiogroup" aria-label="Period" direction="row" sx={{ p: 0.4, gap: 0.3, bgcolor: 'action.hover', borderRadius: 2 }}>
             {[7, 30, 90].map((v, i, all) => (
               <Box component="button" key={v} type="button" role="radio" data-days={v} aria-checked={days === v} tabIndex={days === v ? 0 : -1}

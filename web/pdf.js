@@ -128,7 +128,7 @@ window.mgPdf = async (title, html) => {
     });
     put(1, '/Type/Catalog/Pages 2 0 R/ViewerPreferences<</DisplayDocTitle true>>');
     put(2, `/Type/Pages/Count ${kids.length}/Kids[${kids.map((k) => `${k} 0 R`).join(' ')}]`);
-    put(3, `/Title<feff${utf16(title)}>/Creator(MouseGuide)`);
+    put(3, `/Title<feff${utf16(title)}>/Creator(Lemai)`);
     const xref = size;
     push(`xref\n0 ${last + 1}\n0000000000 65535 f \n${Array.from({ length: last }, (_, i) => `${String(at[i + 1]).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<</Size ${last + 1}/Root 1 0 R/Info 3 0 R>>\nstartxref\n${xref}\n%%EOF\n`);
     return new Blob(parts, { type: 'application/pdf' });

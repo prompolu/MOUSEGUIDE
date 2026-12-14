@@ -334,7 +334,7 @@ export const practiceTimes = (done: Record<string, number> | undefined, task: st
   const n = on ? done?.[taskKey(task)] ?? 0 : 0;
   return n >= PRACTICE_AFTER ? n : 0;
 };
-export const practiceNote = (times: number) => `\n\n[From the MouseGuide app: the user has already done this task ${times} times with a live guide. Help them learn it: start each instruction with where to look (for example "in the top menu bar"), then the button's name, in a few words. The app shows only the area around your point, not the exact spot.]`;
+export const practiceNote = (times: number) => `\n\n[From the Lemai app: the user has already done this task ${times} times with a live guide. Help them learn it: start each instruction with where to look (for example "in the top menu bar"), then the button's name, in a few words. The app shows only the area around your point, not the exact spot.]`;
 // A task guided this many times is worth automating: its finished guide offers the coding agent ("make it one click").
 // Shared guides travel inside the link, after the #, which browsers never send to a server: nothing is stored and
 // no account is needed to read one. The web page and the app both check what they read with readShare.
@@ -399,14 +399,14 @@ body{--ink:oklch(from var(--doc) min(l,.43) c h);--line:color-mix(in oklab,var(-
 h1{font-size:25pt;line-height:1.15;letter-spacing:-.02em;color:var(--ink);margin:0 0 .5em}
 h2{font-size:14.5pt;line-height:1.3;letter-spacing:-.01em;color:var(--ink);margin:1.7em 0 .5em;padding-bottom:.3em;border-bottom:1.5px solid var(--line)}
 h3{font-size:11.5pt;margin:1.3em 0 .3em}h1,h2,h3{break-after:avoid}
-p{margin:0 0 .8em}ul,ol{margin:0 0 1em;padding-left:1.4em}li{margin:.25em 0}li::marker{color:var(--ink);font-weight:700}a{color:var(--ink)}
+p{margin:0 0 .8em}ul,ol{margin:0 0 1em;padding-inline-start:1.4em}li{margin:.25em 0}li::marker{color:var(--ink);font-weight:700}a{color:var(--ink)}
 mark{background:#ffe889;color:inherit;padding:.06em .2em;margin:0 -.1em;border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 table{border-collapse:collapse;width:100%;margin:.6em 0 1.2em;font-variant-numeric:tabular-nums}
-th{background:var(--ink);color:#fff;font-weight:600}th,td{padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--ink);color:#fff;font-weight:600}th,td{padding:7px 10px;text-align:start;vertical-align:top}
 /* the shadows close the hairline gaps drawn between two cells of the same color */
 th:not(:last-child){box-shadow:1px 0 var(--ink)}
 td{border-bottom:1px solid var(--line)}tbody tr:nth-child(even) td{background:var(--soft)}tbody tr:nth-child(even) td:not(:last-child){box-shadow:1px 0 var(--soft)}
-blockquote{margin:1em 0;padding:.2em 0 .2em 1em;border-left:3px solid var(--line);color:#4b5450;font-style:italic}
+blockquote{margin:1em 0;padding-block:.2em;padding-inline:1em 0;border-inline-start:3px solid var(--line);color:#4b5450;font-style:italic}
 code{font:.92em ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:.1em .3em;border-radius:3px}
 pre{background:var(--soft);padding:10px 12px;border-radius:8px;white-space:pre-wrap}pre code{padding:0}
 hr{border:0;border-top:1.5px solid var(--line);margin:1.6em 0}img{max-width:100%}
@@ -421,16 +421,22 @@ tr,blockquote,.doc-hero,.doc-note,.doc-warn,.doc-card,.doc-steps>li{break-inside
 .doc-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}.doc-cols h2{margin-top:.6em}
 .doc-tag{display:inline-block;background:color-mix(in oklab,var(--doc) 16%,#fff);color:var(--ink);border-radius:99px;padding:.1em .75em;margin:0 .2em .35em 0;font-size:9.5pt;font-weight:600}
 .doc-steps{list-style:none;padding:0;counter-reset:s}
-.doc-steps>li{counter-increment:s;padding:3px 0 9px 38px;margin:0}
-.doc-steps>li::before{content:counter(s);display:inline-block;margin:-3px 13px 0 -38px;width:25px;height:25px;border-radius:50%;background:var(--ink);color:#fff;font-weight:700;font-size:10pt;line-height:25px;text-align:center}
+.doc-steps>li{counter-increment:s;padding-block:3px 9px;padding-inline:38px 0;margin:0}
+.doc-steps>li::before{content:counter(s);display:inline-block;margin-block:-3px 0;margin-inline:-38px 13px;width:25px;height:25px;border-radius:50%;background:var(--ink);color:#fff;font-weight:700;font-size:10pt;line-height:25px;text-align:center}
 @media screen{body{padding:min(16mm,6vw)}}`;
 
 // A document the AI wrote (make_pdf in the chat, CreatePDF in Coding), ready to print as a PDF. Its own HTML is kept, but
 // it can't load anything or run scripts: the policy allows only its inline styles and data: images. On screen it gets the
 // page's margins, and its links do nothing (new windows are blocked there). Shared with the website.
 export const MAX_PDF_HTML = 100_000; // kept with the conversation, which on the web lives in the browser's small storage
+// Arabic (and Darija in Arabic letters) reads from right to left: a document whose letters are mostly Arabic does too.
+export const textDir = (text: string): 'rtl' | 'ltr' => {
+  const arabic = text.match(/\p{Script=Arabic}/gu)?.length ?? 0;
+  return arabic > (text.match(/\p{L}/gu)?.length ?? 0) / 2 ? 'rtl' : 'ltr';
+};
 export function pdfDocument(title: string, body: string): string {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8">
+  const dir = textDir(body.slice(0, MAX_PDF_HTML).replace(/<style[\s\S]*?<\/style>|<[^>]*>/gi, ' '));
+  return `<!DOCTYPE html><html dir="${dir}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <title>${html(title)}</title><style>${PDF_STYLE}</style><base target="_blank"></head><body>
 ${body.slice(0, MAX_PDF_HTML).replace(/<script\b[\s\S]*?(<\/script>|$)|<\/?(script|iframe|object|embed|meta|base|link|form)\b[^>]*>|<img\b(?![^>]*\ssrc\s*=\s*["']?data:)[^>]*>/gi, '')}
@@ -554,26 +560,20 @@ export function dropOlderImages(messages: any[]): void {
   }
 }
 
-// The Guide Star logo as an alpha mask (0-255, size x size), for the tray icon, which is drawn in code: the four petals
-// of ui/theme.jsx's Logo, with their rounded 1.3 stroke, sampled 4 x 4 per pixel for smooth edges.
-const PETAL: [number, number][] = [[12.4, 1.5], [12.4, 10.9], [14.9, 8.9], [18.9, 8.6]];
-const PETALS = [0, 1, 2, 3].map((k) => PETAL.map(([x, y]) => { for (let i = 0; i < k; i++) [x, y] = [24 - y, x]; return [x, y]; })); // turned 90° each
-function inPetal(px: number, py: number, poly: number[][]) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i], [xj, yj] = poly[j];
-    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
-    const dx = xj - xi, dy = yj - yi, t = Math.max(0, Math.min(1, ((px - xi) * dx + (py - yi) * dy) / (dx * dx + dy * dy)));
-    if (Math.hypot(px - xi - t * dx, py - yi - t * dy) <= 0.65) return true; // under half the stroke
-  }
-  return inside;
-}
-export function guideStarMask(size: number): Uint8Array {
+// The star logo as an alpha mask (0-255, size x size), for the tray icon, which is drawn in code: the line of
+// ui/theme.jsx's Logo, sampled 4 x 4 per pixel for smooth edges.
+const STAR = [[12, 2.5], [18, 21], [2.3, 9.6], [21.7, 9.6], [6, 21]];
+const onStar = (px: number, py: number) => STAR.some(([xi, yi], i) => {
+  const [xj, yj] = STAR[(i + 1) % STAR.length], dx = xj - xi, dy = yj - yi;
+  const t = Math.max(0, Math.min(1, ((px - xi) * dx + (py - yi) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - xi - t * dx, py - yi - t * dy) <= 1.05; // half the line's width
+});
+export function starMask(size: number): Uint8Array {
   const out = new Uint8Array(size * size), n = 4;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     let hit = 0;
     for (let sy = 0; sy < n; sy++) for (let sx = 0; sx < n; sx++) {
-      if (PETALS.some((p) => inPetal(((x + (sx + 0.5) / n) / size) * 24, ((y + (sy + 0.5) / n) / size) * 24, p))) hit++;
+      if (onStar(((x + (sx + 0.5) / n) / size) * 24, ((y + (sy + 0.5) / n) / size) * 24)) hit++;
     }
     out[y * size + x] = Math.round((hit / (n * n)) * 255);
   }

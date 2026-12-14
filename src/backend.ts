@@ -26,8 +26,8 @@ export const OAUTH_REDIRECT = 'mouseguide://auth-callback';
 // Returns an error message when the app has no backend configured.
 export function init(): string | null {
   const { url, key } = readConfig();
-  if (!url || !key) return 'MouseGuide is not configured: fill in mouseguide.config.json (see README).';
-  if (!url.startsWith('https://') && app.isPackaged) return 'MouseGuide only talks to its server over HTTPS.';
+  if (!url || !key) return 'Lemai is not configured: fill in mouseguide.config.json (see README).';
+  if (!url.startsWith('https://') && app.isPackaged) return 'Lemai only talks to its server over HTTPS.';
   cfg = { url, key };
   supabase = createClient(url, key, {
     auth: {

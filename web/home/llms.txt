@@ -1,25 +1,27 @@
-# MouseGuide
+# Lemai
 
-> MouseGuide is an AI assistant for Mac, Windows and the web that shows you exactly where to click. Ask how to do something and a glowing cursor points to the right button on your real screen, then guides you one step at a time, in any app. It also answers questions in chat (with web search, files, Google Calendar and Drive) and has a coding agent (Pro and Max) that builds websites, apps and software: it writes, runs and tests code in your projects. Version {{version}}.
+> Lemai is a Moroccan AI assistant (assistant IA marocain, مساعد ذكاء اصطناعي مغربي). People in Morocco ask in Darija, French, Arabic or English, and it answers in the language of their message, writes documents as PDFs (CVs, letters, quotes, invoices, revision sheets), builds websites and apps with a coding agent, and shows where to click on their own screen. It runs in the browser on phones and computers, and as an app for Mac and Windows. Version {{version}}.
 
-Plans: Free ($0, 20 questions a day, no credit card), Pro ($18 a month, no daily question limit, the coding agent), Max ($70 a month, 4 times Pro's usage).
+Plans: Free ($0, 20 questions a day, no bank card), Pro ($18 a month, about 185 DH, no daily question limit, the coding agent), Max ($70 a month, about 715 DH, 4 times Pro's usage). Billed in US dollars by card; the amounts in dirhams follow the rate of 14 December 2026.
 
-MouseGuide never clicks or types for you in chat or the live guide: you make every click yourself. Screenshots are sent to Google Gemini only during a live guide or when you share your screen, and are not kept. Password fields, password managers, banking apps and private zones are never sent.
+Languages: conversations in Darija (Arabic or Latin letters), French, Arabic and English. Menus in French and English. Answers are written, not spoken.
+
+Models: Google Gemini for the chat and the live guide; NVIDIA Nemotron, DeepSeek or Anthropic Claude for the coding agent. Lemai has not built its own model.
+
+Privacy: screenshots are sent to Google Gemini only during a live guide or when the user shares their screen, and Lemai does not keep them. Password fields, password managers, banking apps and private zones are never sent. Lemai never clicks or types for the user in the chat or the live guide.
 
 ## Pages
 
-- [Home](https://prompolu.github.io/MOUSEGUIDE/): what MouseGuide does, plans and frequently asked questions
-- [Download](https://prompolu.github.io/MOUSEGUIDE/download/): the free desktop app for Windows 10 and 11, and macOS 12 or later
-- [Web app](https://prompolu.github.io/MOUSEGUIDE/app/): chat and written steps in the browser, nothing to install
+- [Accueil (français)](https://prompolu.github.io/MOUSEGUIDE/): what Lemai does, plans and frequently asked questions
+- [الرئيسية (العربية)](https://prompolu.github.io/MOUSEGUIDE/ar/)
+- [Home (English)](https://prompolu.github.io/MOUSEGUIDE/en/)
+- [Télécharger](https://prompolu.github.io/MOUSEGUIDE/download/): the free app for Windows 10 and 11, and macOS 12 or later
+- [Web app](https://prompolu.github.io/MOUSEGUIDE/app/): nothing to install
 - [Pricing](https://prompolu.github.io/MOUSEGUIDE/pricing.md): plans and limits in plain text
-- [Privacy policy](https://prompolu.github.io/MOUSEGUIDE/privacy/): what is collected, why, and who it is sent to
-- [Terms of use](https://prompolu.github.io/MOUSEGUIDE/terms/)
+- [Privacy policy](https://prompolu.github.io/MOUSEGUIDE/privacy/) and [terms of use](https://prompolu.github.io/MOUSEGUIDE/terms/)
+- [Everything in one file](https://prompolu.github.io/MOUSEGUIDE/llms-full.txt)
+{{pages}}
 
-## Features
+## Not to be confused with
 
-- Live guide: points to each click on screen, checks each step is done, then shows the next one. Desktop app only.
-- Written steps: the same help as a numbered checklist, in the desktop and web app.
-- Chat: answers with web search, reads photos, PDFs and text files, and sees a screenshot when you share one.
-- Coding agent (Pro and Max): works in a project folder with files, terminal, search and its own browser; asks before changes by default; every turn can be undone.
-- Skills and plugins: saved instructions called with /name, plus hundreds of built-in skills for design, security and marketing.
-- Languages: English and French.
+Lemai was called MouseGuide until December 2026. It is not connected with LEMAI CRM (lemaicrm.com) or with AiLEM+, another assistant app.

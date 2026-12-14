@@ -5,36 +5,41 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-<title>MouseGuide: AI live guide, chat and coding agent</title>
-<meta name="description" content="MouseGuide shows you where to click in any app, answers any question in AI chat, and builds websites and apps with its coding agent. Free for Mac, Windows and the web.">
-<link rel="canonical" href="https://prompolu.github.io/MOUSEGUIDE/">
+<title>Lemai: the Moroccan AI assistant in Darija, French and Arabic</title>
+<meta name="description" content="Ask in Darija, French or Arabic. Lemai answers, writes your CVs and invoices as PDFs, and builds your website. Free to start, with no bank card.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="{{url}}">
+{{alternates}}
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="MouseGuide">
-<meta property="og:url" content="https://prompolu.github.io/MOUSEGUIDE/">
-<meta property="og:title" content="MouseGuide: AI live guide, chat and coding agent">
-<meta property="og:description" content="A glowing cursor points to the right button on your screen and walks you through each step. Plus AI chat and a coding agent. Free for Mac, Windows and the web.">
+<meta property="og:site_name" content="Lemai">
+<meta property="og:url" content="{{url}}">
+<meta property="og:locale" content="{{locale}}">
+<meta property="og:title" content="Lemai: the Moroccan AI assistant in Darija, French and Arabic">
+<meta property="og:description" content="Ask in Darija, French or Arabic. Lemai answers, writes your documents, builds your website and shows you how on your own screen.">
 <meta property="og:image" content="https://prompolu.github.io/MOUSEGUIDE/social.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="MouseGuide's glowing cursor pointing to the Insert menu in a spreadsheet, with the tip: Step 1 of 2, click Insert">
+<meta property="og:image:alt" content="Lemai, the Moroccan AI assistant, over a picture of snowy mountains">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="icon.svg">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="site.css">
-<script src="site.js" defer></script>
+<link rel="icon" href="{{root}}icon.svg">
+<link rel="apple-touch-icon" href="{{root}}apple-touch-icon.png">
+<link rel="stylesheet" href="{{root}}site.css">
+<script src="{{root}}site.js" defer></script>
+{{ld}}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="nav glass">
-  <a class="brand" href="./"><span class="star3d small" data-star></span>MouseGuide</a>
+<header class="nav">
+  <a class="brand" href="./"><span class="star3d small" data-star></span>Lemai</a>
   <nav aria-label="Main">
-    <a href="#guide">Live guide</a>
     <a href="#chat">Chat</a>
-    <a href="#coding">Coding</a>
+    <a href="#documents">Documents</a>
+    <a href="#coding">Websites</a>
+    <a href="#guide">Live guide</a>
     <a href="#plans">Plans</a>
   </nav>
   <div class="nav-cta">
-    <a class="btn ghost" href="app/">Open web app</a>
+    <a class="btn ghost" href="{{root}}app/">Open web app</a>
     <a class="btn" href="download/">Download</a>
   </div>
 </header>
@@ -42,18 +47,29 @@
 <main id="main">
   <section class="hero">
     <div class="hero-text">
-      <p class="eyebrow">Live guide · AI chat · Coding agent</p>
-      <h1>Know exactly <span class="accent">where to click</span>, <span class="nowrap">in any app</span></h1>
-      <p class="lead">One AI app for Mac, Windows and the web. Its live guide points to the right button on your screen, step by step. Its chat answers any question with live web search. And its coding agent builds websites, apps and software with you.</p>
-      <div class="cta center">
-        <a class="btn big" href="download/">Download free</a>
-        <a class="btn big ghost" href="app/">Try it in your browser</a>
+      <span class="star3d big" data-star></span>
+      <h1>The Moroccan AI assistant to study, work and create</h1>
+      <p class="lead">Research, documents, websites and on-screen guidance in one assistant, in Darija, French and Arabic.</p>
+      <form id="ask" class="ask" data-app="{{root}}app/">
+        <textarea aria-label="What do you need help with?" placeholder="Describe your task or ask a question" maxlength="2000"></textarea>
+        <button class="btn" type="submit" aria-label="Open Lemai with this question"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg></button>
+      </form>
+      <div class="chips">
+        <button class="btn ghost" type="button" data-ask="Write my CV. My job, my studies and my experience: ">Write my CV</button>
+        <button class="btn ghost" type="button" data-ask="Explain this lesson simply, with an exercise: ">Explain a lesson</button>
+        <button class="btn ghost" type="button" data-ask="Make an invoice as a PDF for ">Make an invoice</button>
+        <button class="btn ghost" type="button" data-ask="Help me build a website for ">Build a website</button>
       </div>
-      <p class="assure">Free to start · No credit card · It points, you click</p>
+      <p class="assure">Free to start · No bank card</p>
     </div>
+  </section>
 
-    <!-- A MacBook playing the three ways MouseGuide helps. site.js drives it; the tabs below jump to a scene. -->
-    <div class="mac" aria-label="MouseGuide at work on a Mac: chat, live guide and coding agent">
+  <section class="demo reveal">
+    <h2>One assistant for study, work and your projects</h2>
+    <p class="lead center">Ask a question, get a document ready to send, or have a website built. And when you are stuck in Excel or Word, Lemai shows you where to click.</p>
+
+    <!-- A MacBook playing the three ways Lemai helps. site.js drives it; the tabs below jump to a scene. -->
+    <div class="mac" dir="ltr" aria-label="Lemai at work on a Mac: chat, coding agent and live guide">
       <div class="laptop" data-tilt-mac>
         <div class="lid">
           <div class="screen">
@@ -105,19 +121,19 @@
 
               <!-- Scene: chat -->
               <div class="win w-chat">
-                <div class="wbar"><i class="tl"></i><i class="tl"></i><i class="tl"></i><span>MouseGuide</span></div>
+                <div class="wbar"><i class="tl"></i><i class="tl"></i><i class="tl"></i><span>Lemai</span></div>
                 <div class="chat">
-                  <aside><b>Today</b><span class="sel">This week&rsquo;s meetings</span><span>Trip to Lisbon</span><b>Yesterday</b><span>Fix my Wi-Fi</span><span>Excel formula</span></aside>
+                  <aside><b>Today</b><span class="sel">Invoice for a client</span><span>Maths revision</span><b>Yesterday</b><span>CV and cover letter</span><span>Excel formula</span></aside>
                   <div class="thread">
-                    <p class="me">What's on my calendar this week?</p>
+                    <p class="me">3afak 7seb liya TVA 20% dial 1 500 DH</p>
                     <div class="ai">
                       <span class="dots"><i></i><i></i><i></i></span>
-                      <p class="ln">You have <b>3 meetings</b> this week:</p>
-                      <p class="ln li">Mon 10:00 · Team sync</p>
-                      <p class="ln li">Wed 14:30 · Design review</p>
-                      <p class="ln li">Fri 09:00 · Call with Sam</p>
-                      <p class="ln chip">From Google Calendar</p>
-                      <p class="ln">Thursday is free. Shall I block two hours for focus time?</p>
+                      <p class="ln">Hahowa l7sab:</p>
+                      <p class="ln li">Total HT · 1 500 DH</p>
+                      <p class="ln li">TVA 20% · 300 DH</p>
+                      <p class="ln li"><b>Total TTC · 1 800 DH</b></p>
+                      <p class="ln">Bghiti ndir lik facture f PDF?</p>
+                      <p class="ln chip">Facture.pdf</p>
                     </div>
                     <div class="input"><span class="typed"></span><span class="caret"></span><i class="send"></i></div>
                   </div>
@@ -155,7 +171,7 @@
                 <i title="Notes"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#fffbea"/><rect width="40" height="11" rx="9" fill="#fcd34d"/><rect y="6" width="40" height="5" fill="#fcd34d"/><path d="M8 18h24M8 24h24M8 30h16" stroke="#d4d4d8" stroke-width="1.2"/></svg></i>
                 <i title="Terminal"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#27272a"/><rect x="1" y="1" width="38" height="38" rx="8" fill="none" stroke="#52525b"/><path d="M10 14l6 5-6 5" stroke="#e4e4e7" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 25h9" stroke="#e4e4e7" stroke-width="2" stroke-linecap="round"/></svg></i>
                 <i title="Sheets" class="run run-sheet"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="url(#gS)"/><rect x="9" y="10" width="22" height="20" rx="2" fill="#fff"/><path d="M9 16h22M9 22h22M16 10v20M23 10v20" stroke="#22a35a" stroke-width="1.3"/></svg></i>
-                <i title="MouseGuide" class="run mg"><span class="star3d tiny" data-star></span></i>
+                <i title="Lemai" class="run mg"><span class="star3d tiny" data-star></span></i>
                 <b class="sep"></b>
                 <i title="Trash"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="none"/><path d="M11 12h18l-2 21a2 2 0 0 1-2 2H15a2 2 0 0 1-2-2z" fill="rgba(255,255,255,.28)" stroke="rgba(255,255,255,.65)"/><path d="M10 11h20M16 16v14M20 16v14M24 16v14" stroke="rgba(255,255,255,.65)"/></svg></i>
                 <svg width="0" height="0" class="defs"><defs>
@@ -172,129 +188,141 @@
         <div class="base"></div>
       </div>
       <div class="tabs" role="tablist" aria-label="Choose what the Mac shows">
-        <button role="tab" data-scene="0">Live guide<i></i></button>
-        <button role="tab" data-scene="1">Chat<i></i></button>
-        <button role="tab" data-scene="2">Coding agent<i></i></button>
+        <button role="tab" data-scene="0">Chat<i></i></button>
+        <button role="tab" data-scene="1">Coding agent<i></i></button>
+        <button role="tab" data-scene="2">Live guide<i></i></button>
       </div>
     </div>
-  </section>
-
-  <section id="guide" class="feature reveal">
-    <div class="ftext">
-      <p class="eyebrow">Live guide</p>
-      <h2>See the next click on your own screen</h2>
-      <p class="lead">Ask how to do something in any app. A glowing cursor moves to the exact button, circles it and tells you what to do. Once you’ve clicked, it checks your screen and points to the next step.</p>
-    </div>
-    <ul class="points">
-      <li><b>Goes at your pace:</b> each step waits until you’ve done it, then MouseGuide looks again and shows the next one.</li>
-      <li><b>Works in any app</b> on Mac and Windows: Excel, Word, PowerPoint, Outlook, Google Sheets, Photoshop, Canva, system settings and more.</li>
-      <li><b>One clear instruction</b> at each step, right beside the button.</li>
-      <li><b>Rather read?</b> Ask for written steps, and switch to the live guide whenever you like.</li>
-      <li><b>You stay in control:</b> MouseGuide points, and you make every click and keystroke.</li>
-      <li><b>Private by default:</b> password fields, password managers and banking apps are never sent, and the zones you choose are greyed out first.</li>
-    </ul>
   </section>
 
   <section id="chat" class="feature reveal">
     <div class="ftext">
       <p class="eyebrow">Chat</p>
-      <h2>Clear, complete answers to everything else</h2>
-      <p class="lead">Ask anything and get the whole answer, with the explanation, an example and what to watch out for. MouseGuide searches the web for anything recent and reads the files you add.</p>
+      <h2>Research and answers</h2>
+      <p class="lead">Lemai works in Darija, French, Arabic and English. It explains, summarizes and searches the web for current information.</p>
     </div>
     <ul class="points">
+      <li><b>For school and university:</b> lessons explained simply, summaries, exercises and quizzes with their answers.</li>
       <li><b>Live web search</b> for news, prices and anything recent.</li>
       <li><b>Reads your files:</b> photos, PDFs and text files, up to three at a time.</li>
-      <li><b>Share a screenshot</b> and it circles where to click.</li>
       <li><b>Google Calendar and Drive:</b> ask about your week or your documents, and add events with one click.</li>
-      <li><b>Skills and plugins:</b> save your own instructions and call them with <code>/name</code>, or add ready-made packs.</li>
       <li><b>Private:</b> your conversations are stored encrypted on your own device, and on our server only if you choose to see them on all your devices.</li>
+    </ul>
+  </section>
+
+  <section id="documents" class="feature reveal">
+    <div class="ftext">
+      <p class="eyebrow">Documents</p>
+      <h2>Documents ready to send</h2>
+      <p class="lead">Describe the document and receive a designed PDF, ready to check, save and send.</p>
+    </div>
+    <ul class="points">
+      <li><b>CV and cover letter,</b> in French, Arabic or English.</li>
+      <li><b>Quotes and invoices</b> in dirhams, with the TVA worked out.</li>
+      <li><b>Letters and emails</b> to a client, a school, a landlord or an office.</li>
+      <li><b>Posts for your shop,</b> in Darija or in French.</li>
+      <li><b>Final check:</b> review the names, amounts and dates before sending.</li>
     </ul>
   </section>
 
   <section id="coding" class="feature reveal">
     <div class="ftext">
       <p class="eyebrow">Coding agent · Pro and Max</p>
-      <h2>Build websites, apps and software with an AI agent</h2>
-      <p class="lead">Start a new project or open an existing one, and describe what you want to build: a website, a web or mobile app, a tool or a feature. The agent reads your code, makes the edit, runs your tests and checks the result in its own browser. By default, it asks before each change.</p>
+      <h2>A website for your shop or your project</h2>
+      <p class="lead">Describe the project: a website, a menu, an app or an internal tool. The agent writes the code in a folder on your computer, tests it and presents the result. By default, it asks for approval before each change.</p>
     </div>
     <ul class="points">
-      <li><b>Files, terminal and search</b> on your computer, with a clear diff for every edit.</li>
-      <li><b>Choose how much it does alone:</b> ask before changes, accept edits automatically, plan only, or full auto. Risky commands always ask.</li>
+      <li><b>Start from nothing,</b> or continue a project you already have.</li>
+      <li><b>It tests its own work:</b> it opens the site in its own browser, clicks through it and fixes the errors.</li>
       <li><b>Undo any turn</b> to get your files back exactly as they were.</li>
-      <li><b>Its own browser</b> opens your app on localhost, clicks through it and reads the errors.</li>
-      <li><b>Hundreds of built-in skills</b> for design, security and marketing, plus your own skills and MCP servers.</li>
-      <li><b>Follows your project’s rules</b> in AGENTS.md and CLAUDE.md, with <code>/init</code>, <code>/review</code> and <code>/undo</code>.</li>
+      <li><b>For developers:</b> terminal, search, skills, MCP servers, and the rules of your AGENTS.md or CLAUDE.md.</li>
+    </ul>
+  </section>
+
+  <section id="guide" class="feature reveal">
+    <div class="ftext">
+      <p class="eyebrow">Live guide</p>
+      <h2>On-screen guidance, step by step</h2>
+      <p class="lead">In Excel, Word or your settings, a cursor moves to the right button and waits for your click. Then it shows the next one.</p>
+    </div>
+    <ul class="points">
+      <li><b>In any app</b> on Mac and Windows, with the desktop app. In the browser, you get the steps in writing.</li>
+      <li><b>You make every click.</b> Lemai never takes control of your computer.</li>
+      <li><b>Private by default:</b> password fields, password managers and banking apps are never sent.</li>
     </ul>
   </section>
 
   <section class="more reveal">
-    <h2>Made for everyday use</h2>
+    <h2>Made for Morocco</h2>
     <div class="grid three">
-      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><h3>In your browser too</h3><p>Use chat and coding in the web app on any computer or phone, with nothing to install.</p></article>
-      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/></svg></div><h3>Always up to date</h3><p>The desktop app updates itself in the background, so new features arrive on their own.</p></article>
-      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></div><h3>Private by design</h3><p>Screenshots are never stored, your chats are encrypted on your device, and the guide never clicks for you.</p></article>
-      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="17" r="3"/></svg></div><h3>Skills and plugins</h3><p>Show it how you like things done once, then reuse it with a slash command in chat or coding.</p></article>
-      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div><h3>Calendar and Drive</h3><p>Connect Google once to ask about your schedule and documents. Events are added only when you confirm.</p></article>
-      <article class="card glass" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></div><h3>English and French</h3><p>The app speaks your language, and the AI replies in the language you write in.</p></article>
+      <article class="card" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg></div><h3>Four languages</h3><p>Darija in Arabic or Latin letters, French, Arabic, English: Lemai answers in the language of your message. The menus of the app are in French and English.</p></article>
+      <article class="card" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 10h8M8 14h8M12 6v12"/></svg></div><h3>Clear prices</h3><p>The free plan needs no bank card. Pro is $18 a month, about 185 DH, and you can cancel at any time.</p></article>
+      <article class="card" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg></div><h3>On your phone</h3><p>The web app works on any phone or computer, with nothing to install.</p></article>
+      <article class="card" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><path d="M3 10l9-5 9 5-9 5z"/><path d="M7 12.5V17c3 2 7 2 10 0v-4.5"/></svg></div><h3>For students</h3><p>From secondary school to university: understand, practise and revise.</p></article>
+      <article class="card" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6"/></svg></div><h3>For shops and small businesses</h3><p>Quotes, invoices, replies to clients, posts and a website, without a big team.</p></article>
+      <article class="card" data-tilt><div class="icon"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg></div><h3>Your privacy</h3><p>Lemai keeps no screenshots, and your chats are encrypted on your device.</p></article>
     </div>
   </section>
 
   <section id="plans" class="plans reveal">
     <h2>Start free, upgrade when you need more</h2>
     <div class="grid three">
-      <article class="card glass" data-tilt>
+      <article class="card" data-tilt>
         <h3>Free</h3><p class="price">$0</p>
-        <p class="for">For everyday questions and help in any app.</p>
-        <ul><li>20 questions a day</li><li>Chat with web search and files</li><li>Live guides</li><li>No credit card needed</li></ul>
+        <p class="for">To study, write and try everything in the chat.</p>
+        <ul><li>20 questions a day</li><li>Chat with web search and files</li><li>Documents as PDFs</li><li>Live guides</li><li>No bank card needed</li></ul>
       </article>
-      <article class="card glass featured" data-tilt>
+      <article class="card featured" data-tilt>
         <p class="tag">Recommended</p>
         <h3>Pro</h3><p class="price">$18<small> a month</small></p>
-        <p class="for">For daily use, plus the coding agent for your projects.</p>
+        <p class="for">About 185 DH. For daily use, and to build your website.</p>
         <ul><li>No daily question limit</li><li>The coding agent</li><li>A weekly limit that resets every Sunday</li></ul>
       </article>
-      <article class="card glass" data-tilt>
+      <article class="card" data-tilt>
         <h3>Max</h3><p class="price">$70<small> a month</small></p>
-        <p class="for">For developers who code with it all day.</p>
+        <p class="for">About 715 DH. For developers who code with it all day.</p>
         <ul><li>Everything in Pro</li><li>4 times Pro's usage</li><li>For all-day coding</li></ul>
       </article>
     </div>
-    <p class="fine center">Start free with no credit card. Upgrade, switch or cancel any time in the app's settings.</p>
+    <p class="fine center">Plans are billed in US dollars; the amounts in dirhams follow the rate of 14 December 2026, without your bank's fees. You can change or cancel at any time in the app.</p>
   </section>
 
   <section id="faq" class="faq reveal">
     <h2>Frequently asked questions</h2>
     <div class="qas">
-      <details class="qa"><summary>What is MouseGuide?</summary><p>MouseGuide is an AI assistant for Mac, Windows and the web that shows you where to click. Ask how to do something and its live guide points to each button on your screen, one step at a time, in any app. It also answers questions in chat, with web search and your files, and its coding agent writes and tests code in your projects.</p></details>
-      <details class="qa"><summary>Does MouseGuide click or type for me?</summary><p>No. In chat and in the live guide, MouseGuide only points: you make every click yourself. The coding agent does change files, but only in the folder you open, and by default it asks before each change.</p></details>
-      <details class="qa"><summary>Is MouseGuide free?</summary><p>Yes. The free plan has 20 questions a day, with chat and live guides, and needs no credit card. Pro ($18 a month) removes the daily count and adds the coding agent; Max ($70 a month) gives 4 times Pro's usage.</p></details>
-      <details class="qa"><summary>How is MouseGuide different from other AI that can see your screen?</summary><p>Many assistants can look at a screenshot and describe it. MouseGuide's live guide points a second cursor at the exact button, waits until you have done the step, checks the screen again and shows the next one, in any app on Mac and Windows. It has a free plan, and it also runs in your browser.</p></details>
-      <details class="qa"><summary>Which apps does the live guide work with?</summary><p>Any app on Mac or Windows: system settings, Office, browsers, design tools and more. The live guide needs the desktop app; the web app gives written steps instead.</p></details>
-      <details class="qa"><summary>Is it safe to let MouseGuide see my screen?</summary><p>Only a screenshot, taken during a live guide or when you share your screen. It is sent to Google Gemini to find the next click and is not kept by MouseGuide. Password fields, password managers, banking apps and the private zones you choose are never sent.</p></details>
-      <details class="qa"><summary>Can I use MouseGuide without installing anything?</summary><p>Yes. The web app works in your browser, on computers and phones, for chat and written steps. On the web, the coding agent reads and edits the folder you open but cannot run commands.</p></details>
-      <details class="qa"><summary>Which AI models does MouseGuide use?</summary><p>Google Gemini answers chat and live guides. The coding agent uses NVIDIA Nemotron, DeepSeek or Anthropic Claude, depending on how MouseGuide is set up.</p></details>
+      <details class="qa"><summary>What is Lemai?</summary><p>Lemai is a Moroccan AI assistant. You ask a question in Darija, French, Arabic or English, and it answers, writes documents as PDFs, builds websites with its coding agent, and shows you where to click on your own screen. It works in the browser, on phones and computers, and as an app for Mac and Windows.</p></details>
+      <details class="qa"><summary>Does Lemai understand Darija?</summary><p>Yes, you can write in Darija, in Arabic letters or in Latin ones such as 3afak and chhal. For a text that matters, such as a contract or an official letter, ask for the answer in French or Arabic and read it again.</p></details>
+      <details class="qa"><summary>Is Lemai free?</summary><p>Yes. The free plan has 20 questions a day, with the chat, the documents and the live guides, and needs no bank card. Pro ($18 a month) removes the daily count and adds the coding agent; Max ($70 a month) gives 4 times Pro's usage.</p></details>
+      <details class="qa"><summary>How do I pay from Morocco?</summary><p>By bank card, in US dollars. Your card must be allowed to pay online abroad: ask your bank to turn it on. Pro comes to about 185 DH a month at the rate of 14 December 2026, plus any fees from your bank.</p></details>
+      <details class="qa"><summary>Can Lemai write my CV or an invoice?</summary><p>Yes. Give it your details and ask for a PDF: CV, cover letter, quote, invoice, report or revision sheet. Check the names, the amounts and the dates before you send it.</p></details>
+      <details class="qa"><summary>What is the difference between Lemai and ChatGPT?</summary><p>ChatGPT is a general assistant that also has voice and images, which Lemai does not. Lemai puts in one place the chat, documents as PDFs, a coding agent, and a guide that points to each click on your computer, with prices and help explained for Morocco. Both are free to start.</p></details>
+      <details class="qa"><summary>Which AI models does Lemai use?</summary><p>Google Gemini answers the chat and the live guides. The coding agent uses NVIDIA Nemotron, DeepSeek or Anthropic Claude, depending on how Lemai is set up.</p></details>
+      <details class="qa"><summary>Can Lemai see my screen?</summary><p>Only when you ask: during a live guide or when you share your screen. The screenshot goes to Google Gemini and is not kept by Lemai. Password fields, password managers, banking apps and the private zones you choose are never sent.</p></details>
       <details class="qa"><summary>Can I cancel a paid plan?</summary><p>Yes, any time, in the app under Settings, Account. Deleting your account also cancels your subscription.</p></details>
     </div>
   </section>
 
   <section class="final reveal">
     <span class="star3d big" data-star></span>
-    <h2>Never get stuck on your computer again</h2>
-    <p class="lead">Download the desktop app for live guides and the full coding agent. Chat and coding also work in your browser, with nothing to install.</p>
+    <h2>Start with Lemai</h2>
+    <p class="lead">It is free, in your browser, with nothing to install. The app for Mac and Windows adds the live guide and the full coding agent.</p>
     <div class="cta center">
-      <a class="btn big" href="download/">Download free for Mac or Windows</a>
-      <a class="btn big ghost" href="app/">Try it in your browser</a>
+      <a class="btn big" href="{{root}}app/">Start in the browser</a>
+      <a class="btn big ghost" href="download/">Download for Mac or Windows</a>
     </div>
-    <p class="assure">Free to start · No credit card</p>
+    <p class="assure">Free to start · No bank card</p>
   </section>
 </main>
 
+{{more}}
 <footer>
-  <span>© MouseGuide</span>
-  <a href="privacy/">Privacy</a>
-  <a href="terms/">Terms</a>
+  <span>© Lemai</span>
+  <a href="{{root}}privacy/">Privacy</a>
+  <a href="{{root}}terms/">Terms</a>
   <a href="download/">Download</a>
-  <a href="app/">Web app</a>
+  <a href="{{root}}app/">Web app</a>
+  <a href="{{about}}">About</a>
+  {{languages}}
 </footer>
 </body>
 </html>

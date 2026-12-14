@@ -17,7 +17,7 @@ await build({
   target: ['chrome120', 'safari16'],
   jsx: 'automatic',
   define: { 'process.env.NODE_ENV': '"production"' },
-  loader: { '.woff2': 'file', '.woff': 'file' },
+  loader: { '.woff2': 'file', '.woff': 'file', '.webp': 'file' },
   assetNames: 'fonts/[name]',
   legalComments: 'none',
   logLevel: 'warning',

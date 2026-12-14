@@ -6,7 +6,7 @@ import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, MAX_ATTACHMENTS, conversationSummary, cleanProfile, guideStarMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep, toAutomate, readShare } from './core';
+import { cleanAttachments, MAX_ATTACHMENTS, conversationSummary, cleanProfile, starMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep, toAutomate, readShare } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -159,7 +159,7 @@ function openMain() {
   const dark = nativeTheme.shouldUseDarkColors;
   const area = screen.getPrimaryDisplay().workAreaSize; // room for all three columns, but never bigger than the screen
   mainWin = new BrowserWindow({
-    width: Math.min(1280, area.width), height: Math.min(800, area.height), minWidth: 760, minHeight: 520, show: false, title: 'MouseGuide',
+    width: Math.min(1280, area.width), height: Math.min(800, area.height), minWidth: 760, minHeight: 520, show: false, title: 'Lemai',
     acceptFirstMouse: true, // macOS: the first click on the window (e.g. Live guide) works, not just brings it forward
     backgroundColor: dark ? '#111312' : '#f2f4f1',
     ...(mac
@@ -328,7 +328,7 @@ async function openBilling(want: unknown) {
     await shell.openExternal(url);
   } catch (e) {
     console.error('billing', e);
-    dialog.showErrorBox('MouseGuide', t('billingError'));
+    dialog.showErrorBox('Lemai', t('billingError'));
   }
 }
 
@@ -363,7 +363,7 @@ async function appState() {
       openAtLogin: linux ? false : app.getLoginItemSettings().openAtLogin,
       shortcut,
       language: (await store.get<Language>('language')) ?? 'auto',
-      theme: (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'dark',
+      theme: (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'light',
       learning: (await store.get<boolean>('learning')) !== false,
     },
     automate: toAutomate(await store.get('guidesDone')), // tasks done often: their guide offers the coding agent
@@ -441,13 +441,13 @@ async function setSetting(key: unknown, value: unknown): Promise<{ ok: boolean; 
 // ---------- tray ----------
 
 function buildTray() {
-  // The Guide Star drawn in code, so the app ships without image files: sage, premultiplied B,G,R,A.
+  // The star drawn in code, so the tray needs no image file: near-black, premultiplied B,G,R,A.
   const size = 32, bmp = Buffer.alloc(size * size * 4);
-  guideStarMask(size).forEach((a, i) => bmp.set([0x56, 0x7a, 0x4c].map((c) => Math.round((c * a) / 255)).concat(a), i * 4));
+  starMask(size).forEach((a, i) => bmp.set([0x20, 0x12, 0x0b].map((c) => Math.round((c * a) / 255)).concat(a), i * 4));
   const icon = nativeImage.createFromBitmap(bmp, { width: size, height: size }).resize({ width: 16, height: 16 });
   if (mac) icon.setTemplateImage(true);
   tray = new Tray(icon);
-  tray.setToolTip('MouseGuide');
+  tray.setToolTip('Lemai');
   refreshTray();
 }
 
@@ -669,7 +669,7 @@ ipcMain.handle('family', async (e, d) => {
 });
 ipcMain.handle('guide:export', async (e, task) => {
   if (!from(e, mainWin) || !mainWin || !lastGuide || task !== lastGuide.task) return { ok: false };
-  const name = lastGuide.task.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 60) || 'MouseGuide';
+  const name = lastGuide.task.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 60) || 'Lemai';
   const r = await dialog.showSaveDialog(mainWin, { defaultPath: path.join(app.getPath('documents'), `${name}.html`), filters: [{ name: 'HTML', extensions: ['html'] }] });
   if (r.canceled || !r.filePath) return { ok: false };
   await writeFile(r.filePath, guideDocument(lastGuide.task, lastGuide.steps, { lang: t('lang'), step: t('docStep'), made: t('docMade') }));
@@ -680,7 +680,7 @@ ipcMain.handle('guide:export', async (e, task) => {
 ipcMain.handle('pdf:save', async (e, d) => {
   const doc = from(e, mainWin) && mainWin && Number.isInteger(d?.index) ? (await chat.get(str(d.id, 64)))?.messages[d.index]?.pdf : null;
   if (!doc || !mainWin) return { ok: false };
-  const name = doc.title.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 80) || 'MouseGuide';
+  const name = doc.title.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 80) || 'Lemai';
   const r = await dialog.showSaveDialog(mainWin, { defaultPath: path.join(app.getPath('documents'), `${name}.pdf`), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
   if (r.canceled || !r.filePath) return { ok: false };
   try { await writeFile(r.filePath, await makePdf(doc.title, doc.html)); }
@@ -771,7 +771,7 @@ app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') reportE
 
 app.whenReady().then(async () => {
   const configError = backend.init();
-  if (configError) { dialog.showErrorBox('MouseGuide', configError); return app.quit(); }
+  if (configError) { dialog.showErrorBox('Lemai', configError); return app.quit(); }
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   // No default menu (it carries a DevTools shortcut); macOS keeps Edit so copy/paste works in text boxes.
@@ -779,7 +779,7 @@ app.whenReady().then(async () => {
   if (process.platform === 'win32') privacy.check().catch(() => {}); // start PowerShell early: its first answer is slow
 
   setLanguage((await store.get<Language>('language')) ?? 'auto');
-  nativeTheme.themeSource = (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'dark'; // MouseGuide's look is dark by default (owner's choice); Light and Automatic stay in Settings
+  nativeTheme.themeSource = (await store.get<'system' | 'light' | 'dark'>('theme')) ?? 'light'; // light by default (owner's choice, 14 Dec 2026); Dark and Automatic stay in Settings
   await chat.resetPending(); // a reply that was in flight when MouseGuide closed won't come
   const saved = await store.get<string>('shortcut');
   shortcut = isShortcut(saved) ? saved : DEFAULT_SHORTCUT;

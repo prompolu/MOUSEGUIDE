@@ -1,10 +1,10 @@
-// MouseGuide in the browser. The desktop app's chat window (renderer/main.html + main.js) runs unchanged; this file
+// Lemai in the browser. The desktop app's chat window (renderer/main.html + main.js) runs unchanged; this file
 // plays the desktop app's part behind window.mg: sign-in with Supabase, conversations kept in this browser, and a
 // screenshot only when the user picks one. The live guide and the screen privacy checks stay in the desktop app.
 'use strict';
 
 // Never run inside another site's frame (clickjacking): GitHub Pages can't send frame-ancestors.
-if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('MouseGuide refuses to run in a frame'); }
+if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Lemai refuses to run in a frame'); }
 
 (() => {
   const { url, key, strings } = window.MG_CONFIG;
@@ -31,7 +31,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   }
 
   // ---------- text: the app's own, with the website's honest versions where they differ ----------
-  const language = () => { const l = ls.get('language', 'auto'); return l === 'auto' ? (navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en') : l; };
+  const language = () => { const l = ls.get('language', 'auto'); return l === 'auto' ? (/^(fr|ar)/i.test(navigator.language) ? 'fr' : 'en') : l; };
   const base = strings[language()];
   const S = {
     ...base,
@@ -40,7 +40,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   };
   document.documentElement.lang = language();
   // Light, dark, or the device's setting (theme.css reads data-theme).
-  const theme = () => { const t = ls.get('theme', 'dark'); return ['light', 'dark'].includes(t) ? t : 'system'; };
+  const theme = () => { const t = ls.get('theme', 'light'); return ['light', 'dark'].includes(t) ? t : 'system'; };
   const paintTheme = () => { if (theme() === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme(); };
   paintTheme();
 
@@ -418,7 +418,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     'pdf:save': async (d) => {
       const id = str(d?.id, 64), doc = conversations().find((c) => c.id === id)?.messages[d?.index]?.pdf;
       if (!doc) return { ok: false };
-      const name = `${doc.title.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 80) || 'MouseGuide'}.pdf`, html = core.pdfDocument(doc.title, doc.html);
+      const name = `${doc.title.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 80) || 'Lemai'}.pdf`, html = core.pdfDocument(doc.title, doc.html);
       let file = null; // asked for first: the browser allows it only right after the click
       if (window.showSaveFilePicker) {
         try { file = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] }); }

@@ -2,7 +2,7 @@ import { BrowserWindow, Rectangle, session, Session, WebContents, WebContentsVie
 import { browserAllows, browserUrl, cap } from './agent';
 import { isBlocked } from './core';
 
-// MouseGuide's browser, Chromium like Chrome: tabs, an address bar that searches Google. It is a panel beside the chat
+// Lemai's browser, Chromium like Chrome: tabs, an address bar that searches Google. It is a panel beside the chat
 // in the main window (the tabs and address bar are drawn by the app's page, ui/browser.jsx; the page in front is placed
 // below them), and the Coding agent uses it too: it works in the tab in front while the user watches. When the main
 // window is closed, the agent gets a window of its own. The profile keeps nothing (no cookies or logins from anywhere
@@ -58,7 +58,7 @@ export function place(r: Rectangle | null) { rect = r; fit(); }
 function frame(): BrowserWindow {
   if (alive(host)) return host;
   if (!alive(own)) {
-    const w = own = new BrowserWindow({ width: 1200, height: 860, title: 'MouseGuide — browser', autoHideMenuBar: true });
+    const w = own = new BrowserWindow({ width: 1200, height: 860, title: 'Lemai — browser', autoHideMenuBar: true });
     w.on('resize', fit);
     w.on('closed', () => { if (own === w) { own = null; reset(); } });
   }

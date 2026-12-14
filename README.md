@@ -1,12 +1,12 @@
-# MouseGuide
+# Lemai
 
-A live AI guide for any app on Windows and macOS. Ask how to do something, and a second, glowing cursor appears on top of your real screen. It glides to the exact button, rings it and tells you what to do. You click with your own mouse. MouseGuide sees that you did it, looks again, and points at the next step until the task is done.
+A live AI guide for any app on Windows and macOS. Ask how to do something, and a second, glowing cursor appears on top of your real screen. It glides to the exact button, rings it and tells you what to do. You click with your own mouse. Lemai sees that you did it, looks again, and points at the next step until the task is done.
 
 It never clicks or types for you: it only shows the way.
 
 ## Chat and guides
 
-MouseGuide is also a chat assistant. Any question gets a complete answer in the chat: every part of the question, with the explanations, examples and warnings needed, in headings, lists and code blocks when it is long. A greeting or a thank-you still gets one line. When the question is "how do I…" on the computer, the AI calls `offer_guide` instead, and the app asks **"Live guide on my screen" or "Written steps"**:
+Lemai is also a chat assistant. Any question gets a complete answer in the chat: every part of the question, with the explanations, examples and warnings needed, in headings, lists and code blocks when it is long. A greeting or a thank-you still gets one line. When the question is "how do I…" on the computer, the AI calls `offer_guide` instead, and the app asks **"Live guide on my screen" or "Written steps"**:
 - **Live guide:** the guide cursor shows each step on the real screen.
 - **Written steps:** the steps appear in the chat, with "Show me live instead" underneath.
 
@@ -27,13 +27,13 @@ Chat is text only. A **Share my screen** button attaches one screenshot to the n
 - Roughly: a Pro week is about 150–300 Coding steps (more off-peak), a Max week 4 times that.
 - **Paid plans are sized for a 60% margin** even for a subscriber who uses everything every week: after Stripe's fee (2.9% + $0.30), at most 34.9% of the price minus $0.30 goes to AI in a month, which is split over 4.42 weeks with room for the 10% a week can end over its limit (below). Pro: $5.98 a month of AI at most; Max: $24.13.
 - **Can't be worked around:** every AI call first *reserves* its worst-case cost under a per-user lock in Postgres, then records what it really cost. Parallel requests see each other's reservations (and Free's questions are counted under the same lock), a call that could take the week more than 10% over its limit is refused (*Start a new conversation*), and only the server can reserve or record usage. A Coding step reserves a cache-miss price for every input token plus the longest answer (16,000 tokens), runs at most 5 server tools (web searches count), a chat message at most 3 web searches, and its tool list is capped at 300,000 characters; chat files count by size. Plans come only from Stripe (below), and users can't change their own.
-- **Own key (free, no limits from MouseGuide on chat and live guides):** anyone can paste their own free Gemini key in *Settings → Your own Gemini key* (link to aistudio.google.com/app/apikey, no card needed). Their chat and guide requests then use their own Google quota and skip MouseGuide's limits; Coding still counts. The key is stored encrypted on the computer, sent only with that user's requests, and never stored or logged by the server.
+- **Own key (free, no limits from Lemai on chat and live guides):** anyone can paste their own free Gemini key in *Settings → Your own Gemini key* (link to aistudio.google.com/app/apikey, no card needed). Their chat and guide requests then use their own Google quota and skip Lemai's limits; Coding still counts. The key is stored encrypted on the computer, sent only with that user's requests, and never stored or logged by the server.
 
 If a message fails (no network, AI busy), it goes back in the box with a **Try again** button.
 
 ## Website
 
-**https://prompolu.github.io/MOUSEGUIDE/** is MouseGuide's website (`web/home/`): the home page, with a 3D scene of the guide cursor at work and the Guide Star turning in 3D (plain CSS, no libraries), and a **Download** page (`/download/`) with the Windows and Mac installers of the latest release, the one for the visitor's computer pointed out. Sign-in links that land on the home page are passed on to the web app.
+**https://prompolu.github.io/MOUSEGUIDE/** is Lemai's website (`web/home/`): the home page, with a 3D scene of the guide cursor at work and the Guide Star turning in 3D (plain CSS, no libraries), and a **Download** page (`/download/`) with the Windows and Mac installers of the latest release, the one for the visitor's computer pointed out. Sign-in links that land on the home page are passed on to the web app.
 
 The same chat runs in the browser at **https://prompolu.github.io/MOUSEGUIDE/app/**, on computers and phones (no install). It's the desktop app's own chat window (`ui/main.jsx`): `web/bridge.js` plays the app's part, signing in with Supabase directly and keeping conversations in the browser. What differs:
 - **No live guide:** a browser can't draw over other apps or see clicks outside its tab. "Live guide" offers the desktop app download instead; written steps work as usual.
@@ -53,7 +53,7 @@ Security: everything is served from the site (no third-party scripts) with a str
 - **Browser panel** (desktop app only): the globe button in any chat's message box opens a browser beside the chat, built on Chromium like Chrome: tabs (⌘/Ctrl+T, W, L, R), back, forward, reload, and an address bar that searches Google. Drag the divider to resize it. In Coding conversations the agent can also read and click in it (see Browser below); in other chats the AI reads the page in front: its address (without the "?" part), title and text go with each message like an attached file, the line above the message box says which page, and its ✕ turns that off. Bank and password manager sites are never read. It keeps no cookies or logins after the app quits, and blocks downloads, permission requests and private-network addresses.
 - **PDFs**: ask the chat for a letter, a list, a CV or "make it a PDF" and it answers with a card: a preview, **View** (the whole document, over the app) and **Save as PDF** (the desktop app saves the file where you choose; the website makes the file itself, `web/pdf.js`, and asks where to save it in Chrome and Edge or downloads it in other browsers; its print window is only the fallback). The AI writes the document as HTML, in the app's own document style (`PDF_STYLE` in `src/core.ts`: title block, highlights, boxes, figure cards, steps, one color per document), and is told how to design with it (`PDF_PARTS`); it is drawn where nothing in it can run or load (no scripts, no outside images, its own content policy). Apps older than 0.15 get the document's text in the answer instead.
 - **The same conversations on every device**: off until the user says yes, asked once per account above the conversation list, then a switch in *Settings → Privacy*. Devices exchange changes through two Postgres functions (`sync_chats`, `set_chat_sync`): when the app opens or comes to the front, 2 seconds after a change, and every minute while it is on. `src/sync.ts` is the logic for both the desktop app and the website. A change is taken only if it was made on the newest version; if two devices changed the same conversation at once, both versions are kept. The server keeps the newest 50 conversations, 3 million characters per account and 500,000 per conversation (a longer one stays on its device). A Coding conversation travels without its folder and permissions: pick the folder on the other computer to go on. On a shared computer, each account has its own conversations, Gemini key, skills and MCP servers, and signing out empties the browser.
-- **Connectors → Google Calendar & Drive**: the AI can read your calendar, search and read Drive files, and *propose* events. An event is created only when you press **Add** on its card, through the `connectors` function, which checks it again. Google sign-in runs on the server (`connectors` + public `connectors-callback`, one-time state, 10 minutes), and only the Google account with the same email as the MouseGuide account can be connected (so a forwarded link can't connect someone else's account); the refresh token is stored AES-GCM encrypted (`connector_tokens`, key `CONNECTOR_KEY` in the Vault) and never reaches the apps.
+- **Connectors → Google Calendar & Drive**: the AI can read your calendar, search and read Drive files, and *propose* events. An event is created only when you press **Add** on its card, through the `connectors` function, which checks it again. Google sign-in runs on the server (`connectors` + public `connectors-callback`, one-time state, 10 minutes), and only the Google account with the same email as the Lemai account can be connected (so a forwarded link can't connect someone else's account); the refresh token is stored AES-GCM encrypted (`connector_tokens`, key `CONNECTOR_KEY` in the Vault) and never reaches the apps.
 
 **To switch Google on** (free, Google Cloud console):
 1. Create a project, enable the **Google Calendar API** and **Google Drive API**.
@@ -71,7 +71,7 @@ The **Coding** section is a coding agent that works on a project folder, with th
 - **Slash commands:** `/init` (writes an AGENTS.md), `/review` (reviews the uncommitted changes), `/compact`, `/undo` (puts back the files the last turn changed), `/clear`, `/mcp`, `/help`, and `/your-skill`.
 - **Project instructions and skills:** `AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md` at the top of the folder are followed; skills (`SKILL.md` with a name and description) are found in `.claude/skills`, `.agents/skills` and `.codex/skills` of the project and of your home folder, beside the skills saved in Settings. The AI loads one when it fits the task.
 - **MCP servers** (Settings → Skills → MCP servers, desktop app only): the same JSON as Claude Code's `.mcp.json`. A local server is a `command` with `args` and `env`; a remote one a `url` (HTTPS, or `http://localhost`) with optional `headers` for a token. *Check servers* connects them and shows which answered. Their tools appear to the AI as `mcp__server__tool` and are asked about like commands.
-- **Browser** (desktop app only): MouseGuide's browser, a panel beside the chat that the agent drives and you watch, to check what it builds. It opens a local server (`localhost:3000`), a page file in the project or a public site, then clicks, types, presses keys and reads the page: the address, title, new console errors, the numbered elements and the text. It has its own empty profile kept in memory (no logins, nothing saved), no downloads, permissions or pop-up windows, and no other private addresses (a router's page, a NAS), for the page's own requests too. Opening and reading run freely; a click, typing or a key press is asked about like a command.
+- **Browser** (desktop app only): Lemai's browser, a panel beside the chat that the agent drives and you watch, to check what it builds. It opens a local server (`localhost:3000`), a page file in the project or a public site, then clicks, types, presses keys and reads the page: the address, title, new console errors, the numbered elements and the text. It has its own empty profile kept in memory (no logins, nothing saved), no downloads, permissions or pop-up windows, and no other private addresses (a router's page, a NAS), for the page's own requests too. Opening and reading run freely; a click, typing or a key press is asked about like a command.
 - **On the website:** *Open folder* uses the browser's folder access (Chrome and Edge on a computer). The agent reads and edits that folder; there is no terminal, MCP or agent browser. The browser asks again after the page reloads.
 
 How it runs: the loop and the tools run on your computer (`src/agent.ts`, shared with the website as `window.mgAgent`; `src/coder.ts` on the desktop, `web/bridge.js` on the website). Each step goes to the `guide` function (`mode: 'agent'`, `supabase/functions/guide/agent.ts`), which picks the model:
@@ -104,12 +104,12 @@ Access: only accounts listed in the `admins` table, checked by the `admin` serve
   - asks for the password again on password accounts;
   - cancels any Pro or Max subscription in Stripe;
   - deletes the account on the server (plan, counts and usage go with it);
-  - wipes everything MouseGuide kept on the computer.
+  - wipes everything Lemai kept on the computer.
 
 ## Interface
 
-- **Floating bubble:** a round blue button that stays on screen. Click it to ask, drag it to move it (it sticks to the nearest side), right-click it for *Open MouseGuide*, *Hide the bubble* and *Quit*. A turning ring shows while a guide is running.
-- **Main window:** React + MUI, frosted glass over a soft wash (dark by default, sage for actions, DM Sans, thin Lucide icons, the Guide Star logo), with short motion that switches off under "reduce motion"; the reasons behind colors, type, icons and each animation are in [DESIGN.md](DESIGN.md). Light, dark or follow the computer (Settings → General → Appearance).
+- **Floating bubble:** a round blue button that stays on screen. Click it to ask, drag it to move it (it sticks to the nearest side), right-click it for *Open Lemai*, *Hide the bubble* and *Quit*. A turning ring shows while a guide is running.
+- **Main window:** React + MUI, frosted glass over a photograph of mountains (light by default, near-black buttons, one blue, the computer's own font, thin Lucide icons, the one-line star), with short motion that switches off under "reduce motion"; the reasons behind colors, type, icons and each animation are in [DESIGN.md](DESIGN.md). Light, dark or follow the computer (Settings → General → Appearance).
   - Glass sidebar on the left (folds to its icons with Ctrl/Cmd+B): New chat, Chat, Coding, Skills, then the conversations (search, groups by day, how each guide went), then your name (a menu: Account, Usage, Settings, Sign out) and a usage ring (the limit closest to being reached).
   - Centre: a greeting, the question bar and quick actions; in a conversation, the messages above it.
   - Guide panel on the right (wide windows): the task, the screenshot with the first click circled, the steps as a checklist, and the live-guide button. The answer in the chat points to it instead of repeating its buttons.
@@ -184,7 +184,7 @@ Protection against tricks on screen (prompt injection):
 Desktop app hardening:
 - Pages run sandboxed with context isolation and a strict Content-Security-Policy (`default-src 'none'`). They can't navigate, open windows, embed webviews or get any device permission.
 - The bridge to the main process accepts a fixed list of channels. Each message is accepted only from the window that owns it, and its payload is validated.
-- The app opens only a fixed list of links in the browser: Stripe pages (billing), this repository (releases), MouseGuide's website (privacy policy, terms) and Google's key page.
+- The app opens only a fixed list of links in the browser: Stripe pages (billing), this repository (releases), Lemai's website (privacy policy, terms) and Google's key page.
 - The session and private zones are encrypted at rest with DPAPI (Windows) or the Keychain (macOS).
 - System tools for the privacy checks are started by absolute path (PowerShell, `osascript`, `ioreg`), so a planted look-alike can't run instead.
 - Packaged builds have Electron fuses set:
@@ -194,7 +194,7 @@ Desktop app hardening:
   - the app loads only from its own package.
 
   The server address can't be overridden by environment variables, and only HTTPS is accepted. DevTools are disabled.
-- macOS builds use the hardened runtime with two entitlements: JIT, needed by Electron, and Apple Events, needed for the privacy check. They are signed with MouseGuide's own certificate (see *Mac updates*); the in-app updater installs only downloads that carry that same signature and a newer version.
+- macOS builds use the hardened runtime with two entitlements: JIT, needed by Electron, and Apple Events, needed for the privacy check. They are signed with Lemai's own certificate (see *Mac updates*); the in-app updater installs only downloads that carry that same signature and a newer version.
 
 Server hardening:
 - Every function checks the Supabase JWT. The API keys (Gemini, Anthropic, Stripe, service role) exist only as function secrets or in the database Vault, readable only by the server.
@@ -204,7 +204,7 @@ Server hardening:
 - Sign-in and account creation (email, Google and Apple) need the privacy policy and terms to be accepted first.
 - Row-level security: users can read only their own plan, and nothing is writable by users.
 - Stripe webhooks are verified by signature. The plan is then read back from Stripe's current subscription state, never from the event body, so forged, late or out-of-order events can't grant a plan. Max is a live subscription with `STRIPE_PRICE_MAX`'s price; any other live one is Pro.
-- Nothing about a task is stored except a row with its time and step count. Screenshots are not logged or kept by MouseGuide. Anthropic processes them under its API data policy.
+- Nothing about a task is stored except a row with its time and step count. Screenshots are not logged or kept by Lemai. Anthropic processes them under its API data policy.
 
 Accounts:
 - A new password is checked against the 900+ million passwords from known data breaches ([Have I Been Pwned](https://haveibeenpwned.com/Passwords)). Only the first 5 characters of its SHA-1 hash leave the computer, and the answer is padded. Supabase's own check needs a paid plan; this one is free.
@@ -285,11 +285,11 @@ npm start
 
 Press **Ctrl+Shift+Space** (Windows) or **Cmd+Shift+Space** (macOS).
 
-**macOS permissions:** allow MouseGuide under System Settings → Privacy & Security → **Screen Recording**, **Accessibility** and **Automation** (System Events), then restart it.
+**macOS permissions:** allow Lemai under System Settings → Privacy & Security → **Screen Recording**, **Accessibility** and **Automation** (System Events), then restart it.
 
 **If macOS keeps asking for permissions:**
-- Screen Recording only takes effect in a new process. Use *Settings → Permissions → Restart MouseGuide*, or quit with Cmd+Q; closing the window isn't enough.
-- From version 0.5.1, every Mac build is signed with MouseGuide's own certificate, so grants survive updates. Moving from 0.5.0 or earlier (which changed signature on every build) needs clearing the old entries **one last time**, then reopening MouseGuide, allowing, and restarting it:
+- Screen Recording only takes effect in a new process. Use *Settings → Permissions → Restart Lemai*, or quit with Cmd+Q; closing the window isn't enough.
+- From version 0.5.1, every Mac build is signed with Lemai's own certificate, so grants survive updates. Moving from 0.5.0 or earlier (which changed signature on every build) needs clearing the old entries **one last time**, then reopening Lemai, allowing, and restarting it:
 
 ```bash
 tccutil reset ScreenCapture com.mouseguide.app
@@ -299,7 +299,7 @@ tccutil reset ScreenCapture com.mouseguide.app
 tccutil reset Accessibility com.mouseguide.app
 ```
 
-**Mac updates (0.5.1 and later):** when a new version is out, the column beside the chat shows **Update now**. MouseGuide downloads it from this repository's releases, installs it only if it is signed with the same MouseGuide certificate and is newer, then swaps itself and restarts (`src/updater.ts`). Nothing passes through the browser, so macOS doesn't block it and keeps the permissions. If MouseGuide can't update itself (run from the disk image, or a folder it can't write to), the button links to the download page instead.
+**Mac updates (0.5.1 and later):** when a new version is out, the column beside the chat shows **Update now**. Lemai downloads it from this repository's releases, installs it only if it is signed with the same Lemai certificate and is newer, then swaps itself and restarts (`src/updater.ts`). Nothing passes through the browser, so macOS doesn't block it and keeps the permissions. If Lemai can't update itself (run from the disk image, or a folder it can't write to), the button links to the download page instead.
 
 **The signing certificate** is free and self-signed (not Apple's Developer ID, so a first download still shows macOS's "unverified developer" warning). The first build created it and stored it in Supabase's encrypted Vault; the `signing-key` function gives it only to this repository's own `build.yml` release runs (a version tag, or a manual run with **release** ticked, on `main` or the release branch, never pull requests), which prove who they are with a GitHub OIDC token, and only to jobs in the `release` environment, which wait for the owner's approval: on each release, open the run and press **Review deployments**, then **Approve and deploy**, twice (the Mac build, then publishing). Other builds are unsigned. The key can never be replaced. The build checks that the finished app and the update zip pass the same signature check the app uses, and the release job signs the Windows installer with the same key for the in-app updater.
 
@@ -314,7 +314,7 @@ Download them from the run's **Artifacts**. Pushing a version tag (`v0.2.0`) als
 Each release also carries fixed-name copies, `MouseGuide-Windows.exe` and `MouseGuide-Mac.dmg`, so the website's desktop-app link starts the right download straight away (`/releases/latest/download/...`).
 
 **Updates:** the app checks the latest release once a day and offers **Update now**.
-- **Mac (0.5.1 and later):** installs the update only if it carries MouseGuide's signature.
+- **Mac (0.5.1 and later):** installs the update only if it carries Lemai's signature.
 - **Windows (0.9.4 and later):** downloads the installer and runs it only if it matches the SHA-256 GitHub published for it. It installs silently over the app (`/S --updated --force-run`) and reopens it. CI checks this on a real Windows machine.
 
 **Windows warning:** the Windows installer isn't code-signed yet, so on the first download Windows shows "Windows protected your PC" (*More info*, then *Run anyway*). Updates from inside the app don't show it. The free way to remove it is the Microsoft Store: registration is free for individual developers, and the Store signs MSIX packages itself.

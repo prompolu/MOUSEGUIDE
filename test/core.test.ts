@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList, cleanProfile, isProfilePhoto, conversationSummary, guideStarMask, skillFromFile, cleanSkills } from '../src/core.ts';
+import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList, cleanProfile, isProfilePhoto, conversationSummary, starMask, skillFromFile, cleanSkills } from '../src/core.ts';
 
 test('fitSize keeps aspect and limits', () => {
   assert.deepEqual(fitSize(1920, 1080), { width: 1280, height: 720 });
@@ -275,12 +275,22 @@ test('conversation list rows say what kind of conversation it was', () => {
   assert.equal(r.status, 'running'); assert.equal('messages' in r, false);
 });
 
-test('guideStarMask draws the Guide Star: solid petals, empty corners, the same after a quarter turn', () => {
-  const n = 32, m = guideStarMask(n), at = (x: number, y: number) => m[y * n + x];
+test('a document mostly in Arabic reads from right to left', async () => {
+  const { pdfDocument, textDir } = await import('../src/core.ts');
+  assert.equal(textDir('كيفاش نصاوب CV؟'), 'rtl');
+  assert.equal(textDir('Kifach nsayeb CV?'), 'ltr');
+  assert.equal(textDir('1 500 = 300'), 'ltr');
+  assert.match(pdfDocument('سيرة', '<style>h1{color:navy;font-family:Georgia}</style><h1 class="doc-hero">سيرة ذاتية</h1>'), /^<!DOCTYPE html><html dir="rtl">/);
+  assert.match(pdfDocument('CV', '<h1>Mon CV</h1>'), /^<!DOCTYPE html><html dir="ltr">/);
+});
+
+test('starMask draws the star: solid points, empty corners and middle, the same mirrored left to right', () => {
+  const n = 32, m = starMask(n), at = (x: number, y: number) => m[y * n + x];
   assert.equal(at(0, 0), 0);
   assert.equal(at(n - 1, n - 1), 0);
-  assert.equal(at(19, 8), 255); // inside the top petal
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) assert.ok(Math.abs(at(x, y) - at(n - 1 - y, x)) <= 16, `${x},${y}`);
+  assert.equal(at(16, 4), 255); // the top point
+  assert.equal(at(16, 17), 0); // the open middle
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) assert.ok(Math.abs(at(x, y) - at(n - 1 - x, y)) <= 16, `${x},${y}`);
 });
 
 test('a SKILL.md file becomes a saved skill: header name and description, the rest as instructions', () => {

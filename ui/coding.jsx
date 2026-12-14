@@ -57,8 +57,8 @@ function Preview({ call }) {
   const lines = (text, sign, color) => String(text ?? '').split('\n').slice(0, 400).map((l, k) => (
     <Box component="span" key={`${sign}${k}`} sx={{ display: 'block', bgcolor: color, px: 0.5 }}>{sign} {l}</Box>
   ));
-  if (call.name === 'Edit') return <Box component="pre" className="diff" sx={pre}>{lines(i.old_string, '-', 'rgba(185,28,28,.12)')}{lines(i.new_string, '+', 'rgba(76,122,86,.16)')}</Box>;
-  if (call.name === 'Write') return <Box component="pre" className="diff" sx={pre}>{lines(i.content, '+', 'rgba(76,122,86,.12)')}</Box>;
+  if (call.name === 'Edit') return <Box component="pre" className="diff" sx={pre}>{lines(i.old_string, '-', 'rgba(185,28,28,.12)')}{lines(i.new_string, '+', 'rgba(10,122,69,.16)')}</Box>;
+  if (call.name === 'Write') return <Box component="pre" className="diff" sx={pre}>{lines(i.content, '+', 'rgba(10,122,69,.12)')}</Box>;
   if (call.name === 'Bash') return <Box component="pre" sx={pre}>$ {i.command}</Box>;
   if (call.name === 'CreatePDF') return <Stack sx={{ gap: 1, p: 1.25 }}><PdfPreview title={String(i.title || folderName(i.path))} html={String(i.html ?? '')} /></Stack>;
   return <Box component="pre" sx={{ ...pre, color: 'text.secondary' }}>{JSON.stringify(i, null, 2)}</Box>;

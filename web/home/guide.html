@@ -6,29 +6,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-<title>A guide for you · MouseGuide</title>
+<title>A guide for you · Lemai</title>
 <meta name="robots" content="noindex">
-<meta name="description" content="Steps someone shared with you. Follow them yourself, or let MouseGuide show you where to click.">
-<link rel="icon" href="../icon.svg">
-<link rel="apple-touch-icon" href="../apple-touch-icon.png">
-<link rel="stylesheet" href="../site.css">
-<script src="../site.js" defer></script>
-<script src="../core.js" defer></script>
-<script src="../guide.js" defer></script>
+<meta name="description" content="Steps someone shared with you. Follow them yourself, or let Lemai show you where to click.">
+<link rel="icon" href="{{root}}icon.svg">
+<link rel="apple-touch-icon" href="{{root}}apple-touch-icon.png">
+<link rel="stylesheet" href="{{root}}site.css">
+<script src="{{root}}site.js" defer></script>
+<script src="{{root}}core.js" defer></script>
+<script src="{{root}}guide.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="nav glass">
-  <a class="brand" href="../"><span class="star3d small" data-star></span>MouseGuide</a>
+<header class="nav">
+  <a class="brand" href="{{home}}"><span class="star3d small" data-star></span>Lemai</a>
   <nav aria-label="Main">
-    <a href="../#chat">Chat</a>
-    <a href="../#guide">Live guide</a>
-    <a href="../#coding">Coding</a>
-    <a href="../#plans">Plans</a>
+    <a href="{{home}}#chat">Chat</a>
+    <a href="{{home}}#documents">Documents</a>
+    <a href="{{home}}#coding">Websites</a>
+    <a href="{{home}}#guide">Live guide</a>
+    <a href="{{home}}#plans">Plans</a>
   </nav>
   <div class="nav-cta">
-    <a class="btn ghost" href="../app/">Open web app</a>
-    <a class="btn" href="../download/">Download</a>
+    <a class="btn ghost" href="{{root}}app/">Open web app</a>
+    <a class="btn" href="{{home}}download/">Download</a>
   </div>
 </header>
 
@@ -37,8 +38,8 @@
   <p>Someone shared these steps with you. Check they make sense before you follow them.</p>
   <h1 id="task"></h1>
   <ol id="steps"></ol>
-  <p><a id="open" class="btn big">Open in MouseGuide</a> <a class="btn big ghost" href="../download/">Get MouseGuide</a></p>
-  <p>MouseGuide shows you where to click on your own screen, step by step. It never takes control of your computer, and it never asks for passwords, codes or money.</p>
+  <p><a id="open" class="btn big">Open in Lemai</a> <a class="btn big ghost" href="{{home}}download/">Get Lemai</a></p>
+  <p>Lemai shows you where to click on your own screen, step by step. It never takes control of your computer, and it never asks for passwords, codes or money.</p>
 </div>
 <div id="bad" hidden>
   <h1>This link is incomplete</h1>
@@ -47,11 +48,12 @@
 </main>
 
 <footer>
-  <span>© MouseGuide</span>
-  <a href="../privacy/">Privacy</a>
-  <a href="../terms/">Terms</a>
-  <a href="../">Home</a>
-  <a href="../app/">Web app</a>
+  <span>© Lemai</span>
+  <a href="{{root}}privacy/">Privacy</a>
+  <a href="{{root}}terms/">Terms</a>
+  <a href="{{home}}">Home</a>
+  <a href="{{root}}app/">Web app</a>
+  <a href="{{about}}">About</a>
 </footer>
 </body>
 </html>

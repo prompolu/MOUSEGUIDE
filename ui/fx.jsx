@@ -1,4 +1,4 @@
-// Buttons with a bit of life (after the kinds of buttons in the Tweakit library, written for MouseGuide): a glass button
+// Buttons with a bit of life (after the kinds of buttons in the Tweakit library, written for Lemai): a glass button
 // that squashes when pressed, one that turns into a spinner and a check, one you hold to confirm, and a paper plane
 // that flies off when a message is sent. All stop moving under "reduce motion" (theme.jsx).
 import React, { useRef, useState } from 'react';
@@ -45,7 +45,7 @@ export function MorphButton({ busy, done, doneLabel, children, sx, ...props }) {
   return <Button {...props} aria-busy={busy || undefined}
     sx={{
       borderRadius: 999, minWidth: busy ? 36 : 64, px: busy ? 0 : 2, transition: 'min-width .3s cubic-bezier(.3,.7,.3,1), padding .3s, background-color .3s, color .3s',
-      ...(done ? { bgcolor: 'secondary.main', color: 'secondary.contrastText', '&:hover': { bgcolor: 'secondary.main' } } : {}),
+      ...(done ? { '&&': { bgcolor: 'secondary.main', color: 'secondary.contrastText' } } : {}),
       ...sx,
     }}>
     {busy ? <Box component="span" aria-hidden="true" sx={{ width: 16, height: 16, borderRadius: '50%', border: '2px solid currentColor', borderRightColor: 'transparent', animation: `${SPIN} .7s linear infinite` }} />
@@ -77,7 +77,7 @@ export function HoldButton({ onHold, ms = 1200, children, sx, ...props }) {
 // a new one slides back in.
 export function SendButton({ flights, size = 34, iconSize = 18, sx, ...props }) {
   return <IconButton type="submit" {...props}
-    sx={{ width: size, height: size, overflow: 'visible', color: 'secondary.contrastText', bgcolor: 'secondary.main', transition: 'transform .15s, background-color .15s', '&:hover': { bgcolor: 'secondary.dark', transform: 'scale(1.06)' }, '&:active': { transform: 'scale(.95)' }, ...sx }}>
+    sx={{ width: size, height: size, overflow: 'visible', color: 'primary.contrastText', bgcolor: 'primary.main', transition: 'transform .15s, background-color .15s', '&:hover': { bgcolor: 'primary.dark', transform: 'scale(1.06)' }, '&:active': { transform: 'scale(.95)' }, ...sx }}>
     <SendIcon key={flights} sx={{ fontSize: iconSize, ml: '-2px', mb: '-2px', ...(flights ? { animation: `${FLY} .7s cubic-bezier(.4,.1,.3,1)` } : {}) }} />
     {flights > 0 && <Box key={`t${flights}`} component="svg" viewBox="0 0 40 40" aria-hidden="true"
       sx={{ position: 'absolute', left: -4, bottom: -4, width: size + 14, height: size + 14, overflow: 'visible', pointerEvents: 'none', color: 'secondary.main' }}>

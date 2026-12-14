@@ -14,8 +14,8 @@ Deno.serve(async (req) => {
   if (req.method === 'GET') {
     const ok = new URL(req.url).searchParams.get('status') === 'done';
     return new Response(
-      ok ? 'Thank you! Your MouseGuide plan is active. You can close this tab.\nMerci ! Votre offre MouseGuide est active. Vous pouvez fermer cet onglet.'
-        : 'You can close this tab and go back to MouseGuide.\nVous pouvez fermer cet onglet et revenir à MouseGuide.',
+      ok ? 'Thank you! Your Lemai plan is active. You can close this tab.\nMerci ! Votre offre Lemai est active. Vous pouvez fermer cet onglet.'
+        : 'You can close this tab and go back to Lemai.\nVous pouvez fermer cet onglet et revenir à Lemai.',
       { headers: { 'Content-Type': 'text/plain; charset=utf-8' } },
     );
   }

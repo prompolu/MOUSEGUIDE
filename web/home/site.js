@@ -1,32 +1,53 @@
-// The home and download pages: the 3D Guide Stars, the MacBook that plays MouseGuide's three scenes, things that
+// The home and download pages: the 3D stars, the MacBook that plays Lemai's three scenes, things that
 // lean toward the pointer, sections sliding in, and the download for this computer. Plain script, no libraries
 // (the site's CSP allows only its own files).
 'use strict';
-if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('MouseGuide refuses to run in a frame'); }
+if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Lemai refuses to run in a frame'); }
 
 // Sign-in links (Google, Apple, email confirmation) that land on the home page belong to the web app: pass them on.
 if (/(^|[?&#])(code|access_token|error_description|token_hash)=/.test(location.search + location.hash) && !/\/(app|download)\//.test(location.pathname)) {
-  location.replace('app/' + location.search + location.hash);
+  location.replace(`${/\/(en|ar)\/$/.test(location.pathname) ? '../' : ''}app/` + location.search + location.hash);
 }
 
 document.documentElement.classList.add('js');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fine = matchMedia('(pointer: fine)').matches;
 
-// The Guide Star (as in web/build.mjs's icon.svg), stacked in slices to give it depth.
-const PETALS = [0, 90, 180, 270].map((a) => `<path transform="rotate(${a} 12 12)" d="M12.4 1.5 L12.4 10.9 L14.9 8.9 L18.9 8.6 Z"/>`).join('');
+// The star (as in web/build.mjs's icon.svg), stacked in slices to give it depth.
 for (const el of document.querySelectorAll('[data-star]')) {
   const n = el.offsetWidth > 60 ? 8 : 4, depth = Math.max(el.offsetWidth, 14) / 9;
   for (let i = 0; i < n; i++) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
-    svg.innerHTML = `<g transform="translate(12 12) scale(.72) translate(-12 -12)">${PETALS}</g>`;
+    svg.innerHTML = '<path d="M12 2.5 18 21 2.3 9.6H21.7L6 21Z"/>';
     svg.style.setProperty('--z', `${(i / (n - 1) - 0.5) * depth}px`);
     el.append(svg);
   }
 }
 
+// The top bar is clear over the picture and frosted once the page moves under it.
+const nav = document.querySelector('.nav');
+if (document.querySelector('.hero')) {
+  const paint = () => nav.classList.toggle('top', scrollY < 24);
+  addEventListener('scroll', paint, { passive: true });
+  paint();
+}
+
+// The question box: what you type waits in this tab (nothing is sent) and is in the app's own box when it opens.
+const ask = document.getElementById('ask');
+if (ask) {
+  const box = ask.querySelector('textarea');
+  ask.addEventListener('submit', (e) => {
+    e.preventDefault();
+    try { sessionStorage.setItem('mg.ask', box.value.trim().slice(0, 2000)); } catch { /* storage blocked: the app opens empty */ }
+    location.href = ask.dataset.app;
+  });
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask.requestSubmit(); } });
+  for (const c of document.querySelectorAll('.chips button')) c.addEventListener('click', () => { box.value = c.dataset.ask; box.focus(); });
+}
+
 // ---------- the MacBook ----------
+const fr = document.documentElement.lang !== 'en';
 const desk = document.querySelector('.desk');
 if (desk) {
   const screen = desk.parentElement, $ = (s) => desk.querySelector(s), $$ = (s) => [...desk.querySelectorAll(s)];
@@ -34,7 +55,7 @@ if (desk) {
 
   const gc = $('.gc'), uc = $('.uc'), ring = $('.ring'), bubble = $('.bubble'), rip = $('.rip'), dd = $('.dd');
   const tabs = [...document.querySelectorAll('.tabs button')];
-  const LEN = [12500, 9500, 11000]; // each scene's length (ms), so the tab's bar fills in step with it
+  const LEN = [9500, 11000, 12500]; // each scene's length (ms), so the tab's bar fills in step with it
   let token = 0;
 
   // Where an element's centre is on the 800×500 screen (layout positions: the screen's scale doesn't matter).
@@ -84,7 +105,7 @@ if (desk) {
     await wait(500, t);
     const ask = $('.askbar');
     on(ask); await wait(350, t);
-    await type(ask, 'How do I add a chart?', t);
+    await type(ask, fr ? 'Comment ajouter un graphique ?' : 'How do I add a chart?', t);
     ask.classList.add('think'); await wait(900, t);
     on(ask, false); ask.classList.remove('think');
 
@@ -92,7 +113,7 @@ if (desk) {
     await jump(gc, { x: 400, y: 70 }); on(gc);
     await glide(gc, pi, 900, t);
     place(ring, pi); on(ring);
-    say('Step 1 of 2 · Click <em>Insert</em>', pi, 18, 18);
+    say(fr ? 'Étape 1 sur 2 · Cliquez sur <em>Insertion</em>' : 'Step 1 of 2 · Click <em>Insert</em>', pi, 18, 18);
     await wait(900, t);
     await glide(uc, { x: pi.x + 2, y: pi.y + 1 }, 1000, t);
     await click(pi, t);
@@ -103,7 +124,7 @@ if (desk) {
     const chart = $('.m-chart'), pc = at(chart);
     await glide(gc, pc, 650, t);
     place(ring, pc); on(ring);
-    say('Step 2 of 2 · Choose <em>Chart</em>', pc, 92, -12);
+    say(fr ? 'Étape 2 sur 2 · Choisissez <em>Graphique</em>' : 'Step 2 of 2 · Choose <em>Chart</em>', pc, 92, -12);
     await wait(800, t);
     await glide(uc, { x: pc.x + 2, y: pc.y + 1 }, 700, t);
     chart.classList.add('hot'); await wait(120, t);
@@ -112,17 +133,17 @@ if (desk) {
     on(ring, false); on(bubble, false); on(gc, false);
     on($('.chart'));
     await wait(700, t);
-    say('✓ Done: your chart is in', at($('.chart')), -70, 92);
+    say(fr ? '✓ Terminé : le graphique est là' : '✓ Done: your chart is in', at($('.chart')), -70, 92);
     await glide(uc, { x: 600, y: 400 }, 900, t);
   }
 
   async function chat(t) {
-    $('.app-name').textContent = 'MouseGuide';
+    $('.app-name').textContent = 'Lemai';
     on($('.w-chat'));
     await jump(uc, { x: 560, y: 450 }); on(uc);
     await wait(600, t);
     const box = $('.w-chat .input');
-    await type(box, 'What’s on my calendar this week?', t);
+    await type(box, '3afak 7seb liya TVA 20% dial 1 500 DH', t);
     box.querySelector('.typed').textContent = ''; box.classList.remove('typing');
     on($('.w-chat .me'));
     const dots = $('.w-chat .dots');
@@ -131,18 +152,18 @@ if (desk) {
   }
 
   async function coding(t) {
-    $('.app-name').textContent = 'MouseGuide';
+    $('.app-name').textContent = 'Lemai';
     on($('.w-code'));
     await wait(500, t);
     const box = $('.w-code .input');
-    await type(box, 'Add a dark mode switch to the settings page', t, 34);
+    await type(box, fr ? 'Ajoute un bouton mode sombre dans les réglages' : 'Add a dark mode switch to the settings page', t, 34);
     box.querySelector('.typed').textContent = ''; box.classList.remove('typing');
     on($('.w-code .me'));
     await wait(700, t);
     for (const ln of $$('.w-code .ln')) { on(ln); await wait(1100, t); }
   }
 
-  const SCENES = [liveGuide, chat, coding];
+  const SCENES = [chat, coding, liveGuide];
   async function play(i) {
     const t = ++token;
     tabs.forEach((b, j) => {

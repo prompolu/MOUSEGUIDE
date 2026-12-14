@@ -14,11 +14,11 @@ secure_password_change = true # changing the password needs a recent sign-in
 
 # Emails carry a code typed into the app instead of a link (no web page needed).
 [auth.email.template.confirmation]
-subject = "Your MouseGuide code"
+subject = "Your Lemai code"
 content_path = "./supabase/templates/confirmation.html"
 
 [auth.email.template.recovery]
-subject = "Reset your MouseGuide password"
+subject = "Reset your Lemai password"
 content_path = "./supabase/templates/recovery.html"
 
 

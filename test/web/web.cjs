@@ -171,6 +171,11 @@ async function mockServer(route) {
   check('home note is the web privacy note', /stay in this browser/i.test(await page.textContent('#homeNote')));
   await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'web-home.png') });
+  // A question typed on the website's home page is waiting in the box.
+  await page.evaluate(() => sessionStorage.setItem('mg.ask', 'Asked on the home page'));
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('question')?.value, null, { timeout: 8000 }).catch(() => {});
+  check('a question typed on the home page is in the box', (await page.inputValue('#question')) === 'Asked on the home page');
 
   // ---------- chat: HTML in answers stays text ----------
   await page.fill('#question', 'Hi <img src=x onerror="window.__xss=9">');
@@ -189,7 +194,7 @@ async function mockServer(route) {
   check('the Coding button says it is part of Pro', /Pro/.test(await page.textContent('#codingNav')));
   await page.click('#codingNav');
   await page.waitForFunction(() => document.getElementById('listTitle').textContent === 'Coding' && !document.querySelector('#history .conv'));
-  check('on the free plan, Coding shows what it is and that it is part of Pro, with no message box', await page.isVisible('#codingPro') && await page.isHidden('#compose') && await page.isHidden('#codingBar') && /part of Pro/.test(await page.textContent('#codingPro')) && await page.isVisible('#codingUpgrade'));
+  check('on the free plan, Coding shows what it is and that it is part of Pro, with no message box', await page.isVisible('#codingPro') && await page.isHidden('#compose') && await page.isHidden('#codingBar') && /included in Pro/.test(await page.textContent('#codingPro')) && await page.isVisible('#codingUpgrade'));
   await page.waitForTimeout(900); // let entrance animations finish
   await page.screenshot({ path: path.join(OUT, 'web-coding-pro.png') });
   profileRow.plan = 'pro'; // upgraded (on the desktop app): Coding opens once the app sees the plan
@@ -243,7 +248,7 @@ async function mockServer(route) {
   check('Chat lists only chat conversations', chatRows.length === 1 && chatRows[0].startsWith('Hi '), JSON.stringify(chatRows));
   await page.click('#history .conv');
   await page.waitForSelector('#thread .msg.assistant');
-  check('back in Chat, an earlier chat conversation opens with the Chat prompt', (await page.textContent('#chatTitle')).startsWith('Hi ') && /How do I add page numbers/.test(await page.getAttribute('#question', 'placeholder')));
+  check('back in Chat, an earlier chat conversation opens with the Chat prompt', (await page.textContent('#chatTitle')).startsWith('Hi ') && /Describe your task/.test(await page.getAttribute('#question', 'placeholder')));
 
   // ---------- a shared screenshot, with the first click circled ----------
   const shot = path.join(OUT, 'shared.png');
@@ -364,7 +369,7 @@ async function mockServer(route) {
   await page.press('#question', 'Enter');
   await page.waitForSelector('#limitCard');
   const lim = await page.evaluate(() => ({ title: document.getElementById('limitTitle').textContent, text: document.getElementById('limitCard').textContent, buy: document.getElementById('limitUpgrade')?.textContent, err: getComputedStyle(document.getElementById('chatError')).display, draft: document.getElementById('question').value }));
-  check('a used-up day shows the limit card, not an error line', /20 free questions/.test(lim.title) && lim.err === 'none', JSON.stringify(lim));
+  check('a used-up day shows the limit card, not an error line', /Daily limit reached/.test(lim.title) && /20 free questions/.test(lim.text) && lim.err === 'none', JSON.stringify(lim));
   check('the card offers Pro, not an own key, and keeps the message', /Pro/.test(lim.buy ?? '') && !/Gemini|key/i.test(lim.text) && lim.draft === 'LIMIT-TEST one more question', JSON.stringify(lim));
   await page.screenshot({ path: path.join(OUT, 'web-limit-card.png') });
   await page.click('#limitUpgrade');
@@ -379,6 +384,9 @@ async function mockServer(route) {
   check('the sidebar folds to its icons, each still named', await page.evaluate(() => document.querySelector('aside').getBoundingClientRect().width < 90 && !document.getElementById('history') && document.getElementById('chatNav').textContent === 'Chat'));
   await page.keyboard.press('Control+b'); await page.waitForTimeout(400);
   check('Ctrl+B opens it again, and it stays as you left it', await page.evaluate(() => document.querySelector('aside').getBoundingClientRect().width > 200 && !!document.getElementById('history') && localStorage.getItem('mg.sidebar') === 'open'));
+  await page.waitForTimeout(500); // the highlight slides for 0.3 s after the panel has unfolded
+  const gap = await page.evaluate(() => { const b = document.getElementById('chatNav'), h = b.parentElement.querySelector('[aria-hidden]'); return Math.abs(b.getBoundingClientRect().width - h.getBoundingClientRect().width); });
+  check('the switch marks exactly the section you are in, also after unfolding', gap < 2, `${gap}`);
   await page.click('#account');
   check('your name opens a menu: account, usage, settings, sign out', await page.isVisible('#accountMenu') && (await page.$$eval('#accountMenu [role="menuitem"]', (m) => m.map((x) => x.id))).join() === 'menuAccount,menuUsage,menuSettings,menuSignOut');
 
@@ -387,7 +395,7 @@ async function mockServer(route) {
   await page.click('[data-cat="connections"]');
   const hidden = await page.evaluate(() => ['loginRow', 'zonesRow', 'shortcutRow', 'permsSection'].map((id) => document.getElementById(id).classList.contains('hidden')));
   check('desktop-only settings (login, private zones, shortcut, permissions) are hidden', hidden.every(Boolean), JSON.stringify(hidden));
-  check('version reads "MouseGuide for the web"', (await page.textContent('#version')) === 'MouseGuide for the web');
+  check('version reads "Lemai for the web"', (await page.textContent('#version')) === 'Lemai for the web');
   // Family help: on the web only the helper's side (guides run in the desktop app).
   check('family help: no "get a code" on the web', !(await page.isVisible('#familyGetCode')));
   await page.fill('#familyJoinCode', 'WRONG'); await page.click('#familyJoin');
@@ -445,7 +453,7 @@ async function mockServer(route) {
   const rowsText = await page.locator('#history .conv').allTextContents();
   check('conversations say how their guide went', rowsText.length === 2 && rowsText.every((g) => /Steps/.test(g)), rowsText.join(' | '));
   await page.fill('#searchChats', 'zzz-nothing');
-  check('search says when nothing matches', /No conversation matches/.test(await page.textContent('#history')));
+  check('search says when nothing matches', /No results/.test(await page.textContent('#history')));
   await page.fill('#searchChats', '');
   await page.locator('#history .conv', { hasText: 'Hi <img' }).click();
   await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Hello'));
@@ -455,8 +463,8 @@ async function mockServer(route) {
     const r = document.getElementById('compose').getBoundingClientRect();
     return Math.abs((r.top + r.bottom) / 2 - innerHeight / 2) < innerHeight / 4 && document.querySelectorAll('#quick button').length === 4;
   }));
-  await page.click('#quick button:has-text("Plan my day")');
-  check('a quick action fills the question box', /calendar today/.test(await page.inputValue('#question')));
+  await page.click('#quick button:has-text("My schedule")');
+  check('a quick action fills the question box', /calendar for today/.test(await page.inputValue('#question')));
   await page.fill('#question', '');
   // ---------- usage and profile ----------
   await page.click('#usageRing');
@@ -615,10 +623,11 @@ async function mockServer(route) {
   await p2.click('[data-cat="general"]'); await p2.waitForTimeout(300);
   await p2.selectOption('#theme', 'dark');
   await p2.waitForFunction(() => localStorage.getItem('mg.theme') === '"dark"', null, { timeout: 3000 }).catch(() => {}); // the wipe saves it a moment later
-  check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(17, 19, 18)' && localStorage.getItem('mg.theme') === '"dark"'));
+  check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundImage.includes('rgba(8, 12, 20') && localStorage.getItem('mg.theme') === '"dark"'));
   await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-dark-settings.png') });
   await p2.selectOption('#theme', 'system');
+  await p2.waitForFunction(() => localStorage.getItem('mg.theme') === '"system"', null, { timeout: 3000 }).catch(() => {});
   await p2.goto(URL_);
   await p2.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
   await p2.click('#menu');
@@ -671,6 +680,31 @@ async function mockServer(route) {
   const status = await Promise.all(local.map((l) => h.request.get(l).then((r) => r.status())));
   check('home: every link on the site opens a page', local.length >= 3 && status.every((s) => s === 200), local.map((l, i) => `${l.replace(HOME, '/')} ${status[i]}`).join(', '));
   check('home: the 3D stars are built', (await h.locator('[data-star] svg').count()) >= 3 * 4);
+  // Every written page: its links work, its structured data is valid, and it has its Markdown copy.
+  const written = local.filter((l) => /\/(ia|guides|a-propos)\//.test(l));
+  const wrong = [];
+  for (const l of written) {
+    await h.goto(l);
+    const pg = await h.evaluate(() => ({ links: [...document.querySelectorAll('a[href]')].map((a) => a.href.split('#')[0]).filter((u) => u.startsWith(location.origin)), ld: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)['@graph'].map((x) => x['@type']), faq: document.querySelectorAll('.doc h3').length, md: document.querySelector('link[type="text/markdown"]').href.split('/MOUSEGUIDE/')[1], raw: /\*\*|\]\(|\{\{/.test(document.body.innerText), title: document.title }));
+    const codes = await Promise.all([...new Set(pg.links), HOME + pg.md].map((u) => h.request.get(u).then((r) => r.status())));
+    if (codes.some((c) => c !== 200) || pg.raw || !pg.title || pg.ld.includes('FAQPage') !== pg.faq > 0) wrong.push(`${l} ${codes} ${JSON.stringify(pg)}`);
+  }
+  check('pages: each one has working links, valid structured data and a Markdown copy', written.length >= 10 && !wrong.length, wrong.join(' | '));
+  // French at the root, Arabic and English beside it: each names the others, reads the right way, and has working links.
+  const seen = [];
+  for (const [lang, at, dir] of [['fr', '', 'ltr'], ['ar', 'ar/', 'rtl'], ['en', 'en/', 'ltr']]) for (const u of [at, `${at}download/`]) {
+    await h.goto(HOME + u);
+    const v = await h.evaluate(() => ({ lang: document.documentElement.lang, dir: getComputedStyle(document.body).direction, alt: document.querySelectorAll('link[rel="alternate"][hreflang]').length, canonical: document.querySelector('link[rel="canonical"]').href, raw: /\{\{/.test(document.documentElement.outerHTML), links: [...document.querySelectorAll('a[href]')].map((a) => a.href.split('#')[0]).filter((x) => x.startsWith(location.origin)) }));
+    const codes = await Promise.all([...new Set(v.links)].map((x) => h.request.get(x).then((r) => r.status())));
+    if (v.lang !== lang || v.dir !== dir || v.alt !== 4 || !v.canonical.endsWith(`/MOUSEGUIDE/${u}`) || v.raw || codes.some((c) => c !== 200)) seen.push(`${u} ${JSON.stringify(v)} ${codes}`);
+  }
+  check('home and download exist in French, Arabic (right to left) and English', !seen.length, seen.join(' | '));
+  await h.goto(HOME);
+  await h.fill('#ask textarea', 'How do I add a chart?');
+  await h.keyboard.press('Enter');
+  await h.waitForURL(`${HOME}app/`);
+  check('home: the question box opens the app with the question, and never puts it in the address', (await h.evaluate(() => sessionStorage.getItem('mg.ask'))) === 'How do I add a chart?' && h.url() === `${HOME}app/`, h.url());
+  await h.goto(HOME);
   await h.click('.nav-cta .btn:not(.ghost)');
   await h.waitForURL(`${HOME}download/`);
   const dl = await h.evaluate(() => ({ win: document.getElementById('dl-windows').href, mac: document.getElementById('dl-mac').href, picked: document.querySelector('.picked')?.dataset.os }));
@@ -680,11 +714,11 @@ async function mockServer(route) {
   await hctx.route(`${LATEST}**`, (r) => r.fulfill({ status: 200, headers: { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="MouseGuide-Windows.exe"' }, body: 'MZ' }));
   const [file] = await Promise.all([h.waitForEvent('download'), h.click('#dl-windows')]);
   check('download: the button downloads the file without leaving the page', file.suggestedFilename() === 'MouseGuide-Windows.exe' && h.url() === `${HOME}download/` && await h.isVisible('[data-os="windows"] .started'), `${file.suggestedFilename()} ${h.url()}`);
-  check('download: the page shows the app version, not a GitHub link', /Version \d+\.\d+\.\d+ · Free/.test(await h.textContent('main')) && !(await h.$('main a[href*="github.com/prompolu/MOUSEGUIDE/releases"]:not([href*="/download/"])')));
+  check('download: the page shows the app version, not a GitHub link', /Version \d+\.\d+\.\d+ · Gratuit/.test(await h.textContent('main')) && !(await h.$('main a[href*="github.com/prompolu/MOUSEGUIDE/releases"]:not([href*="/download/"])')));
   // Privacy and terms are pages on the site, built from PRIVACY.md and TERMS.md.
   await h.goto(`${HOME}privacy/`);
   const priv = await h.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, rows: document.querySelectorAll('.doc tbody tr').length, star: document.querySelector('.doc strong')?.textContent, raw: /\*\*|\]\(/.test(document.querySelector('main').textContent) }));
-  check('privacy: the policy is a page on the site, table included', priv.h1 === 'MouseGuide privacy policy' && priv.rows >= 9 && !!priv.star && !priv.raw, JSON.stringify(priv));
+  check('privacy: the policy is a page on the site, table included', priv.h1 === 'Lemai privacy policy' && priv.rows >= 9 && !!priv.star && !priv.raw, JSON.stringify(priv));
   await h.goto(`${HOME}terms/`);
   const terms = await h.evaluate(() => ({ items: document.querySelectorAll('.doc ol li').length, privacy: document.querySelector('.doc ol a')?.getAttribute('href') }));
   check('terms: the terms are a page on the site, linking to the privacy page', terms.items === 7 && terms.privacy === '../privacy/', JSON.stringify(terms));
@@ -694,7 +728,7 @@ async function mockServer(route) {
   await h.goto(`${HOME}g/#${data}`);
   const g = await h.evaluate(() => ({ h1: document.getElementById('task').textContent, steps: document.querySelectorAll('#steps li').length, bold: document.querySelector('#steps strong')?.textContent, open: document.getElementById('open').getAttribute('href'), xss: window.__xss, imgs: document.querySelectorAll('main img').length }));
   check('shared guide: the page shows the task and steps as text', g.h1.startsWith('Insérer un tableau <img') && g.steps === 2 && g.bold === 'Insert' && !g.xss && g.imgs === 0, JSON.stringify(g));
-  check('shared guide: "Open in MouseGuide" carries the same guide to the app', g.open === `mouseguide://guide/#${data}`, g.open);
+  check('shared guide: "Open in Lemai" carries the same guide to the app', g.open === `mouseguide://guide/#${data}`, g.open);
   await h.goto(`${HOME}g/#broken"><img`);
   await h.reload();
   check('shared guide: a broken link says so', await h.isVisible('#bad') && !(await h.isVisible('#guide')));
@@ -703,9 +737,9 @@ async function mockServer(route) {
   check('home: a sign-in that lands on the home page is passed on to the web app', /\/app\/\?code=abc/.test(h.url()), h.url());
   check('home and download: no errors in the page', homeErrors.filter((e) => !/ERR_FAILED|net::/.test(e)).length === 0, homeErrors.join(' | '));
   const hp = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  for (const u of ['', 'download/']) {
+  for (const u of ['', 'ar/', 'ar/darija/', 'guides/lemai-ou-chatgpt/', 'download/']) {
     await hp.goto(HOME + u);
-    check(`phone: no sideways scrolling on /${u}`, await hp.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    check(`phone: no sideways scrolling on /${u}`, await hp.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
   }
   await hp.screenshot({ path: path.join(OUT, 'web-download-phone.png') });
   await hctx.close();
