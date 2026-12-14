@@ -257,7 +257,7 @@ These steps can't be done from the CLI on the hosted project without `supabase c
 
    Gmail allows about 500 emails a day, plenty to start.
 
-1. **Authentication → Emails → Templates.** Paste `supabase/templates/confirmation.html` into *Confirm signup* and `supabase/templates/recovery.html` into *Reset password*, so the emails carry a code instead of a link.
+1. **Authentication → Emails → Templates.** Paste `supabase/templates/confirmation.html` into *Confirm signup* and `supabase/templates/recovery.html` into *Reset password*, so the emails carry a code instead of a link. Their subjects are in `supabase/config.toml`. Their header picture, `web/email-header.jpg`, is loaded from the website, so publish the site first.
 2. **Authentication → URL Configuration → Redirect URLs.** Add `mouseguide://auth-callback`.
 3. **Authentication → Providers.** To show the buttons, switch on **Google** (OAuth client ID and secret from Google Cloud Console) and/or **Apple** (Services ID and key from an Apple Developer account).
 

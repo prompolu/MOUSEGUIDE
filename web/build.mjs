@@ -215,7 +215,7 @@ copyFileSync(`${root}node_modules/@supabase/supabase-js/dist/umd/supabase.js`, `
 // The React + MUI screens, bundled by ui/build.mjs (npm run build): the app's main window and the dashboard.
 cpSync(`${root}renderer/ui`, `${out}ui`, { recursive: true, filter: (f) => !/[/\\](ask|bubble|overlay|zones)\.(js|css)$/.test(f) });
 for (const f of ['bridge.js', 'pdf.js']) copyFileSync(`${root}web/${f}`, out + f);
-copyFileSync(`${root}web/apple-touch-icon.png`, `${out}apple-touch-icon.png`);
+for (const f of ['apple-touch-icon.png', 'email-header.jpg']) copyFileSync(`${root}web/${f}`, out + f); // the second: supabase/templates
 for (const f of ['connected.html', 'connected.js']) copyFileSync(`${root}web/${f}`, out + f); // where Google sends people back // iPhone "Add to Home Screen" ignores SVG icons
 copyFileSync(`${root}build/icon.svg`, `${out}icon.svg`); // the star, as on the app's own icon
 writeFileSync(`${out}.nojekyll`, '');

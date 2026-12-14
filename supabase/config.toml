@@ -14,11 +14,11 @@ secure_password_change = true # changing the password needs a recent sign-in
 
 # Emails carry a code typed into the app instead of a link (no web page needed).
 [auth.email.template.confirmation]
-subject = "Your Lemai code"
+subject = "Votre code Lemai · Your Lemai code"
 content_path = "./supabase/templates/confirmation.html"
 
 [auth.email.template.recovery]
-subject = "Reset your Lemai password"
+subject = "Votre nouveau mot de passe Lemai · Reset your password"
 content_path = "./supabase/templates/recovery.html"
 
 
