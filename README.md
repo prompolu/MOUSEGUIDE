@@ -14,7 +14,7 @@ Chat is text only. A **Share my screen** button attaches one screenshot to the n
 
 ### Plans and limits
 
-| Plan | Price | Coding | Questions | Last 4 hours | Last 7 days |
+| Plan | Price | Coding | Questions | Last 4 hours | Each week |
 |---|---|---|---|---|---|
 | **Free** | $0 | no | 20 a day | $0.10 of AI | $0.50 of AI |
 | **Pro** | $18 a month | yes | no count | $0.62 of AI | $1.23 of AI |
@@ -22,7 +22,7 @@ Chat is text only. A **Share my screen** button attaches one screenshot to the n
 
 - **Free: 20 questions a day.** Each chat message or new live guide is one question (a guide's next steps aren't), back at midnight UTC. A question that fails on our side (AI busy, server error) is given back. Free's cost limits are only a safety cap that 20 ordinary questions a day stay under; a free user who asks all 20 every day costs at most about $2 a month at Gemini's paid prices, and nothing on its free tier.
 
-- Both limits are **rolling**: use frees up bit by bit as it becomes 4 hours or 7 days old, so there's no reset moment to save up for. Settings → Usage shows each limit as a percentage, and when it frees up once reached.
+- **The week resets for everyone on Sunday at 09:00 UTC** (`week_start`). The 4-hour limit is rolling: use frees up bit by bit as it becomes 4 hours old, across the weekly reset too. Settings → Usage shows each limit as a percentage, and when the week resets.
 - They are counted in what the AI costs at list prices, so every kind of use and every model counts fairly: chat and live guides on Gemini 3.5 Flash-Lite (counted at the paid tier's $0.30/$2.50 per million tokens even on the free tier), Coding on DeepSeek V4 Pro ($1.32 per million new input tokens, $0.044 cached, $3.96 output; half price off-peak) and Nemotron counted as DeepSeek would charge, so limits don't change when Coding moves over.
 - Roughly: a Pro week is about 150–300 Coding steps (more off-peak), a Max week 4 times that.
 - **Paid plans are sized for a 60% margin** even for a subscriber who uses everything every week: after Stripe's fee (2.9% + $0.30), at most 34.9% of the price minus $0.30 goes to AI in a month, which is split over 4.42 weeks with room for the 10% a week can end over its limit (below). Pro: $5.98 a month of AI at most; Max: $24.13.
@@ -200,7 +200,7 @@ Server hardening:
 - Every function checks the Supabase JWT. The API keys (Gemini, Anthropic, Stripe, service role) exist only as function secrets or in the database Vault, readable only by the server.
 - A user's own Gemini key must look like a key (20–200 letters, digits, `.`, `_`, `-`) and is used only for that request.
 - Requests are read with a hard 25 MB cap that doesn't rely on `Content-Length`. Each conversation is limited to 60 images and 200,000 characters. Roles must alternate user/assistant (no injected `system` messages), and images must be inline base64 (no URLs for the server to fetch).
-- Every AI call reserves its worst-case cost against the plan's rolling 4-hour and weekly limits before it runs and records the real cost after (`reserve_usage`, `settle_usage`, under a per-user lock). Each task is capped at 40 steps and one hour. These functions can't be called by users.
+- Every AI call reserves its worst-case cost against the plan's 4-hour and weekly limits before it runs and records the real cost after (`reserve_usage`, `settle_usage`, under a per-user lock). Each task is capped at 40 steps and one hour. These functions can't be called by users.
 - Sign-in and account creation (email, Google and Apple) need the privacy policy and terms to be accepted first.
 - Row-level security: users can read only their own plan, and nothing is writable by users.
 - Stripe webhooks are verified by signature. The plan is then read back from Stripe's current subscription state, never from the event body, so forged, late or out-of-order events can't grant a plan. Max is a live subscription with `STRIPE_PRICE_MAX`'s price; any other live one is Pro.

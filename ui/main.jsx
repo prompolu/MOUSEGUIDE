@@ -387,7 +387,7 @@ const freeAt = (iso) => {
   const sameDay = d.toDateString() === new Date().toDateString();
   return d.toLocaleString(undefined, sameDay ? { hour: '2-digit', minute: '2-digit' } : { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
-// One limit (the last 4 hours, or the last 7 days): how much of it is used, and when it frees up once it's reached.
+// One limit: how much of it is used, and when the week resets or the last 4 hours free up once that limit is reached.
 function Meter({ id, label, w, detail }) {
   const pct = pctOf(w);
   const [bar, setBar] = useState(reduced() ? pct : 0);
@@ -398,7 +398,7 @@ function Meter({ id, label, w, detail }) {
       <LinearProgress className={`meter ${pct >= 100 ? 'full' : ''}`} variant="determinate" value={bar} color={pct >= 100 ? 'error' : 'secondary'}
         aria-label={label} aria-valuenow={pct} sx={{ height: 10, borderRadius: 5, my: 1, '& .MuiLinearProgress-bar': { borderRadius: 5, transition: 'transform .9s cubic-bezier(.2,.8,.2,1)' } }} />
       <Typography className="usageDetail" variant="body2" color="text.secondary">
-        {detail ?? S.usageDetail.replace('{pct}', pct).replace('{when}', w.free_at ? S.usageFreeAt.replace('{time}', freeAt(w.free_at)) : w.next_at ? S.usageNextAt.replace('{time}', freeAt(w.next_at)) : '')}
+        {detail ?? S.usageDetail.replace('{pct}', pct).replace('{when}', w.next_at ? S.usageNextAt.replace('{time}', freeAt(w.next_at)) : w.free_at ? S.usageFreeAt.replace('{time}', freeAt(w.free_at)) : '')}
       </Typography>
     </Box>
   );

@@ -462,8 +462,8 @@ async function mockServer(route) {
   await page.click('#usageRing');
   check('the rail\'s usage ring opens the usage page', await page.isVisible('#usageSection'));
   const win = await page.textContent('#usageWindow .usageDetail'), week = await page.textContent('#usageWeek .usageDetail');
-  check('usage: the 4-hour limit is reached and says when it frees up; the week is 40% used and says when that starts to come back', win.startsWith('100% used · frees up at')
-    && (await page.getAttribute('#usageWindow .meter', 'aria-valuenow')) === '100' && /^40% used · starts to come back \w{3}/.test(week) && (await page.getAttribute('#usageWeek .meter', 'aria-valuenow')) === '40', `${win} | ${week}`);
+  check('usage: the 4-hour limit is reached and says when it frees up; the week is 40% used and says when it resets', win.startsWith('100% used · frees up at')
+    && (await page.getAttribute('#usageWindow .meter', 'aria-valuenow')) === '100' && /^40% used · resets \w{3}/.test(week) && (await page.getAttribute('#usageWeek .meter', 'aria-valuenow')) === '40', `${win} | ${week}`);
   check('usage: today\'s free questions', (await page.textContent('#usageQuestions .usageDetail')) === '7 of 20' && (await page.getAttribute('#usageQuestions .meter', 'aria-valuenow')) === '35');
   check('the rail ring shows the limit closest to being reached', (await page.getAttribute('#usageRing', 'aria-label')).startsWith('100%'));
   const bars = await page.$$eval('#usageChart svg rect', (r) => ({ chat: r.filter((x) => x.classList.contains('s1')).length, guide: r.filter((x) => x.classList.contains('s2')).length }));

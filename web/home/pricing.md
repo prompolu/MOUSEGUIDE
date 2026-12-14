@@ -9,7 +9,7 @@ All prices in US dollars. Start free with no credit card; upgrade, switch or can
 
 ## Pro
 - Price: $18 a month
-- Limits: no question count; usage limits over 4 hours and over 7 days that free up as you go
+- Limits: no question count; a usage limit over 4 hours and one for the week, which resets every Sunday at 9:00 UTC
 - Features: everything in Free, plus the coding agent
 
 ## Max

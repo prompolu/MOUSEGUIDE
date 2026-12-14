@@ -122,6 +122,8 @@ const reserve = async (pg: PGlite, u: string, est = 0, question = false, kind = 
 const settle = (pg: PGlite, id: number, cost: number, tokens = 0, failed = false) => pg.query('select public.settle_usage($1, $2, $3, $4)', [id, cost, tokens, failed]);
 const setPlan = (pg: PGlite, u: string, plan: string) =>
   pg.query('insert into public.profiles (id, plan) values ($1, $2) on conflict (id) do update set plan = excluded.plan', [u, plan]);
+// Tests that age rows by hours need a week that began long enough ago, whatever day they run on.
+const midWeek = (pg: PGlite) => pg.exec("create or replace function public.week_start(p_at timestamptz default now()) returns timestamptz language sql stable as $$ select p_at - interval '6 days' $$");
 const age = (pg: PGlite, interval: string) => pg.exec(`update public.ai_usage set at = at - interval '${interval}'`);
 
 test('plans: Free, Pro and Max limits per 4 hours and per week, in µ$', async () => {
@@ -144,15 +146,36 @@ test('the 4-hour limit stops new calls once reached, and frees up as use rolls o
   assert.ok(await reserve(pg, ALICE) > 0);
 });
 
-test('the weekly limit holds across 4-hour windows, rolls over 7 days, and follows the plan', async () => {
+test('the week starts on Sunday at 09:00 UTC', async () => {
   const pg = await db();
+  const start = async (at: string) => (await pg.query<{ s: Date }>('select public.week_start($1) as s', [at])).rows[0].s.toISOString();
+  assert.equal(await start('2026-12-13T08:59:59Z'), '2026-12-06T09:00:00.000Z');
+  assert.equal(await start('2026-12-13T09:00:00Z'), '2026-12-13T09:00:00.000Z');
+  assert.equal(await start('2026-12-14T00:00:00Z'), '2026-12-13T09:00:00.000Z'); // Monday, where date_trunc's own week starts
+  assert.equal(await start('2026-12-20T10:59:00+02:00'), '2026-12-13T09:00:00.000Z');
+  assert.equal(await start('2027-01-03T09:00:00Z'), '2027-01-03T09:00:00.000Z');
+});
+
+test('the reset clears the week, but use from just before it still counts in the 4 hours', async () => {
+  const pg = await db();
+  await settle(pg, await reserve(pg, ALICE), 500_000);
+  await age(pg, '1 hour');
+  await pg.exec("create or replace function public.week_start(p_at timestamptz default now()) returns timestamptz language sql stable as $$ select p_at - interval '30 minutes' $$");
+  assert.equal(await reserve(pg, ALICE), -1); // not -2: the week is new
+  await age(pg, '3 hours 1 minute');
+  assert.ok(await reserve(pg, ALICE) > 0);
+});
+
+test('the weekly limit holds across 4-hour windows, resets with the week, and follows the plan', async () => {
+  const pg = await db();
+  await midWeek(pg);
   for (let i = 0; i < 5; i++) { await settle(pg, await reserve(pg, ALICE), 100_000); await age(pg, '5 hours'); }
   assert.equal(await reserve(pg, ALICE), -2); // 500,000 used this week, though the 4-hour window is empty
   await setPlan(pg, ALICE, 'pro');
   assert.ok(await reserve(pg, ALICE) > 0);  // upgrading lifts it at once
   await setPlan(pg, ALICE, 'free');
   await age(pg, '7 days');
-  assert.ok(await reserve(pg, ALICE) > 0);  // a week later it has rolled out
+  assert.ok(await reserve(pg, ALICE) > 0);  // a week later it has reset
 });
 
 test('Free: 20 questions a UTC day, chat messages and new live guides alike; failures give theirs back', async () => {
@@ -176,6 +199,7 @@ test('Free: 20 questions a UTC day, chat messages and new live guides alike; fai
 
 test('reservations count before the AI answers: parallel calls cannot overspend the week by more than 10%', async () => {
   const pg = await db();
+  await midWeek(pg);
   await setPlan(pg, ALICE, 'pro');
   // Twenty calls at once, each possibly costing $0.20: reserved one at a time under a lock.
   const burst = () => Promise.all(Array.from({ length: 20 }, () => reserve(pg, ALICE, 200_000)));
@@ -194,6 +218,7 @@ test('reservations count before the AI answers: parallel calls cannot overspend 
 
 test('a call that could cost more than the week has left is refused with its own reason, small ones still pass', async () => {
   const pg = await db();
+  await midWeek(pg);
   await setPlan(pg, ALICE, 'pro');
   const id = await reserve(pg, ALICE);
   await settle(pg, id, 1_100_000);
@@ -216,7 +241,7 @@ test('nonsense amounts cannot give budget back; refusals are recorded for the da
 
 test('only the server can reserve, record or start tasks; users cannot read usage rows', async () => {
   const pg = await db();
-  for (const f of ['reserve_usage(uuid, text, bigint, boolean)', 'settle_usage(bigint, bigint, bigint, boolean)', 'start_task(uuid)', 'plan_limits(text)', 'usage_free_at(uuid, interval, bigint)', 'questions_today(uuid)', 'step_task(uuid, uuid)']) {
+  for (const f of ['reserve_usage(uuid, text, bigint, boolean)', 'settle_usage(bigint, bigint, bigint, boolean)', 'start_task(uuid)', 'plan_limits(text)', 'usage_free_at(uuid, interval, bigint)', 'questions_today(uuid)', 'week_start(timestamp with time zone)', 'step_task(uuid, uuid)']) {
     assert.equal((await pg.query<{ ok: boolean }>(`select has_function_privilege('authenticated', 'public.${f}', 'execute') as ok`)).rows[0].ok, false, f);
   }
   assert.equal((await pg.query<{ ok: boolean }>(`select has_function_privilege('service_role', 'public.reserve_usage(uuid, text, bigint, boolean)', 'execute') as ok`)).rows[0].ok, true);
@@ -234,8 +259,12 @@ test('my_usage shows only the signed-in user: plan, both windows with when they 
   const freeAt = new Date(u.window.free_at).getTime() - Date.now();
   assert.ok(freeAt > 3.9 * 3600e3 && freeAt <= 4 * 3600e3, String(freeAt)); // over the limit: frees up in ~4 hours
   assert.deepEqual([u.week.used, u.week.limit, u.week.free_at], [100_100, 500_000, null]);
-  const nextAt = new Date(u.week.next_at).getTime() - Date.now();
-  assert.ok(nextAt > 6.9 * 864e5 && nextAt <= 7 * 864e5, String(nextAt)); // under the limit: says when that use turns 7 days old
+  const reset = new Date(u.week.next_at);
+  assert.ok(reset.getTime() > Date.now() && reset.getTime() - Date.now() <= 7 * 864e5 && /T09:00:00/.test(reset.toISOString()) && reset.getUTCDay() === 0, u.week.next_at); // the next Sunday, 09:00 UTC
+  await pg.query('update public.ai_usage set cost = 500000 where user_id = $1', [ALICE]);
+  const full = (await pg.query<{ u: any }>('select public.my_usage() as u')).rows[0].u.week;
+  assert.deepEqual([full.used, full.free_at], [500_000, full.next_at]); // reached: it frees up at the reset
+  await pg.query('update public.ai_usage set cost = 100100 where user_id = $1', [ALICE]);
   assert.deepEqual(u.questions, { used: 1, limit: 20, free_at: null });
   assert.equal(u.today.chat, 1200); // older apps still find their fields
   assert.equal(u.budget, 1_000_000);
