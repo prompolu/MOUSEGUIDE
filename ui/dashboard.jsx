@@ -187,7 +187,7 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
   const chips = [['good', 'Server up'], ai, ['good', 'Website up'], ...(gh ? [run(gh.build, 'Last build'), run(gh.site, 'Last website publish'), ...(gh.releases?.[0] ? [['good', `Latest release ${gh.releases[0].tag_name}`]] : [])] : [])];
   const tiles = [
     ['Users', s.totals.users, `${fmt(s.totals.confirmed)} confirmed · ${fmt(sum('signups'))} new in ${n} days`],
-    ['Paying users', s.totals.pro + (s.totals.max ?? 0), `${fmt(s.totals.pro)} Pro · ${fmt(s.totals.max ?? 0)} Max · ${fmt(s.totals.free)} free`],
+    ['Paying users', s.totals.users - s.totals.free, `${fmt(s.totals.users - s.totals.free - s.totals.pro - (s.totals.max ?? 0))} Plus · ${fmt(s.totals.pro)} Pro · ${fmt(s.totals.max ?? 0)} Max · ${fmt(s.totals.free)} free`],
     ['Active today', today.active, `at most ${fmt(Math.max(...d.map((x) => x.active)))} a day in ${n} days`],
     ['Messages today', today.messages, `${fmt(sum('messages'))} in ${n} days`],
     ['Live guides today', today.guides, `${fmt(sum('guides'))} in ${n} days`],
@@ -240,7 +240,7 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
         {defs.map((def, i) => <Chart key={`${def.title}${days}`} def={def} d={d} setTip={setTip} i={i} />)}
       </Box>
       {[
-        ['Recent users', <Table id="users" head={['Email', 'Plan', 'Joined', 'Last active', 'Email confirmed']} rows={s.recent_users.map((u) => [u.email ?? '', <Chip key="p" size="small" className={u.plan === 'free' ? 'badge' : 'badge pro'} color={u.plan === 'free' ? 'default' : 'secondary'} label={({ pro: 'Pro', max: 'Max' })[u.plan] ?? 'Free'} />, when(u.joined), u.last_active ? day(u.last_active) : 'never', u.confirmed ? 'yes' : 'not yet'])} />],
+        ['Recent users', <Table id="users" head={['Email', 'Plan', 'Joined', 'Last active', 'Email confirmed']} rows={s.recent_users.map((u) => [u.email ?? '', <Chip key="p" size="small" className={u.plan === 'free' ? 'badge' : 'badge pro'} color={u.plan === 'free' ? 'default' : 'secondary'} label={({ plus: 'Plus', pro: 'Pro', max: 'Max' })[u.plan] ?? 'Free'} />, when(u.joined), u.last_active ? day(u.last_active) : 'never', u.confirmed ? 'yes' : 'not yet'])} />],
         ['Latest errors from the apps', <Table id="errors" head={['When', 'Version', 'System', 'Kind', 'Message']} empty="No errors reported." rows={s.recent_errors.map((e) => [when(e.created_at), e.version, e.os, e.kind, { msg: e.message }])} />],
         ['Downloads', <Table id="downloads" head={['Release', 'File', 'Downloads']} empty={gh && !dl ? "GitHub didn't answer (it allows 60 requests an hour). Try Refresh later." : ''}
           rows={dl ? [...dl.map(([tag, file, c]) => [tag, file, { num: fmt(c) }]), ['Total', '', { num: fmt(dl.reduce((t, r) => t + r[2], 0)) }]] : []} />],

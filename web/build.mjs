@@ -46,9 +46,9 @@ for (const f of ['site.css', 'site.js', 'social.jpg']) copyFileSync(`${root}web/
 // Structured data for search and AI engines, built from what the page shows (its plans and FAQ), so the two can't disagree.
 const home = read('web/home/index.html');
 const text = (h) => h.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-const plans = [...home.matchAll(/<h3>(Free|Pro|Max)<\/h3><p class="price">\$(\d+)/g)].map(([, name, price]) => ({ '@type': 'Offer', name, price, priceCurrency: 'USD' }));
+const plans = [...home.matchAll(/<h3>(Free|Plus|Pro|Max)<\/h3><p class="price">\$([\d.]+)/g)].map(([, name, price]) => ({ '@type': 'Offer', name, price, priceCurrency: 'USD' }));
 const faq = [...home.matchAll(/<details class="qa"><summary>(.*?)<\/summary><p>(.*?)<\/p><\/details>/g)].map(([, q, a]) => ({ '@type': 'Question', name: text(q), acceptedAnswer: { '@type': 'Answer', text: text(a) } }));
-if (plans.length !== 3 || faq.length < 5) throw new Error(`home page: found ${plans.length} plans and ${faq.length} questions`);
+if (plans.length !== 4 || faq.length < 5) throw new Error(`home page: found ${plans.length} plans and ${faq.length} questions`);
 const ld = {
   '@context': 'https://schema.org',
   '@graph': [
@@ -162,7 +162,7 @@ const page = (template, lang, dir, { versions, ...vars } = {}) => {
   };
   const html = translate(read(`web/home/${template}.html`), lang).replace(/\{\{(\w+)\}\}/g, (_, k) => { if (all[k] === undefined) throw new Error(`${template}: {{${k}}}`); return all[k]; })
     // French writes "18 $", and never leaves a "?" or a "»" alone at the start of a line.
-    .replace(/>([^<>]+)</g, (_, x) => `>${lang === 'fr' ? x.replace(/^\$(\d+)$/, '$1\u00a0$').replace(/ ([?!:;»%])/g, '\u00a0$1').replace(/« /g, '«\u00a0') : x}<`);
+    .replace(/>([^<>]+)</g, (_, x) => `>${lang === 'fr' ? x.replace(/^\$(\d+)(?:\.(\d+))?$/, (_, a, b) => `${a}${b ? `,${b}` : ''}\u00a0$`).replace(/ ([?!:;»%])/g, '\u00a0$1').replace(/« /g, '«\u00a0') : x}<`);
   mkdirSync(out + dir, { recursive: true });
   writeFileSync(`${out}${dir}index.html`, html);
   return html;

@@ -378,7 +378,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       let plan = null, profile = null, usage = null;
       if (e) {
         const { data } = await sb.from('profiles').select('plan, display_name, avatar_color, avatar_emoji, about, has_photo').maybeSingle();
-        plan = data?.plan === 'pro' || data?.plan === 'max' ? data.plan : 'free';
+        plan = ['plus', 'pro', 'max'].includes(data?.plan) ? data.plan : 'free';
         profile = { display_name: data?.display_name ?? null, avatar_color: data?.avatar_color ?? null, avatar_emoji: data?.avatar_emoji ?? null, about: data?.about ?? null, photo: data?.has_photo ? await photo(session.user.id) : null };
         usage = (await sb.rpc('my_usage')).data ?? null;
       }
@@ -533,8 +533,8 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       if (w) w.opener = null;
       (async () => {
         const { data } = await sb.from('profiles').select('plan').maybeSingle();
-        const paid = data?.plan === 'pro' || data?.plan === 'max';
-        const res = await call('billing', { action: paid ? 'portal' : 'checkout', plan: d?.plan === 'max' ? 'max' : 'pro' });
+        const paid = ['plus', 'pro', 'max'].includes(data?.plan);
+        const res = await call('billing', { action: paid ? 'portal' : 'checkout', plan: d?.plan === 'max' || d?.plan === 'plus' ? d.plan : 'pro' });
         if (!core.isStripeUrl(res?.url)) throw new Error('not a Stripe address');
         if (w) w.location.href = res.url; else window.open(res.url, '_blank', 'noopener');
       })().catch(() => { w?.close(); alert(S.billingError); });

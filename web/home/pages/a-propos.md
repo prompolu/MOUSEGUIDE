@@ -14,7 +14,7 @@ Lemai est un assistant IA marocain. Il répond en darija, en français, en arabe
 | Où il marche | Navigateur (téléphone et ordinateur), macOS 12 ou plus, Windows 10 et 11 |
 | Langues de réponse | La langue de votre message : darija, français, arabe, anglais |
 | Langues des menus | Français et anglais |
-| Prix | Gratuit : 0 $, 20 questions par jour. Pro : 18 $ par mois, environ 185 DH. Max : 70 $ par mois, environ 715 DH |
+| Prix | Gratuit : 0 $, 20 questions par jour. Plus : 6,90 $ par mois, environ 70 DH, 75 questions par jour. Pro : 18 $ par mois, environ 185 DH. Max : 70 $ par mois, environ 715 DH |
 | Modèles d’IA | Google Gemini pour le chat ; NVIDIA Nemotron, DeepSeek ou Anthropic Claude pour le code |
 | Ancien nom | MouseGuide |
 | Code et versions | [github.com/prompolu/MOUSEGUIDE](https://github.com/prompolu/MOUSEGUIDE) |

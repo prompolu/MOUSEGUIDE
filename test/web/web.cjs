@@ -364,17 +364,17 @@ async function mockServer(route) {
   await page.waitForTimeout(1300);
   check('only a browser that can\'t make the file gets the print window, with a word on what to choose there', /Save as PDF" as the printer/.test(await page.textContent('#thread .pdf')) && !(await page.$('body > iframe')));
 
-  // ---------- the daily limit offers Pro, and can be put away ----------
+  // ---------- the daily limit offers the next plan up, and can be put away ----------
   await page.fill('#question', 'LIMIT-TEST one more question');
   await page.press('#question', 'Enter');
   await page.waitForSelector('#limitCard');
   const lim = await page.evaluate(() => ({ title: document.getElementById('limitTitle').textContent, text: document.getElementById('limitCard').textContent, buy: document.getElementById('limitUpgrade')?.textContent, err: getComputedStyle(document.getElementById('chatError')).display, draft: document.getElementById('question').value }));
-  check('a used-up day shows the limit card, not an error line', /Daily limit reached/.test(lim.title) && /20 free questions/.test(lim.text) && lim.err === 'none', JSON.stringify(lim));
-  check('the card offers Pro, not an own key, and keeps the message', /Pro/.test(lim.buy ?? '') && !/Gemini|key/i.test(lim.text) && lim.draft === 'LIMIT-TEST one more question', JSON.stringify(lim));
+  check('a used-up day shows the limit card, not an error line', /Daily limit reached/.test(lim.title) && /questions renew at midnight/.test(lim.text) && lim.err === 'none', JSON.stringify(lim));
+  check('the card offers Plus, not an own key, and keeps the message', /Plus/.test(lim.buy ?? '') && !/Gemini|key/i.test(lim.text) && lim.draft === 'LIMIT-TEST one more question', JSON.stringify(lim));
   await page.screenshot({ path: path.join(OUT, 'web-limit-card.png') });
   await page.click('#limitUpgrade');
   await page.waitForFunction(() => window.__opened.some((u) => u.startsWith('https://')));
-  check('"Get Pro" opens the Pro checkout page', (await page.evaluate(() => window.__opened.splice(0))).includes('https://checkout.stripe.com/c/pay/checkout-pro'));
+  check('"Get Plus" opens the Plus checkout page', (await page.evaluate(() => window.__opened.splice(0))).includes('https://checkout.stripe.com/c/pay/checkout-plus'));
   await page.click('#limitLater');
   check('"Not now" puts the card away', !(await page.$('#limitCard')));
   await page.fill('#question', '');
@@ -392,6 +392,9 @@ async function mockServer(route) {
 
   // ---------- desktop-only settings are hidden ----------
   await page.click('#menuAccount');
+  await page.waitForSelector('#billingPlus');
+  check('the account page offers Plus, Pro and Max', (await page.$$eval('#billingPlus, #billing, #billingMax', (b) => b.filter((x) => x.offsetParent).map((x) => x.textContent.split(' · ')[0]))).join() === 'Get Plus,Get Pro,Get Max');
+  await page.screenshot({ path: path.join(OUT, 'web-account-plans.png') });
   await page.click('[data-cat="connections"]');
   const hidden = await page.evaluate(() => ['loginRow', 'zonesRow', 'shortcutRow', 'permsSection'].map((id) => document.getElementById(id).classList.contains('hidden')));
   check('desktop-only settings (login, private zones, shortcut, permissions) are hidden', hidden.every(Boolean), JSON.stringify(hidden));

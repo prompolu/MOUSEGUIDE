@@ -14,7 +14,7 @@ Lemai is a Moroccan AI assistant. It answers in Darija, French, Arabic and Engli
 | Runs on | Any modern browser, on phones and computers; macOS 12 or later; Windows 10 and 11 |
 | Answers in | The language of your message: Darija, French, Arabic, English |
 | Menus | French and English |
-| Price | Free: $0, 20 questions a day. Pro: $18 a month, about 185 DH. Max: $70 a month, about 715 DH |
+| Price | Free: $0, 20 questions a day. Plus: $6.90 a month, about 70 DH, 75 questions a day. Pro: $18 a month, about 185 DH. Max: $70 a month, about 715 DH |
 | AI models | Google Gemini for the chat; NVIDIA Nemotron, DeepSeek or Anthropic Claude for code |
 | Earlier name | MouseGuide |
 | Source code and releases | [github.com/prompolu/MOUSEGUIDE](https://github.com/prompolu/MOUSEGUIDE) |

@@ -144,13 +144,13 @@ const stepDot = (now) => ({ width: 24, height: 24, borderRadius: '50%', boxSizin
 // Shown once per unanswered message.
 const LIMITS = { chat_limit: 'day', daily_limit: 'day', usage_limit: 'usage' };
 function LimitCard({ kind, state, close }) {
-  const upsell = state.billingEnabled && ({ free: 'pro', pro: 'max' }[state.plan ?? 'free'] ?? null);
+  const upsell = state.billingEnabled && ({ free: 'plus', plus: 'pro', pro: 'max' }[state.plan ?? 'free'] ?? null);
   return (
     <Stack id="limitCard" role="region" aria-labelledby="limitTitle" sx={(t) => ({ ...glass(t.palette.mode), borderRadius: '20px', p: 2.5, mb: 1.5, alignItems: 'center', textAlign: 'center', gap: 1, flex: 'none', ...enter(0, 'rise') })}>
       <Typography id="limitTitle" component="h2" sx={{ fontWeight: 600, fontSize: 16 }}>{kind === 'day' ? S.limitDayTitle : S.limitUsageTitle}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460 }}>{kind === 'day' ? S.limitDayText : S.limitUsageText}</Typography>
       <Stack direction="row" sx={{ gap: 1, mt: 0.5, flexWrap: 'wrap', justifyContent: 'center' }}>
-        {upsell && <Button id="limitUpgrade" className="btn" variant="contained" color="secondary" onClick={() => mg.invoke('billing:open', { plan: upsell })}>{upsell === 'pro' ? S.upgrade : S.upgradeMax}</Button>}
+        {upsell && <Button id="limitUpgrade" className="btn" variant="contained" color="secondary" onClick={() => mg.invoke('billing:open', { plan: upsell })}>{{ plus: S.upgradePlus, pro: S.upgrade, max: S.upgradeMax }[upsell]}</Button>}
         <Button id="limitLater" color="inherit" onClick={close} sx={{ color: 'text.secondary' }}>{S.notNow}</Button>
       </Stack>
     </Stack>
@@ -483,9 +483,9 @@ function AccountSection({ state, onSignedOut }) {
   const [open, setOpen] = useState(false);
   const [pw, setPw] = useState('');
   const [msg, setMsg] = useState('');
-  const planName = ({ pro: S.planPro, max: S.planMax })[state.plan] ?? S.planFree;
+  const planName = ({ plus: S.planPlus, pro: S.planPro, max: S.planMax })[state.plan] ?? S.planFree;
   const planText = state.ownKey ? S.planOwnKey : planName;
-  const paid = state.plan === 'pro' || state.plan === 'max';
+  const paid = ['plus', 'pro', 'max'].includes(state.plan);
   const del = async () => {
     setMsg('…');
     const res = await mg.invoke('account:delete', { password: pw });
@@ -499,10 +499,11 @@ function AccountSection({ state, onSignedOut }) {
     <Section title={<span id="accountTitle">{S.account}</span>} action={<Chip id="planBadge" label={state.ownKey ? S.planOwnKeyShort : planName} color="secondary" size="small" />} i={0}>
       <Row>
         <Stack direction="row" sx={{ alignItems: "center", gap: 2 }}><UserAvatar profile={state.profile} email={state.email} size={44} /><div><div id="sEmail">{state.email ?? ''}</div><Typography id="sPlan" variant="body2" color="text.secondary">{planText}</Typography></div></Stack>
-        <Stack direction="row" sx={{ gap: 1 }}>
+        <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
           {paid
             ? <Button id="billing" className={`btn ${hide(state.billingEnabled)}`} variant="contained" color="secondary" onClick={() => mg.invoke('billing:open')}>{S.manage}</Button>
             : <>
+              <Button id="billingPlus" className={`btn secondary ${hide(state.billingEnabled)}`} variant="outlined" color="secondary" onClick={() => mg.invoke('billing:open', { plan: 'plus' })}>{S.upgradePlus}</Button>
               <Button id="billing" className={`btn ${hide(state.billingEnabled)}`} variant="contained" color="secondary" onClick={() => mg.invoke('billing:open', { plan: 'pro' })}>{S.upgrade}</Button>
               <Button id="billingMax" className={`btn secondary ${hide(state.billingEnabled)}`} variant="outlined" color="secondary" onClick={() => mg.invoke('billing:open', { plan: 'max' })}>{S.upgradeMax}</Button>
             </>}

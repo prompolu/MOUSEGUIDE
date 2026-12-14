@@ -319,11 +319,11 @@ const coderUi: coder.CoderUi = {
 
 // ---------- account, settings, permissions ----------
 
-// Checkout for the plan asked for (Pro or Max); a subscriber gets the portal, to switch plans or cancel there.
+// Checkout for the plan asked for (Plus, Pro or Max); a subscriber gets the portal, to switch plans or cancel there.
 async function openBilling(want: unknown) {
   try {
     const plan = await backend.plan();
-    const url = await backend.billingUrl(plan === 'free' ? 'checkout' : 'portal', want === 'max' ? 'max' : 'pro');
+    const url = await backend.billingUrl(plan === 'free' ? 'checkout' : 'portal', want === 'max' || want === 'plus' ? want : 'pro');
     if (!isStripeUrl(url)) throw new Error(`refusing to open ${url}`);
     await shell.openExternal(url);
   } catch (e) {

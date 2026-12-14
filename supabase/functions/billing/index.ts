@@ -1,4 +1,4 @@
-// Returns a Stripe page for the signed-in user: checkout to start Pro or Max, or the portal to switch plans or cancel.
+// Returns a Stripe page for the signed-in user: checkout to start Plus, Pro or Max, or the portal to switch plans or cancel.
 import Stripe from 'npm:stripe@23.2.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { json } from '../_shared/http.ts';
@@ -9,14 +9,14 @@ const stripe = stripeKey ? new Stripe(stripeKey) : null; // null until the Strip
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const landing = `${Deno.env.get('SUPABASE_URL')}/functions/v1/stripe-webhook`;
 // STRIPE_PRICE_ID: the Pro price's earlier name.
-const PRICES: Record<string, string | undefined> = { pro: Deno.env.get('STRIPE_PRICE_PRO') ?? Deno.env.get('STRIPE_PRICE_ID'), max: Deno.env.get('STRIPE_PRICE_MAX') };
+const PRICES: Record<string, string | undefined> = { plus: Deno.env.get('STRIPE_PRICE_PLUS'), pro: Deno.env.get('STRIPE_PRICE_PRO') ?? Deno.env.get('STRIPE_PRICE_ID'), max: Deno.env.get('STRIPE_PRICE_MAX') };
 
 // withCors: the website opens checkout too.
 Deno.serve(withCors(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   const { action, plan = 'pro' } = await req.json().catch(() => ({}));
-  // The app hides the plan buttons until Stripe is set up with both prices.
-  if (action === 'status') return json({ enabled: !!stripe && !!PRICES.pro && !!PRICES.max });
+  // The app hides the plan buttons until Stripe is set up with every price.
+  if (action === 'status') return json({ enabled: !!stripe && Object.values(PRICES).every(Boolean) });
   if (!stripe) return json({ error: 'billing_not_configured' }, 503);
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
   const { data: auth } = await admin.auth.getUser(token);

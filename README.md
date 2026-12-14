@@ -17,6 +17,7 @@ Chat is text only. A **Share my screen** button attaches one screenshot to the n
 | Plan | Price | Coding | Questions | Last 4 hours | Each week |
 |---|---|---|---|---|---|
 | **Free** | $0 | no | 20 a day | $0.10 of AI | $0.50 of AI |
+| **Plus** | $6.90 a month (about 70 DH) | no | 75 a day | $0.45 of AI | $0.90 of AI |
 | **Pro** | $18 a month | yes | no count | $0.62 of AI | $1.23 of AI |
 | **Max** | $70 a month | yes | no count | $2.48 of AI | $4.96 of AI |
 
@@ -25,7 +26,8 @@ Chat is text only. A **Share my screen** button attaches one screenshot to the n
 - **The week resets for everyone on Sunday at 09:00 UTC** (`week_start`). The 4-hour limit is rolling: use frees up bit by bit as it becomes 4 hours old, across the weekly reset too. Settings → Usage shows each limit as a percentage, and when the week resets.
 - They are counted in what the AI costs at list prices, so every kind of use and every model counts fairly: chat and live guides on Gemini 3.5 Flash-Lite (counted at the paid tier's $0.30/$2.50 per million tokens even on the free tier), Coding on DeepSeek V4 Pro ($1.32 per million new input tokens, $0.044 cached, $3.96 output; half price off-peak) and Nemotron counted as DeepSeek would charge, so limits don't change when Coding moves over.
 - Roughly: a Pro week is about 150–300 Coding steps (more off-peak), a Max week 4 times that.
-- **Paid plans are sized for a 60% margin** even for a subscriber who uses everything every week: after Stripe's fee (2.9% + $0.30), at most 34.9% of the price minus $0.30 goes to AI in a month, which is split over 4.42 weeks with room for the 10% a week can end over its limit (below). Pro: $5.98 a month of AI at most; Max: $24.13.
+- **Plus keeps about 29%** of its price from a subscriber who uses everything every week: at most $4.38 a month of AI, against $6.40 after Stripe's fee. It can't be sized like Pro: 60% would leave less AI than Free. The weekly limit matters more than the 75 questions: 75 live guides a day would cost about $20 a month.
+- **Pro and Max are sized for a 60% margin** even for a subscriber who uses everything every week: after Stripe's fee (2.9% + $0.30), at most 34.9% of the price minus $0.30 goes to AI in a month, which is split over 4.42 weeks with room for the 10% a week can end over its limit (below). Pro: $5.98 a month of AI at most; Max: $24.13.
 - **Can't be worked around:** every AI call first *reserves* its worst-case cost under a per-user lock in Postgres, then records what it really cost. Parallel requests see each other's reservations (and Free's questions are counted under the same lock), a call that could take the week more than 10% over its limit is refused (*Start a new conversation*), and only the server can reserve or record usage. A Coding step reserves a cache-miss price for every input token plus the longest answer (16,000 tokens), runs at most 5 server tools (web searches count), a chat message at most 3 web searches, and its tool list is capped at 300,000 characters; chat files count by size. Plans come only from Stripe (below), and users can't change their own.
 - **Own key (free, no limits from Lemai on chat and live guides):** anyone can paste their own free Gemini key in *Settings → Your own Gemini key* (link to aistudio.google.com/app/apikey, no card needed). Their chat and guide requests then use their own Google quota and skip Lemai's limits; Coding still counts. The key is stored encrypted on the computer, sent only with that user's requests, and never stored or logged by the server.
 
@@ -102,7 +104,7 @@ Access: only accounts listed in the `admins` table, checked by the `admin` serve
 - **Continue with Google / Apple.** The buttons appear automatically once the provider is switched on in Supabase. Sign-in happens in the browser and returns through `mouseguide://auth-callback` with PKCE, so a stray link can't sign anyone in. The callback is accepted only within 10 minutes of a sign-in started from the app.
 - **Delete my account** (Settings):
   - asks for the password again on password accounts;
-  - cancels any Pro or Max subscription in Stripe;
+  - cancels any paid subscription in Stripe;
   - deletes the account on the server (plan, counts and usage go with it);
   - wipes everything Lemai kept on the computer.
 
@@ -161,7 +163,7 @@ Either way, the AI never executes anything: each action becomes an instruction o
 
 The guide follows you to whichever screen your mouse is on. Interface text is in English and French; Claude answers in the language you type in.
 
-**Plans:** see Plans and limits above. *Get Pro* and *Get Max* appear only once Stripe is set up on the server with both prices (the `billing` function's `status` action says so).
+**Plans:** see Plans and limits above. *Get Plus*, *Get Pro* and *Get Max* appear only once Stripe is set up on the server with all three prices (the `billing` function's `status` action says so).
 
 **Updates and error reports:** once a day the app checks the latest [GitHub release](https://github.com/prompolu/MOUSEGUIDE/releases) and shows *A new version is available* with a download link. Crashes and errors of signed-in users (message, version, OS; no screenshots or chat) go to the `app_errors` table through the `report` function, at most 50 a day per user. Read them in Supabase → Table Editor.
 
@@ -203,7 +205,7 @@ Server hardening:
 - Every AI call reserves its worst-case cost against the plan's 4-hour and weekly limits before it runs and records the real cost after (`reserve_usage`, `settle_usage`, under a per-user lock). Each task is capped at 40 steps and one hour. These functions can't be called by users.
 - Sign-in and account creation (email, Google and Apple) need the privacy policy and terms to be accepted first.
 - Row-level security: users can read only their own plan, and nothing is writable by users.
-- Stripe webhooks are verified by signature. The plan is then read back from Stripe's current subscription state, never from the event body, so forged, late or out-of-order events can't grant a plan. Max is a live subscription with `STRIPE_PRICE_MAX`'s price; any other live one is Pro.
+- Stripe webhooks are verified by signature. The plan is then read back from Stripe's current subscription state, never from the event body, so forged, late or out-of-order events can't grant a plan. Max is a live subscription with `STRIPE_PRICE_MAX`'s price, Plus one with `STRIPE_PRICE_PLUS`'s; any other live one is Pro.
 - Nothing about a task is stored except a row with its time and step count. Screenshots are not logged or kept by Lemai. Anthropic processes them under its API data policy.
 
 Accounts:
@@ -236,7 +238,7 @@ supabase config push
 ```
 
 ```bash
-supabase secrets set GEMINI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_PRO=... STRIPE_PRICE_MAX=...
+supabase secrets set GEMINI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_PLUS=... STRIPE_PRICE_PRO=... STRIPE_PRICE_MAX=...
 ```
 
 ```bash
@@ -259,17 +261,17 @@ These steps can't be done from the CLI on the hosted project without `supabase c
 2. **Authentication → URL Configuration → Redirect URLs.** Add `mouseguide://auth-callback`.
 3. **Authentication → Providers.** To show the buttons, switch on **Google** (OAuth client ID and secret from Google Cloud Console) and/or **Apple** (Services ID and key from an Apple Developer account).
 
-### 2. Stripe (for Pro and Max)
+### 2. Stripe (for Plus, Pro and Max)
 
-In Stripe, create two products with a monthly price each: Pro at $18 (its `price_...` id is `STRIPE_PRICE_PRO`; the older name `STRIPE_PRICE_ID` still works) and Max at $70 (`STRIPE_PRICE_MAX`). Then add a webhook endpoint:
+In Stripe, create three products with a monthly price each, all in US dollars (subscribers can't switch between currencies): Plus at $6.90 (`STRIPE_PRICE_PLUS`), Pro at $18 (its `price_...` id is `STRIPE_PRICE_PRO`; the older name `STRIPE_PRICE_ID` still works) and Max at $70 (`STRIPE_PRICE_MAX`). Then add a webhook endpoint:
 - URL: `https://YOUR_PROJECT_REF.supabase.co/functions/v1/stripe-webhook`
 - Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `radar.early_fraud_warning.created` (a card issuer's fraud warning ends that customer's subscriptions at once; refund the charge in the Dashboard)
 
-Its signing secret is `STRIPE_WEBHOOK_SECRET`. Turn on the customer portal (Stripe → Settings → Billing → Customer portal) and, under *Subscriptions*, let customers switch between the Pro and Max products: subscribers change plans there. Also turn on **Stripe → Settings → Checkout and Payment Links → Limit customers to one subscription**: the app creates each user's Stripe customer before their first checkout, so a second checkout page (two tabs, Pro then Max) can't start a second subscription.
+Its signing secret is `STRIPE_WEBHOOK_SECRET`. Turn on the customer portal (Stripe → Settings → Billing → Customer portal) and, under *Subscriptions*, let customers switch between the Plus, Pro and Max products: subscribers change plans there. Also turn on **Stripe → Settings → Checkout and Payment Links → Limit customers to one subscription**: the app creates each user's Stripe customer before their first checkout, so a second checkout page (two tabs, Pro then Max) can't start a second subscription.
 
 - **Key:** use a restricted key (`rk_...`) as `STRIPE_SECRET_KEY`, not the full secret key, with only: Checkout Sessions *write*, Customer portal *write*, Subscriptions *write* (cancelled on a fraud warning), Charges *read*, Customers *write* (created before the first checkout). Keep it only in Supabase's secrets, never in the repository.
 - **Test first** in a Stripe sandbox (its own test keys, prices and webhook secret), with card `4242 4242 4242 4242`; then repeat the setup in live mode.
-- **Tax:** selling to consumers in the EU or UK means charging VAT on digital services from the first sale (US states have their own thresholds). Stripe Tax can do it, but only after you add your registrations in Stripe Tax; then set a tax code on both products and turn on automatic tax in the `billing` function (`automatic_tax: { enabled: true }`, with `customer_update: { address: 'auto' }`). Until then no tax is collected.
+- **Tax:** selling to consumers in the EU or UK means charging VAT on digital services from the first sale (US states have their own thresholds). Stripe Tax can do it, but only after you add your registrations in Stripe Tax; then set a tax code on every product and turn on automatic tax in the `billing` function (`automatic_tax: { enabled: true }`, with `customer_update: { address: 'auto' }`). Until then no tax is collected.
 
 ### 3. Desktop app
 

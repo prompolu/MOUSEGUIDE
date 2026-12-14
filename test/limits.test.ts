@@ -126,13 +126,23 @@ const setPlan = (pg: PGlite, u: string, plan: string) =>
 const midWeek = (pg: PGlite) => pg.exec("create or replace function public.week_start(p_at timestamptz default now()) returns timestamptz language sql stable as $$ select p_at - interval '6 days' $$");
 const age = (pg: PGlite, interval: string) => pg.exec(`update public.ai_usage set at = at - interval '${interval}'`);
 
-test('plans: Free, Pro and Max limits per 4 hours and per week, in µ$', async () => {
+test('plans: Free, Plus, Pro and Max limits per 4 hours and per week, in µ$', async () => {
   const pg = await db();
   const lim = async (p: string) => (await pg.query<any>('select window_cost::int as w, week_cost::int as k, questions as q from public.plan_limits($1)', [p])).rows[0];
   assert.deepEqual(await lim('free'), { w: 100_000, k: 500_000, q: 20 });
+  assert.deepEqual(await lim('plus'), { w: 450_000, k: 900_000, q: 75 });
   assert.deepEqual(await lim('pro'), { w: 620_000, k: 1_230_000, q: null });
   assert.deepEqual(await lim('max'), { w: 2_480_000, k: 4_960_000, q: null });
-  await assert.rejects(setPlan(pg, ALICE, 'ultra')); // only the three plans exist
+  await assert.rejects(setPlan(pg, ALICE, 'ultra')); // only the four plans exist
+});
+
+test('Plus: 75 questions a day, then refused; and never more AI than the price pays for', async () => {
+  const pg = await db();
+  await setPlan(pg, ALICE, 'plus');
+  for (let i = 0; i < 75; i++) await settle(pg, await reserve(pg, ALICE, 0, true), 1_000);
+  assert.equal(await reserve(pg, ALICE, 0, true), -4);
+  const week = (await pg.query<any>("select week_cost::int as k from public.plan_limits('plus')")).rows[0].k * 1.1 / 1e6;
+  assert.ok(week * 4.42 < 6.9 * 0.971 - 0.3); // the price, less Stripe's 2.9% + $0.30
 });
 
 test('the 4-hour limit stops new calls once reached, and frees up as use rolls out of the window', async () => {

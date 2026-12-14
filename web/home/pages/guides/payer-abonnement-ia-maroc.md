@@ -19,6 +19,7 @@ Il faut une carte bancaire marocaine activée pour les achats en ligne à l’é
 
 | Abonnement | Prix par mois | En dirhams, environ |
 |---|---|---|
+| Lemai Plus | 6,90 $ | 70 DH |
 | Lemai Pro | 18 $ | 185 DH |
 | ChatGPT Plus | 20 $ | 205 DH |
 | Lemai Max | 70 $ | 715 DH |

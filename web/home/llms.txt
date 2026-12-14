@@ -2,7 +2,7 @@
 
 > Lemai is a Moroccan AI assistant (assistant IA marocain, مساعد ذكاء اصطناعي مغربي). People in Morocco ask in Darija, French, Arabic or English, and it answers in the language of their message, writes documents as PDFs (CVs, letters, quotes, invoices, revision sheets), builds websites and apps with a coding agent, and shows where to click on their own screen. It runs in the browser on phones and computers, and as an app for Mac and Windows. Version {{version}}.
 
-Plans: Free ($0, 20 questions a day, no bank card), Pro ($18 a month, about 185 DH, no daily question limit, the coding agent), Max ($70 a month, about 715 DH, 4 times Pro's usage). Billed in US dollars by card; the amounts in dirhams follow the rate of 14 December 2026.
+Plans: Free ($0, 20 questions a day, no bank card), Plus ($6.90 a month, about 70 DH, 75 questions a day), Pro ($18 a month, about 185 DH, no daily question limit, the coding agent), Max ($70 a month, about 715 DH, 4 times Pro's usage). Billed in US dollars by card; the amounts in dirhams follow the rate of 14 December 2026.
 
 Languages: conversations in Darija (Arabic or Latin letters), French, Arabic and English. Menus in French and English. Answers are written, not spoken.
 

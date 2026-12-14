@@ -29,6 +29,10 @@ test('plan comes from the current subscription statuses', () => {
   assert.equal(planFor([sub('active', 'price_max')], 'price_max'), 'max');
   assert.equal(planFor([sub('canceled', 'price_max'), sub('active')], 'price_max'), 'pro'); // moved down from Max
   assert.equal(planFor([sub('active', 'price_max')]), 'pro'); // Max not set up: no Max
+  assert.equal(planFor([sub('active', 'price_plus')], 'price_max', 'price_plus'), 'plus');
+  assert.equal(planFor([sub('canceled'), sub('past_due', 'price_plus')], 'price_max', 'price_plus'), 'plus'); // moved down from Pro
+  assert.equal(planFor([sub('active', 'price_plus'), sub('active')], 'price_max', 'price_plus'), 'pro'); // the bigger one counts
+  assert.equal(planFor([sub('canceled', 'price_plus')], 'price_max', 'price_plus'), 'free');
 });
 
 test('a fraud warning or account deletion ends every subscription that has not ended, past_due included', async () => {

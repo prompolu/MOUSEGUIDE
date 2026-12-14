@@ -73,9 +73,9 @@ export async function signIn(email: string, password: string, create: boolean): 
 
 export const signOut = () => supabase.auth.signOut();
 
-export async function plan(): Promise<'free' | 'pro' | 'max'> {
+export async function plan(): Promise<'free' | 'plus' | 'pro' | 'max'> {
   const { data } = await supabase.from('profiles').select('plan').maybeSingle();
-  return data?.plan === 'pro' || data?.plan === 'max' ? data.plan : 'free';
+  return ['plus', 'pro', 'max'].includes(data?.plan) ? data!.plan : 'free';
 }
 
 export interface StepReply {
@@ -116,7 +116,7 @@ export const locate = async (taskId: string, target: string, goal: string, image
   (await call<{ point: { x: number; y: number } | null }>('guide', await withOwnKey({ mode: 'locate', task_id: taskId, target, goal, image }))).point;
 
 // Stripe page to subscribe (free users) or manage the subscription (pro users).
-export const billingUrl = async (action: 'checkout' | 'portal', plan?: 'pro' | 'max') => (await call<{ url: string }>('billing', { action, plan })).url;
+export const billingUrl = async (action: 'checkout' | 'portal', plan?: 'plus' | 'pro' | 'max') => (await call<{ url: string }>('billing', { action, plan })).url;
 
 export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task: string; steps: string[]; text: string }
   | { kind: 'event'; text: string; event: { summary: string; start: string; end: string; location?: string; description?: string } }

@@ -23,7 +23,8 @@ Each page answers one thing Moroccans look for: IA en darija, IA étudiants Maro
 Amounts in dirhams (14 December 2026, about 10.2 DH for $1) appear in `index.html`, the two dictionaries, `pages/`, `pricing.md` and `llms.txt`: update them together.
 
 ## Plans (source of truth: `web/home/index.html`, `web/home/pricing.md`)
-- Free: $0, 20 questions a day, chat and live guides. No credit card. Pro is the way past the daily limit: the own-Gemini-key setting still exists in the app but is not marketed.
+- Free: $0, 20 questions a day, chat and live guides. No credit card. Plus and Pro are the way past the daily limit: the own-Gemini-key setting still exists in the app but is not marketed.
+- Plus: $6.90 a month (about 70 DH). 75 questions a day, no coding agent.
 - Pro: $18 a month. No question count, the coding agent.
 - Max: $70 a month. 4 times Pro's usage.
 Upgrade, switch or cancel any time in Settings, Account.

@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
       console.warn('early fraud warning: subscriptions cancelled', customerId, await cancelSubscriptions(stripe, customerId));
     } else customerId = change.customerId;
     const subs = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 });
-    const plan = planFor(subs.data.map((s) => ({ status: s.status, prices: s.items.data.map((i) => i.price.id) })), Deno.env.get('STRIPE_PRICE_MAX'));
+    const plan = planFor(subs.data.map((s) => ({ status: s.status, prices: s.items.data.map((i) => i.price.id) })), Deno.env.get('STRIPE_PRICE_MAX'), Deno.env.get('STRIPE_PRICE_PLUS'));
     const { error } = change.by === 'user'
       ? await admin.from('profiles').upsert({ id: change.userId, plan, stripe_customer_id: customerId })
       : await admin.from('profiles').update({ plan }).eq('stripe_customer_id', customerId);
