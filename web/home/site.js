@@ -51,14 +51,22 @@ const fr = document.documentElement.lang !== 'en';
 const desk = document.querySelector('.desk');
 if (desk) {
   const screen = desk.parentElement, $ = (s) => desk.querySelector(s), $$ = (s) => [...desk.querySelectorAll(s)];
-  new ResizeObserver(() => { desk.style.zoom = screen.clientWidth / 800; }).observe(screen); // zoom, not scale: text stays sharp
+  // Fit the desk to the screen. zoom keeps frosted parts sharp in Chrome, but Safari (and every iPhone browser; only
+  // they have GestureEvent) never draws zoomed text under 9 px, so words outgrew their windows: there, scale.
+  const safari = 'GestureEvent' in window;
+  new ResizeObserver(() => {
+    const k = screen.clientWidth / parseFloat(getComputedStyle(desk).getPropertyValue('--w'));
+    if (safari) desk.style.transform = `scale(${k})`; else desk.style.zoom = k;
+  }).observe(screen);
 
   const gc = $('.gc'), uc = $('.uc'), ring = $('.ring'), bubble = $('.bubble'), rip = $('.rip'), dd = $('.dd');
   const tabs = [...document.querySelectorAll('.tabs button')];
   const LEN = [9500, 11000, 12500]; // each scene's length (ms), so the tab's bar fills in step with it
   let token = 0;
 
-  // Where an element's centre is on the 800×500 screen (layout positions: the screen's scale doesn't matter).
+  // A spot given on the 800×500 screen, on the one in use (480×300 on a phone, see site.css).
+  const spot = (x, y) => ({ x: x * desk.offsetWidth / 800, y: y * desk.offsetHeight / 500 });
+  // Where an element's centre is on that screen (layout positions: the screen's scale doesn't matter).
   const at = (el) => {
     let x = el.offsetWidth / 2, y = el.offsetHeight / 2;
     for (let e = el; e && e !== desk; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
@@ -88,7 +96,13 @@ if (desk) {
     for (let i = 1; i <= text.length; i++) { span.textContent = text.slice(0, i); if (!still) await wait(ms + Math.random() * 30, t); }
     await wait(250, t);
   };
-  const say = (html, p, dx = 22, dy = 20) => { bubble.innerHTML = html; place(bubble, { x: p.x + dx, y: p.y + dy }); on(bubble); };
+  // The bubble stays on the screen: with no room beside its target, it goes under it.
+  const say = (html, p, dx = 22, dy = 20, under = dy) => {
+    bubble.innerHTML = html;
+    const max = desk.offsetWidth - bubble.offsetWidth - 10, x = p.x + dx;
+    place(bubble, { x: Math.max(10, Math.min(x, max)), y: p.y + (x > max ? under : dy) });
+    on(bubble);
+  };
 
   function reset() {
     $$('.on').forEach((e) => e.classList.remove('on'));
@@ -101,7 +115,7 @@ if (desk) {
   async function liveGuide(t) {
     $('.app-name').textContent = 'Sheets';
     on($('.w-sheet'));
-    await jump(uc, { x: 620, y: 420 }); on(uc);
+    await jump(uc, spot(620, 420)); on(uc);
     await wait(500, t);
     const ask = $('.askbar');
     on(ask); await wait(350, t);
@@ -110,7 +124,7 @@ if (desk) {
     on(ask, false); ask.classList.remove('think');
 
     const insert = $('.m-insert'), pi = at(insert);
-    await jump(gc, { x: 400, y: 70 }); on(gc);
+    await jump(gc, spot(400, 70)); on(gc);
     await glide(gc, pi, 900, t);
     place(ring, pi); on(ring);
     say(fr ? 'Étape 1 sur 2 · Cliquez sur <em>Insertion</em>' : 'Step 1 of 2 · Click <em>Insert</em>', pi, 18, 18);
@@ -124,7 +138,7 @@ if (desk) {
     const chart = $('.m-chart'), pc = at(chart);
     await glide(gc, pc, 650, t);
     place(ring, pc); on(ring);
-    say(fr ? 'Étape 2 sur 2 · Choisissez <em>Graphique</em>' : 'Step 2 of 2 · Choose <em>Chart</em>', pc, 92, -12);
+    say(fr ? 'Étape 2 sur 2 · Choisissez <em>Graphique</em>' : 'Step 2 of 2 · Choose <em>Chart</em>', pc, 92, -12, 74);
     await wait(800, t);
     await glide(uc, { x: pc.x + 2, y: pc.y + 1 }, 700, t);
     chart.classList.add('hot'); await wait(120, t);
@@ -133,14 +147,14 @@ if (desk) {
     on(ring, false); on(bubble, false); on(gc, false);
     on($('.chart'));
     await wait(700, t);
-    say(fr ? '✓ Terminé : le graphique est là' : '✓ Done: your chart is in', at($('.chart')), -70, 92);
-    await glide(uc, { x: 600, y: 400 }, 900, t);
+    say(fr ? '✓ Terminé : le graphique est là' : '✓ Done: your chart is in', at($('.chart')), -70, $('.chart').offsetHeight / 2 + 4);
+    await glide(uc, spot(640, 340), 900, t);
   }
 
   async function chat(t) {
     $('.app-name').textContent = 'Lemai';
     on($('.w-chat'));
-    await jump(uc, { x: 560, y: 450 }); on(uc);
+    await jump(uc, spot(560, 450)); on(uc);
     await wait(600, t);
     const box = $('.w-chat .input');
     await type(box, '3afak 7seb liya TVA 20% dial 1 500 DH', t);

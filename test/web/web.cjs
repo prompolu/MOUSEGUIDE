@@ -745,6 +745,30 @@ async function mockServer(route) {
     check(`phone: no sideways scrolling on /${u}`, await hp.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
   }
   await hp.screenshot({ path: path.join(OUT, 'web-download-phone.png') });
+  // The Mac demo on a phone: each language, at the end of the coding scene (the fullest one).
+  // As in Safari, which has GestureEvent; the last one as in Chrome.
+  for (const [u, safari] of [['', true], ['en/', true], ['ar/', true], ['', false]]) {
+    const hp = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    if (safari) await hp.addInitScript(() => { window.GestureEvent = class {}; });
+    await hp.goto(HOME + u);
+    await hp.locator('.mac').scrollIntoViewIfNeeded();
+    await hp.waitForTimeout(400);
+    await hp.locator('.tabs button').nth(1).click();
+    await hp.waitForFunction(() => document.querySelector('.code .done.on'), null, { timeout: 15000 });
+    await hp.waitForTimeout(500); // the line has slid into place
+    const bad = await hp.evaluate((safari) => {
+      const desk = document.querySelector('.desk'), r = (e) => e.getBoundingClientRect(), one = (q) => r(desk.querySelector(q));
+      return [
+        safari && getComputedStyle(desk).zoom !== '1' && 'zoom (Safari keeps its text at 9 px or more)',
+        Math.abs(r(desk).width - r(desk.parentElement).width) > 2 && 'the desktop does not fill the screen',
+        12 * r(desk).width / 480 < 8 && 'text under 8 px',
+        one('.code .done').bottom > one('.code .input').top && 'the answer runs into the input box',
+        one('.m-insert').right > r(document.querySelector('.notch')).left && 'the menu runs under the notch',
+      ].filter(Boolean);
+    }, safari);
+    check(`phone: the Mac demo fits and can be read on /${u} (${safari ? 'Safari' : 'Chrome'} way)`, bad.length === 0, bad.join('; '));
+    await hp.close();
+  }
   await hctx.close();
 
   await browser.close();
