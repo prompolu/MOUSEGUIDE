@@ -13,6 +13,7 @@ import { AgentThread, CodingBar, ProChip, ProGate, StopButton } from './coding.j
 import { HoldButton, MorphButton, PressButton, SendButton } from './fx.jsx';
 import { BrowserPane } from './browser.jsx';
 import { PdfPreview } from './pdf.jsx';
+import { RatingPill, secondAnswer } from './rating.jsx';
 import { MAX_SKILL_TEXT, SKILL_NAME, shareLink, skillFromFile, taskKey } from '../src/core.ts';
 import BUILT_IN_SKILLS from '../skills/index.json';
 import { AddIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, GlobeIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
@@ -301,7 +302,7 @@ function useTyping(text, on) {
   else for (const mark of ['**', '`']) if ((shown.split(mark).length - 1) % 2) shown += mark; // or a half-typed **bold** or `code`
   return [shown, false];
 }
-function Message({ c, m, i, inPanel, typeIt }) {
+function Message({ c, m, i, inPanel, typeIt, rate }) {
   if (m.role === 'user') {
     return (
       <Box className="msg user" dir="auto" sx={(t) => ({ ...glass(t.palette.mode), boxShadow: 'none', alignSelf: 'flex-end', maxWidth: { xs: '92%', sm: '80%' }, color: 'text.primary', borderRadius: '18px', px: 2, py: 1.2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...enter(0) })}>
@@ -311,9 +312,9 @@ function Message({ c, m, i, inPanel, typeIt }) {
       </Box>
     );
   }
-  return <Answer c={c} m={m} i={i} inPanel={inPanel} typeIt={typeIt} />;
+  return <Answer c={c} m={m} i={i} inPanel={inPanel} typeIt={typeIt} rate={rate} />;
 }
-function Answer({ c, m, i, inPanel, typeIt }) {
+function Answer({ c, m, i, inPanel, typeIt, rate }) {
   const [shown, done] = useTyping(m.text ?? '', typeIt);
   return (
     // aria-busy: screen readers read the answer once, when it is complete.
@@ -327,6 +328,7 @@ function Answer({ c, m, i, inPanel, typeIt }) {
         {m.event && <EventCard c={c} m={m} i={i} />}
         {m.pdf && <PdfCard c={c} m={m} i={i} />}
         {m.text && <Stack className="msg-actions" direction="row" sx={{ mt: 0.25, ml: -1 }}><CopyAnswer text={m.text} /></Stack>}
+        {rate && <RatingPill id={c.id} />}
       </>}
     </Box>
   );
@@ -1579,6 +1581,7 @@ function App() {
   const greet = name ? `${greeting()}, ${name}` : greeting();
   const limit = thread && !thread.pending ? LIMITS[thread.errorCode] : undefined;
   const limitAt = thread ? `${thread.id}:${thread.messages.length}` : '';
+  const rateAt = thread && !thread.agent ? secondAnswer(thread.messages, (m) => m.role === 'assistant') : -1;
   let typeFrom = Infinity; // messages from this index on arrived while you were looking: they are written out
   // A conversation you just started counts from its first answer, even if it arrives already answered.
   if (thread && seen.current.id !== thread.id) seen.current = { id: thread.id, n: seen.current.fresh ? 1 : thread.messages.length };
@@ -1644,7 +1647,7 @@ function App() {
           )}
           <Box id="thread" ref={(el) => edges(el)} onScroll={(e) => edges(e.currentTarget)} className={hide(chatting)} aria-live="polite" sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2.5, py: 2, px: 0.3, ...fadeSx }}>
             {thread?.agent && <AgentThread c={thread} />}
-            {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} inPanel={panel === 'guide' && i === guideAt} typeIt={i >= typeFrom} />)}
+            {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} inPanel={panel === 'guide' && i === guideAt} typeIt={i >= typeFrom} rate={i === rateAt} />)}
             {thread?.pending && !thread.agent && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}><Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} /></Box><Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.thinkingChat}</Box></Box>}
           </Box>
           {limit && limitSeen !== limitAt && <LimitCard kind={limit} state={state} close={() => setLimitSeen(limitAt)} />}

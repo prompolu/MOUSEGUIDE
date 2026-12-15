@@ -30,7 +30,7 @@ const site = http.createServer((req, res) => {
 let syncDb = null; // once set, conversations sync through the real database functions (test/db.ts)
 const XSS = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script> <a href="javascript:window.__xss=3">a</a>';
 const sent = [];
-let chatN = 0, emailConfirmed = true, familyLinked = false;
+let chatN = 0, emailConfirmed = true, familyLinked = false, ratingDown = false;
 let profileRow = { plan: 'free', display_name: null, avatar_color: null, avatar_emoji: null, about: null, has_photo: false }, photoBytes = null;
 const usageDays = Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(0, 10), chat: i * 1000, guide: i % 2 ? 2000 : 0 }));
 async function mockServer(route) {
@@ -55,6 +55,7 @@ async function mockServer(route) {
   if (u.pathname === '/rest/v1/rpc/family_list') return json(200, { helpers: [], helping: familyLinked ? [{ id: 'p1', name: 'Mum' }] : [] });
   if (u.pathname === '/rest/v1/rpc/family_join') { const ok = JSON.parse(req.postData()).p_code === 'K7QM 4XPA'; familyLinked ||= ok; return json(200, ok ? 'Mum' : null); }
   if (u.pathname === '/rest/v1/rpc/family_send') return json(200, true);
+  if (u.pathname === '/rest/v1/rpc/rate_chat') return json(ratingDown ? 500 : 200, ratingDown ? { message: 'down' } : true);
   if (u.pathname === '/rest/v1/rpc/my_usage') return json(200, { plan: 'free', questions: { used: 7, limit: 20, free_at: null }, window: { used: 100000, limit: 100000, free_at: new Date(Date.now() + 36e5).toISOString() }, week: { used: 200000, limit: 500000, free_at: null , next_at: new Date(Date.now() + 2 * 864e5).toISOString()}, days: usageDays });
   if (u.pathname === '/rest/v1/rpc/update_my_profile') {
     const { p } = JSON.parse(req.postData());
@@ -301,6 +302,26 @@ async function mockServer(route) {
     (lastMsg.files ?? []).map((f) => `${f.name}:${f.mime}`).join(', '));
   check('earlier messages are sent without files', withFiles.messages.slice(0, -1).every((m) => !m.files));
   check('the message shows the file names, and the picker is empty again', (await page.textContent('#thread')).includes('notes.pdf') && (await page.locator('#thread .tag svg').count()) >= 1 && await page.isHidden('#attached'));
+
+  // ---------- "How is Lemai doing?": once per chat, under the second answer ----------
+  const ratings = () => sent.filter((x) => x.path === '/rest/v1/rpc/rate_chat').map((x) => JSON.parse(x.body));
+  check('the rating pill is there once, under the second answer', (await page.locator('#rating').count()) === 1
+    && await page.evaluate(() => [...document.querySelectorAll('#thread .msg.assistant')].findIndex((a) => a.querySelector('#rating')) === 1));
+  await page.locator('#rating').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(700);
+  await page.locator('#rating').screenshot({ path: path.join(OUT, 'rating-ask.png') });
+  ratingDown = true; // offline: thanks is shown, but the chat is asked again next time
+  await page.click('#rateDown');
+  check('a dislike is sent at once and asks why', ratings().at(-1).p_liked === false && ratings().at(-1).p_reason === null && (await page.locator('#rating [data-reason]').count()) === 3);
+  await page.waitForTimeout(500);
+  await page.locator('#rating').screenshot({ path: path.join(OUT, 'rating-why.png') });
+  check('a rating the server did not get is not marked as given', await page.evaluate(() => !localStorage.getItem('mg.rated')));
+  ratingDown = false;
+  await page.click('#rating [data-reason="unclear"]');
+  await page.waitForFunction(() => localStorage.getItem('mg.rated'));
+  const rated = ratings().at(-1);
+  check('the reason goes with the chat\'s id and nothing from the conversation', rated.p_reason === 'unclear' && /^[0-9a-f-]{36}$/.test(rated.p_chat) && Object.keys(rated).sort().join() === 'p_chat,p_liked,p_reason', JSON.stringify(rated));
+  check('then it says thank you, without buttons', /thank you/i.test(await page.textContent('#rating')) && (await page.locator('#rating button').count()) === 0);
   const bad = path.join(OUT, 'tool.exe');
   fs.writeFileSync(bad, 'MZ');
   const [pick2] = await Promise.all([page.waitForEvent('filechooser'), page.click('#attach')]);

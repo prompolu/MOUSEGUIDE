@@ -13,6 +13,14 @@ test('accepts a new task and a continued task', () => {
   assert.equal(checkBody({ task_id: TASK, messages: [first, reply, result] }), null);
 });
 
+test('the system\'s list of Dock icons and menus: optional, short names with numbers only', () => {
+  const ok = { name: 'Safari (Dock)', x: 870, y: 807 };
+  assert.equal(checkBody({ messages: [first], targets: [ok] }), null);
+  for (const targets of ['x', [null], [{ ...ok, name: '' }], [{ ...ok, name: 'a\nb' }], [{ ...ok, name: 'a'.repeat(81) }], [{ ...ok, x: '1' }], Array(101).fill(ok)]) {
+    assert.equal(checkBody({ messages: [first], targets }), 'bad_content');
+  }
+});
+
 test('rejects system messages, bad order and odd content', () => {
   assert.equal(checkBody({ messages: [{ role: 'system', content: [] }] }), 'bad_messages');
   assert.equal(checkBody({ messages: [first, first] }), 'bad_messages');

@@ -191,6 +191,7 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
     ['Active today', today.active, `at most ${fmt(Math.max(...d.map((x) => x.active)))} a day in ${n} days`],
     ['Messages today', today.messages, `${fmt(sum('messages'))} in ${n} days`],
     ['Live guides today', today.guides, `${fmt(sum('guides'))} in ${n} days`],
+    ['Chats liked', sum('likes'), `${fmt(sum('dislikes'))} disliked in ${n} days: ${fmt(s.dislike_reasons.wrong)} wrong · ${fmt(s.dislike_reasons.unclear)} not clear · ${fmt(s.dislike_reasons.slow)} too slow`],
     ['Errors today', today.errors, `${fmt(sum('errors'))} in ${n} days`],
   ];
   const defs = [
@@ -198,6 +199,8 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
     { title: 'Active users', sub: 'People who chatted or ran a live guide', series: [['active', 'Active users']], line: true },
     { title: 'Chat messages', series: [['messages', 'Messages']] },
     { title: 'Live guides', series: [['guides', 'Live guides']] },
+    { title: 'Chats people liked', sub: '"How is Lemai doing?" in each chat, one answer per chat', series: [['likes', 'Likes']] },
+    { title: 'Chats people disliked', series: [['dislikes', 'Dislikes']] },
     { title: 'AI tokens used', sub: 'Chat, live guides and Coding, every plan (own keys not counted)', series: [['tokens', 'Tokens']] },
     { title: 'AI cost ($)', sub: 'What those tokens cost, at list prices (Nemotron and free Gemini counted as if paid)', series: [['cost', 'Dollars']] },
     { title: 'People who reached a usage limit', series: [['limit_hit', 'People']], line: true },

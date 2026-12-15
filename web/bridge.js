@@ -448,6 +448,11 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       update(id, (c) => { const x = c.messages[d.index]; if (x?.event) Object.assign(x.event, patch); });
       changed(id);
     },
+    'chat:rate': async (d) => {
+      const { data, error } = await sb.rpc('rate_chat', { p_chat: str(d?.id, 64), p_liked: d?.liked === true, p_reason: str(d?.reason, 20) || null });
+      if (error) console.error('rate_chat', error.message);
+      return data === true;
+    },
     // Family help, as in the app (src/main.ts). On the web only the helper's side: guides run in the desktop app.
     family: async (d) => {
       const rpc = async (fn, args = {}) => { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data; };
@@ -521,7 +526,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       }
       try { await call('account', { action: 'delete' }); } catch (e) { return { ok: false, message: e.code === 'network' ? S.network : S.serverError }; }
       await sb.auth.signOut({ scope: 'local' });
-      for (const k of ['conversations', 'geminiKey', 'onboarded', 'language', 'skills', 'sidebar', 'owner', 'sync']) ls.set(k, undefined); // nothing of the account stays here
+      for (const k of ['conversations', 'geminiKey', 'onboarded', 'language', 'skills', 'sidebar', 'owner', 'sync', 'rated']) ls.set(k, undefined); // nothing of the account stays here
       previews.clear();
       for (const l of lives.values()) agent.stop(l);
       lives.clear(); folders.clear(); nextFolder = null;

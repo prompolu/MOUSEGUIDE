@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { geminiRequest, jpegSize, locatedPoint, locateRequest, toBlocks } from '../supabase/functions/guide/gemini.ts';
+import { geminiRequest, jpegSize, locatedPoint, locateRequest, toBlocks, withoutEnding, guideLanguage } from '../supabase/functions/guide/gemini.ts';
 
 // A minimal JPEG header: SOI, APP0, then a SOF0 frame for 1280x720.
 const header = Buffer.from([
@@ -56,6 +56,25 @@ test('toBlocks turns a Gemini step into the app\'s guide_message + computer acti
   assert.equal(bogus.stop_reason, 'end_turn'); // unknown actions never reach the app
 });
 
+
+test('Dock icons and menus are clicked by name, at the place the system gave, never by the AI\'s guess', () => {
+  const size = { width: 1280, height: 828 };
+  const targets = [{ name: 'Finder (Dock)', x: 314, y: 807 }, { name: 'Google Chrome (Dock)', x: 618, y: 807 }, { name: 'Safari (Dock)', x: 870, y: 807 }, { name: 'Fichier (menu bar)', x: 90, y: 12 }];
+  const step = (args: Record<string, unknown>) => toBlocks({ name: 'next_step', args: { warning: false, action: 'left_click', x: 245, y: 975, ...args } }, size, targets).content[1].input;
+  // The real failure (14 Dec 2026): told to open Safari, the guess was Finder.
+  assert.deepEqual(step({ instruction: 'Open Safari from the Dock.', item: 'Safari (Dock)' }), { coordinate: [870, 807], exact: true });
+  assert.deepEqual(step({ instruction: 'Open your web browser.', item: 'safari' }), { coordinate: [870, 807], exact: true });
+  assert.deepEqual(step({ instruction: 'Open your web browser (Safari or Chrome) from the dock.', item: '' }), { coordinate: [870, 807], exact: true });
+  assert.deepEqual(step({ instruction: 'Open Safari in the Dock.', x: 500, y: 700 }), { coordinate: [870, 807], exact: true }); // beside the Dock
+  assert.deepEqual(step({ instruction: 'Click Finder in the Dock.' }), { coordinate: [314, 807] }); // it does mention what it points at
+  assert.deepEqual(step({ instruction: 'Click the blue Share button', item: '', x: 500, y: 500 }), { coordinate: [640, 414] }); // not in the list: as before
+  assert.deepEqual(step({ instruction: 'Click it', item: 'Firefox (Dock)', x: 500, y: 500 }), { coordinate: [640, 414] }); // a name that isn't there
+  // Seen in the first run of test/guide: the AI also names the app or menu it is working in. The click stays in the window.
+  assert.deepEqual(step({ instruction: 'Cliquez sur la cellule B6 dans Safari.', item: 'Safari (Dock)', x: 500, y: 500 }), { coordinate: [640, 414] });
+  assert.deepEqual(step({ instruction: 'Cliquez sur Enregistrer dans le menu Fichier.', item: 'Fichier (menu bar)', x: 102, y: 67 }), { coordinate: [131, 55] });
+  const req = geminiRequest([{ role: 'user', content: [{ type: 'text', text: 'Open the web' }, img()] }], 'S', targets);
+  assert.match(req.contents[0].parts[0].text!, /"Safari \(Dock\)"/);
+});
 
 test('second look: the target box becomes its center, and anything odd keeps the first guess', () => {
   const answer = (args: unknown) => ({ candidates: [{ content: { parts: [{ functionCall: { name: 'locate', args } }] } }] });
@@ -125,4 +144,27 @@ test('callGemini moves to the next model when one is closed to the project (403)
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('the same click twice in a row: the AI is told not to give it a third time', () => {
+  const click = (id: string, x: number, name = 'left_click') => [
+    { role: 'assistant', content: [{ type: 'tool_use', id, name: 'guide_message', input: { text: 'Click Download' } }, { type: 'tool_use', id: `${id}c`, name, toolset_name: 'computer', input: { coordinate: [x, 200] } }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: `${id}c`, content: [{ type: 'text', text: 'done' }, img()] }] }];
+  const prompt = (...turns: ReturnType<typeof click>[]) => geminiRequest([{ role: 'user', content: [{ type: 'text', text: 'Get the PDF' }, img()] }, ...turns.flat()], 'S').contents[0].parts[0].text!;
+  assert.match(prompt(click('a', 252), click('b', 254)), /same click/);
+  assert.doesNotMatch(prompt(click('a', 252)), /same click/);
+  assert.doesNotMatch(prompt(click('a', 252), click('b', 400)), /same click/);
+  assert.doesNotMatch(prompt(click('a', 252), click('b', 252, 'type')), /same click/);
+});
+
+test('renaming or saving a file: the ending is left out, because the computer keeps it', () => {
+  assert.deepEqual(withoutEnding('Courses.txt', 'Tapez "Courses.txt" puis Return pour renommer le fichier.'), { text: 'Courses', instruction: 'Tapez "Courses" puis Return pour renommer le fichier.' });
+  assert.equal(withoutEnding('Report v1.2.pdf', 'Type the name to save it').text, 'Report v1.2');
+  for (const [text, said] of [['example.com', 'Type the address to save'], ['a@b.com', 'Rename'], ['Courses.txt', 'Type Courses.txt in the search box'], ['Courses', 'Rename it'], ['', 'Save']]) assert.equal(withoutEnding(text, said).text, text);
+});
+
+test('the guide\'s language is decided from the question, not left to the AI', () => {
+  for (const [q, lang] of [['How do I change the wallpaper?', 'English'], ['Switch to the scientific calculator', 'English'], ['Make a chart of the prices in my budget file', 'English'], ['Renomme le fichier Notes.txt', 'French'], ['Active le mode sombre', 'French'],
+    ['Kifach n9ad nkebber l ktaba?', 'simple French'], ["Bghit nbeddel l fond d'écran", 'simple French'], ['كيفاش نبدل الخلفية؟', 'Arabic, in Arabic letters'], ['¿Cómo cambio el fondo?', 'the language of the question'], ['Convert this MP3 to WAV', 'English']]) assert.equal(guideLanguage(q), lang, q);
+  assert.equal(guideLanguage('Active le mode sombre\nThe user has done this before and wants to practise.'), 'French');
 });

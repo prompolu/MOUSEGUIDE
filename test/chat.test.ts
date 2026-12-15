@@ -113,7 +113,6 @@ test('steps quote labels as they look on screen, and typing follows the app\'s l
   const { APP_LANGUAGE } = await import('../supabase/functions/guide/chat.ts');
   assert.match(APP_LANGUAGE, /=SOMME\(\) in a French Excel, =SUM\(\) in an English one/);
   assert.match(APP_LANGUAGE, /\*\*Insert\*\* \(Insertion\)/);
-  const { readFileSync } = await import('node:fs');
-  const index = readFileSync(new URL('../supabase/functions/guide/index.ts', import.meta.url), 'utf8');
-  assert.match(index.split('const RULES = `')[1].split('`;')[0], /\$\{APP_LANGUAGE\}/, 'part of RULES: guides and chat both get it');
+  const { RULES, GEMINI_SYSTEM } = await import('../supabase/functions/guide/prompts.ts');
+  assert.ok(RULES.includes(APP_LANGUAGE) && GEMINI_SYSTEM.includes(RULES), 'part of RULES: guides and chat both get it');
 });

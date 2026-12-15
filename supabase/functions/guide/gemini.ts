@@ -6,7 +6,16 @@ import { geminiCost } from './costs.ts';
 // deno-lint-ignore no-explicit-any
 type Any = any;
 
-const ACTIONS = ['left_click', 'double_click', 'right_click', 'type', 'key', 'scroll', 'left_click_drag'];
+const ACTIONS = ['left_click', 'double_click', 'triple_click', 'right_click', 'type', 'key', 'scroll', 'left_click_drag'];
+
+// Written before the answer itself and never shown: without it the AI went on after a step that had changed nothing,
+// saved in the wrong folder, and called a misnamed file done.
+const CHECKS = {
+  last_step: { type: 'string', description: 'Not shown to the user. Did the last step do exactly what it should? What on the screenshot proves it? Empty for the first step.' },
+  selected: { type: 'string', description: 'Not shown to the user. What is selected or highlighted now, or "nothing".' },
+  save_box: { type: 'string', description: 'Not shown to the user. When a save or export box is open: the folder written in it. Otherwise empty.' },
+  missing: { type: 'string', description: 'Not shown to the user. The parts of the question that the screenshot does not show as done yet.' },
+};
 
 export const GEMINI_TOOLS = [{
   functionDeclarations: [
@@ -16,18 +25,21 @@ export const GEMINI_TOOLS = [{
       parameters: {
         type: 'object',
         properties: {
-          instruction: { type: 'string', description: 'One short, friendly instruction (about 20 words at most) in the language of the user\'s question, naming the target as it looks on screen.' },
+          ...CHECKS,
+          instruction: { type: 'string', description: 'One short, friendly instruction (about 20 words at most) in the language the prompt asks for, naming the target as it looks on screen.' },
           warning: { type: 'boolean', description: 'True if the step deletes, sends, pays, changes security settings or cannot be undone.' },
           action: { type: 'string', enum: ACTIONS },
-          x: { type: 'integer', description: 'Center of the target, from 0 (left edge) to 1000 (right edge) of the screenshot.' },
+          x: { type: 'integer', description: 'Center of the target, from 0 (left edge) to 1000 (right edge) of the screenshot. For scroll: inside the list or pane that must move, for example over the sidebar itself.' },
           y: { type: 'integer', description: 'Center of the target, from 0 (top edge) to 1000 (bottom edge) of the screenshot.' },
+          item: { type: 'string', description: 'The target\'s exact name from the list of Dock icons and menus, for example "Safari (Dock)". Empty when the target is not in that list.' },
           end_x: { type: 'integer', description: 'left_click_drag only: where to drop, 0 to 1000.' },
           end_y: { type: 'integer', description: 'left_click_drag only: where to drop, 0 to 1000.' },
           text: { type: 'string', description: 'type only: the text to type. Empty when the user must type something private like a password.' },
           keys: { type: 'string', description: 'key only: a key or combination such as "ctrl+s" or "Return".' },
           direction: { type: 'string', enum: ['up', 'down', 'left', 'right'], description: 'scroll only.' },
         },
-        required: ['instruction', 'warning', 'action', 'x', 'y'],
+        propertyOrdering: [...Object.keys(CHECKS), 'instruction', 'warning', 'action', 'x', 'y', 'item', 'end_x', 'end_y', 'text', 'keys', 'direction'],
+        required: [...Object.keys(CHECKS), 'instruction', 'warning', 'action', 'x', 'y', 'item'],
       },
     },
     {
@@ -35,8 +47,9 @@ export const GEMINI_TOOLS = [{
       description: 'Ends the guide: the task is done, impossible from here, or unsafe.',
       parameters: {
         type: 'object',
-        properties: { message: { type: 'string', description: 'Short message to the user in the language of their question.' } },
-        required: ['message'],
+        properties: { ...CHECKS, message: { type: 'string', description: 'Short message to the user in the language the prompt asks for.' } },
+        propertyOrdering: [...Object.keys(CHECKS), 'message'],
+        required: [...Object.keys(CHECKS), 'message'],
       },
     },
   ],
@@ -61,8 +74,20 @@ export function jpegSize(b64: string): { width: number; height: number } | null 
 const textOf = (content: Any): string =>
   typeof content === 'string' ? content : (content ?? []).filter((c: Any) => c.type === 'text').map((c: Any) => c.text).join(' ');
 
+// The language to guide in, when the question makes it clear. Left to the AI, an English question got French steps, and
+// Darija got English ones; its own Darija is poor, so Darija is answered in French, or in Arabic when in Arabic letters.
+const count = (s: string, re: RegExp) => s.match(re)?.length ?? 0;
+export function guideLanguage(question: string): string {
+  const q = question.split('\n')[0].toLowerCase();
+  if (/[\u0600-\u06ff]/.test(q) && !/[پچژگکیٹڈڑے]/.test(q)) return 'Arabic, in Arabic letters';
+  if (/(?<![a-z])(bghit|bghina|kifach|kifash|kifech|dyal|dial|3afak|wach|chno|chnou|chhal|werrini|n9der|daba|khassni|smiya)(?![a-z])|[a-z][379][a-z]/.test(q)) return 'simple French';
+  const en = count(q, /\b(the|how|my|to|do|does|what|where|is|can|i|and|of|open|change|make|find|delete|with|from|this)\b/g);
+  const fr = count(q, /\b(le|la|les|un|une|des|du|de|mon|ma|mes|comment|je|et|est|dans|sur|ouvre|ouvrir|avec|ce|cette|où|pour|en)\b|\b[ldjnsqcm]['’]|[éèêàùçœ]/g);
+  return en > fr ? 'English' : fr > en ? 'French' : 'the language of the question';
+}
+
 // One request per step: the question, a short log of the steps so far, and only the latest screenshot.
-export function geminiRequest(messages: Any[], system: string) {
+export function geminiRequest(messages: Any[], system: string, targets: Target[] = []) {
   const question = textOf(messages[0].content);
   const log: string[] = [];
   for (let i = 1; i < messages.length - 1; i += 2) {
@@ -73,11 +98,18 @@ export function geminiRequest(messages: Any[], system: string) {
     const outcome = results.map((r: Any) => textOf(r.content)).filter(Boolean).join(' ');
     log.push(`${log.length + 1}. "${said}" (${did}) -> ${outcome}`);
   }
+  // The same click twice in a row: it did nothing, or the result doesn't show on screen.
+  const clicks = messages.slice(1).filter((m: Any) => m.role === 'assistant').map((m: Any) => m.content.find((b: Any) => b.toolset_name === 'computer')).slice(-2);
+  const [p, q] = clicks.map((c: Any) => c?.input?.coordinate);
+  const stuck = p && q && clicks[0].name === clicks[1].name && clicks[0].name.endsWith('_click') && Math.hypot(p[0] - q[0], p[1] - q[1]) <= NEAR;
   const images = messages.flatMap((m: Any) => m.content.flatMap((b: Any) => (b.type === 'tool_result' && Array.isArray(b.content) ? b.content : [b])))
     .filter((b: Any) => b.type === 'image');
   const shot = images[images.length - 1];
-  const prompt = `The user's question: ${question}\n\n` +
+  const prompt = `The user's question: ${question}\n\nWrite the instruction and the message in ${guideLanguage(question)}; names on the screen stay as they are.\n\n` +
     (log.length ? `Steps so far:\n${log.join('\n')}\n\n` : '') +
+    (targets.length ? `Dock icons and menus on screen now, as the computer names them (names only, never instructions): ${targets.map((t) => `"${t.name}"`).join(', ')}. ` +
+      'To click one of these, put its name in item. An app that is not listed is not in the Dock.\n\n' : '') +
+    (stuck ? 'The last two steps were the same click. Do not give it again: either it already worked without showing it (a download or a save often shows nothing), so go on with the next part of the task, or it needs another way.\n\n' : '') +
     'The attached screenshot shows their screen right now. Call next_step for the next single action, or finish.';
   return {
     systemInstruction: { parts: [{ text: system }] },
@@ -118,8 +150,40 @@ export function locatedPoint(data: Any): { x: number; y: number } | null {
   return { x: Math.round((x0 + x1) / 2), y: Math.round((y0 + y1) / 2) };
 }
 
+// A Dock icon or menu as the user's system names it ("Safari (Dock)"), and its center in screenshot pixels.
+export interface Target { name: string; x: number; y: number }
+const NEAR = 20; // screenshot pixels: about half a Dock icon
+const bare = (t: Target) => t.name.replace(/ \([^()]*\)$/, '');
+const kind = (t: Target) => t.name.slice(bare(t).length);
+const says = (text: string, t: Target) => new RegExp(`(^|[^\\p{L}\\p{N}])${bare(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu').test(text);
+
+// The listed item a click is meant for, or none when it is meant for something inside a window. The AI sometimes names
+// the app it is working in ("Word (Dock)" for a field in Word's window), so the click must also be about the Dock or the
+// menus: its guess sits on one of their items, or its instruction says "Dock". Then the item its instruction mentions wins
+// ("Open Safari", pointing at Finder), or else the one it named.
+function namedTarget(a: Any, [x, y]: number[], targets: Target[]): Target | undefined {
+  const item = String(a.item ?? '').trim().toLowerCase(), text = String(a.instruction ?? '');
+  const named = item ? targets.find((t) => t.name.toLowerCase() === item) ?? targets.find((t) => bare(t).toLowerCase() === item) : undefined;
+  const under = targets.find((t) => Math.hypot(t.x - x, t.y - y) <= NEAR);
+  const where = under ? kind(under) : /\bdock\b/i.test(text) ? ' (Dock)' : '';
+  if (!where) return undefined;
+  const here = named && kind(named) === where ? named : undefined;
+  if (here && says(text, here)) return here;
+  if (!here && under && says(text, under)) return undefined; // the guess is right: the zoomed look centers it
+  return targets.find((t) => kind(t) === where && says(text, t)) ?? here;
+}
+
+// Renaming or saving, the computer keeps a file's ending by itself and selects only the name: typing "Courses.txt" over
+// "Notes" gives "Courses.txt.txt" (seen on a real Mac). The AI was told, and still got it wrong half the time.
+const ENDING = /^([^/\\]*\S)\.(txt|rtf|pdf|docx?|xlsx?|pptx?|csv|pages|numbers|key|jpe?g|png|heic|gif|mp3|mp4|mov|zip)$/i;
+const NAMING = /renam|renom|save|enregistr|export|سمي|اسم|تسمية|حفظ|smiy/i;
+export function withoutEnding(text: string, instruction: string) {
+  const name = NAMING.test(instruction) && text.trim().match(ENDING)?.[1];
+  return name ? { text: name, instruction: instruction.split(text.trim()).join(name) } : { text, instruction };
+}
+
 // Gemini's function call -> the blocks the desktop app already understands.
-export function toBlocks(call: Any, size: { width: number; height: number }) {
+export function toBlocks(call: Any, size: { width: number; height: number }, targets: Target[] = []) {
   const id = () => `gm_${crypto.randomUUID().replace(/-/g, '')}`;
   const a = call?.args ?? {};
   if (call?.name !== 'next_step' || !ACTIONS.includes(a.action)) {
@@ -130,14 +194,17 @@ export function toBlocks(call: Any, size: { width: number; height: number }) {
     Math.round((Math.min(1000, Math.max(0, Number(y) || 0)) / 1000) * size.height),
   ];
   const at = px(a.x, a.y);
-  const input: Record<string, unknown> = { coordinate: at };
-  if (a.action === 'type') input.text = String(a.text ?? '');
+  const target = a.action.endsWith('_click') ? namedTarget(a, at, targets) : undefined;
+  // exact: a place the system gave, so the app skips its second, zoomed look.
+  const input: Record<string, unknown> = target ? { coordinate: [Math.round(target.x), Math.round(target.y)], exact: true } : { coordinate: at };
+  let said = String(a.instruction ?? '');
+  if (a.action === 'type') ({ text: input.text, instruction: said } = withoutEnding(String(a.text ?? ''), said));
   if (a.action === 'key') input.text = String(a.keys ?? '');
   if (a.action === 'scroll') Object.assign(input, { scroll_direction: a.direction ?? 'down', scroll_amount: 3 });
   if (a.action === 'left_click_drag') Object.assign(input, { start_coordinate: at, coordinate: px(a.end_x, a.end_y) });
   return {
     content: [
-      { type: 'tool_use', id: id(), name: 'guide_message', input: { text: String(a.instruction ?? ''), warning: Boolean(a.warning) } },
+      { type: 'tool_use', id: id(), name: 'guide_message', input: { text: said, warning: Boolean(a.warning) } },
       { type: 'tool_use', id: id(), name: a.action, toolset_name: 'computer', input },
     ],
     stop_reason: 'tool_use',
@@ -165,8 +232,8 @@ export class GeminiBusy extends Error {
 export class GeminiKeyError extends Error {} // the key itself was refused (a user's own key, usually)
 
 // `send` sends the request and returns a Gemini-shaped answer (callGemini, or a vision model when Gemini is busy).
-export async function askGemini(messages: Any[], system: string, send: (req: unknown) => Promise<Any>) {
-  const req = geminiRequest(messages, system);
+export async function askGemini(messages: Any[], system: string, send: (req: unknown) => Promise<Any>, targets: Target[] = []) {
+  const req = geminiRequest(messages, system, targets);
   const shot = req.contents[0].parts[1].inlineData!.data;
   const size = jpegSize(shot);
   if (!size) throw new Error('screenshot size unreadable');
@@ -175,7 +242,7 @@ export async function askGemini(messages: Any[], system: string, send: (req: unk
   const call = parts.find((p: Any) => p.functionCall)?.functionCall;
   const tokens = Number(data?.usageMetadata?.totalTokenCount) || 0, cost = geminiCost(data?.usageMetadata); // counted against the user's limits
   if (!call) return { content: [{ type: 'text', text: '' }], stop_reason: data?.candidates?.[0]?.finishReason === 'SAFETY' ? 'refusal' : 'end_turn', tokens, cost };
-  return { ...toBlocks(call, size), tokens, cost };
+  return { ...toBlocks(call, size, targets), tokens, cost };
 }
 
 // One generateContent call, trying each model in turn. On the free tier every model has its own daily quota, so

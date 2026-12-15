@@ -8,7 +8,7 @@ import {
   CalendarDays, ChartColumn, Check, ChevronLeft, House, ChevronRight, ChevronsUpDown, Circle, CircleAlert, CircleCheck, CircleDot, CircleHelp, CirclePlay, CircleStop, CircleX,
   Clock, Code, Copy, Eye, EyeOff, FilePen, FileSearch, FileText, FolderOpen, Globe, Link, ListChecks, ListOrdered, Lock, LogOut, MapPin, Menu,
   MessageSquare, Monitor, MousePointerClick, PanelLeft, Paperclip, Plug, Plus, Puzzle, RefreshCw, Search, Send, Settings, ShieldCheck, Sparkles, SquarePen,
-  SquareTerminal, TriangleAlert, Undo2, User, X,
+  SquareTerminal, ThumbsDown, ThumbsUp, TriangleAlert, Undo2, User, X,
 } from 'lucide-react';
 
 const SIZES = { small: 18, medium: 20, large: 26, inherit: '1em' };
@@ -40,6 +40,8 @@ export const FindIcon = thin(FileSearch);
 export const FolderIcon = thin(FolderOpen, 'lift');
 export const GlobeIcon = thin(Globe);
 export const HighlightOffIcon = thin(CircleX);
+export const LikeIcon = thin(ThumbsUp, 'lift');
+export const DislikeIcon = thin(ThumbsDown, 'lift');
 export const LinkIcon = thin(Link, 'wiggle');
 export const ListIcon = thin(ListOrdered);
 export const ChecklistIcon = thin(ListChecks);

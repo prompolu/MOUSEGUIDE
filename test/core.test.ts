@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList, cleanProfile, isProfilePhoto, conversationSummary, starMask, skillFromFile, cleanSkills } from '../src/core.ts';
+import { fitSize, shotToDip, dipToShot, maskZones, isBlocked, keyLabels, describeAction, createDetector, inBreachList, cleanProfile, isProfilePhoto, conversationSummary, starMask, skillFromFile, cleanSkills, parseTargets, typedAt, visibleTargets } from '../src/core.ts';
 
 test('fitSize keeps aspect and limits', () => {
   assert.deepEqual(fitSize(1920, 1080), { width: 1280, height: 720 });
@@ -397,4 +397,18 @@ test('the AI is told about the parts of the document style, the same ones in the
   assert.equal(server.PDF_PARTS, PDF_PARTS);
   assert.deepEqual(classes(PDF_PARTS), classes(pdfDocument('t', '')));
   for (const tool of [JSON.stringify(PDF_TOOL), JSON.stringify(server.MAKE_PDF)]) assert.ok(tool.includes('doc-hero'));
+});
+
+test('Dock icons and menus from macOS: centers in screenshot pixels; separators, other screens and private zones left out', () => {
+  const out = 'Dock\t446\t1248\t42\t54\tFinder\nDock\t1286\t1248\t42\t54\tSafari\nDock\t1412\t1248\t18\t54\tmissing value\nDock\t-900\t1248\t42\t54\tOther screen\nmenu bar\t108\t0\t61\t38\tFichier\n\nbroken';
+  const items = parseTargets(out), bounds = { x: 0, y: 0, width: 2000, height: 1300 }, shot = { width: 1000, height: 650 };
+  assert.deepEqual(visibleTargets(items, bounds, shot, []).map((t) => [t.name, t.x, t.y]), [['Finder (Dock)', 234, 638], ['Safari (Dock)', 654, 638], ['Fichier (menu bar)', 69, 10]]);
+  assert.deepEqual(visibleTargets(items, bounds, shot, [{ x: 0.5, y: 0.9, width: 0.5, height: 0.1 }]).map((t) => t.name), ['Finder (Dock)', 'Fichier (menu bar)']);
+});
+
+test('typing points at the field just clicked, not a line above it', () => {
+  assert.deepEqual(typedAt({ x: 653, y: 149 }, { x: 510, y: 179 }), { x: 510, y: 179 }); // seen: the subject was typed into "To"
+  assert.deepEqual(typedAt({ x: 239, y: 271 }, { x: 256, y: 282 }), { x: 256, y: 282 }); // seen: one cell too high
+  assert.equal(typedAt({ x: 400, y: 400 }, { x: 250, y: 100 }), undefined); // a button opened a form elsewhere
+  assert.equal(typedAt({ x: 400, y: 400 }, undefined), undefined);
 });

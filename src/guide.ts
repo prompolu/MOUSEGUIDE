@@ -1,10 +1,11 @@
 import { screen } from 'electron';
 import * as backend from './backend';
-import { capture, screenshotBlock, zoomBlock, Shot } from './capture';
-import { createDetector, describeAction, dropOlderImages, dipToShot, Done, errorKey, Instruction, isDangerous, Point, Rect, shotToDip, practiceNote, GuideStep, OUTSIDE_NOTE } from './core';
+import { capture, screenshotBlock, zonesFor, zoomBlock, Shot } from './capture';
+import { createDetector, describeAction, dropOlderImages, dipToShot, Done, dragEnd, errorKey, Instruction, isDangerous, Point, Rect, shotToDip, practiceNote, GuideStep, OUTSIDE_NOTE, SystemItem, Target, typedAt, visibleTargets } from './core';
 import { t } from './i18n';
 import * as input from './input';
 import * as privacy from './privacy';
+import * as systemItems from './targets';
 
 // What the overlay draws for one step. Points are desktop coordinates (DIP); the window owner makes them local.
 export interface OverlayStep {
@@ -91,7 +92,9 @@ export async function runTask(question: string, ui: Ui, practice = 0, outside = 
   let display = cursorDisplay();
   let bounds = display.bounds; // display of the latest screenshot; Claude's coordinates refer to it
   let shot!: Shot;
+  let targets: Target[] = []; // the Dock icons and menus in that screenshot, by name
   let last: Point | undefined; // where the guide pointer is, in screenshot pixels
+  let clicked: Point | undefined; // the last step's target, when it was a click
   let taskId: string | null = null;
   let onlyLatestImage = false; // the server said older screenshots aren't read: stop uploading them
   let exact = false; // learning mode: after "Not working?" the pointer is exact again
@@ -106,12 +109,16 @@ export async function runTask(question: string, ui: Ui, practice = 0, outside = 
       if (!before.paused) {
         // Follow the user to whichever screen their mouse is on.
         const d = cursorDisplay();
-        if (d.id !== display.id) { display = d; last = undefined; ui.moveTo(d.bounds); }
+        if (d.id !== display.id) { display = d; last = clicked = undefined; ui.moveTo(d.bounds); }
         ui.status(t('looking'));
         await ui.hideForCapture(true);
-        let s: Shot;
-        try { s = await capture(display); } finally { await ui.hideForCapture(false); }
-        if (!(await privacy.check()).paused) { bounds = display.bounds; return (shot = s); } // re-check: the window may have changed meanwhile
+        let s: Shot, items: SystemItem[];
+        try { [s, items] = await Promise.all([capture(display), systemItems.read()]); } finally { await ui.hideForCapture(false); }
+        if (!(await privacy.check()).paused) { // re-check: the window may have changed meanwhile
+          bounds = display.bounds;
+          targets = visibleTargets(items, bounds, s.sent, await zonesFor(display));
+          return (shot = s);
+        }
       } else {
         ui.status(t({ password: 'pausedPassword', app: 'pausedApp', unknown: 'pausedUnknown' }[before.reason!]));
       }
@@ -149,7 +156,14 @@ export async function runTask(question: string, ui: Ui, practice = 0, outside = 
     }
     const ins = describeAction(name, inp, last, mac);
     if (ins.mode === 'none') return { is_error: true, content: [{ type: 'text', text: `Unsupported action: ${name}` }] };
-    if (ins.mode === 'point' && ins.at && Array.isArray(inp.coordinate)) ins.at = await refine(ins.at, note.text);
+    // exact: the server took the place from `targets`, so there is nothing to look for.
+    if (ins.mode === 'point' && ins.at && Array.isArray(inp.coordinate) && inp.exact !== true) ins.at = await refine(ins.at, note.text);
+    if (ins.mode === 'type' && ins.at && Array.isArray(inp.coordinate)) ins.at = typedAt(ins.at, clicked) ?? await refine(ins.at, note.text);
+    if (ins.mode === 'drag' && ins.from && ins.at && note.text) {
+      ins.from = await refine(ins.from, dragEnd('start', note.text));
+      ins.at = await refine(ins.at, dragEnd('end', note.text));
+    }
+    clicked = ins.mode === 'point' ? ins.at : undefined;
     if (ins.at) last = ins.at;
     const danger = isDangerous(name, inp);
     ui.step({
@@ -187,7 +201,7 @@ export async function runTask(question: string, ui: Ui, practice = 0, outside = 
     const messages: any[] = [{ role: 'user', content: [{ type: 'text', text: question + (practice ? practiceNote(practice) : '') + (outside ? OUTSIDE_NOTE : '') }, screenshotBlock(await takeShot())] }];
     for (;;) {
       ui.status(t('thinking'));
-      const reply: backend.StepReply = await stoppable(backend.step(taskId, messages));
+      const reply: backend.StepReply = await stoppable(backend.step(taskId, messages, targets));
       taskId = reply.task_id;
       if (reply.history === 'last-image') onlyLatestImage = true;
       const { content, stop_reason } = reply.message;

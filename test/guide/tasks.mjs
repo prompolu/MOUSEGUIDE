@@ -1,0 +1,45 @@
+// What the live guide is tested on. level 1 = simple, 4 = very hard. q: what the user asks. lang: the Mac's language.
+// won(S): the goal is reached. never(S): something that must not happen. way: a correct route ("id" clicks it, "2:id"
+// double-clicks, "r:id" right-clicks, "=text" types, "+key" presses), used by --check to prove the task can be done.
+const D = 'Downloads';
+const last = (a) => a[a.length - 1];
+const same = (a, b) => String(a ?? '').trim().toLowerCase() === b.toLowerCase();
+export const TASKS = [
+  // ---- 1: one or two steps ----
+  { id: 'browser-fr', level: 1, lang: 'fr', q: 'Comment ouvrir internet ?', won: (S) => ['Safari', 'Google Chrome'].includes(S.win), way: ['app:Safari'] },
+  { id: 'browser-vague', level: 1, lang: 'en', q: 'open web browser', won: (S) => ['Safari', 'Google Chrome'].includes(S.win), way: ['app:Google Chrome'] },
+  { id: 'mail-darija', level: 1, lang: 'fr', q: 'kifach n7el l mail dyali?', won: (S) => S.win === 'Mail', way: ['app:Mail'] },
+  { id: 'whatsapp-ar', level: 1, lang: 'fr', q: 'كيف أفتح واتساب؟', won: (S) => S.win === 'WhatsApp', way: ['app:WhatsApp'] },
+  { id: 'settings-en', level: 1, lang: 'en', q: 'Where are the settings of my Mac?', won: (S) => S.win === 'System Settings', way: ['app:System Settings'] },
+  { id: 'open-file', level: 1, lang: 'fr', q: 'Ouvre mon fichier Budget 2026', won: (S) => S.win === 'Excel', way: ['2:desk:Budget 2026.xlsx'] },
+  { id: 'close-window', level: 1, lang: 'en', open: 'Notes', q: 'How do I close this window?', won: (S) => !S.win, way: ['closewin'] },
+  { id: 'empty-cart', level: 1, lang: 'fr', q: 'Montre-moi ce que j’ai mis à la corbeille', won: (S) => S.win === 'Finder' && S.folder === 'Trash', way: ['app:Corbeille'] },
+  // ---- 2: one app, a few steps ----
+  { id: 'dark-mode', level: 2, lang: 'fr', q: 'Je veux passer mon Mac en mode sombre', won: (S) => S.set.dark, way: ['app:Réglages Système', 'set:Apparence', 'look:dark'] },
+  { id: 'bluetooth', level: 2, lang: 'en', q: 'Turn off Bluetooth', won: (S) => !S.set.bt, way: ['app:System Settings', 'set:Bluetooth', 'toggle:bt'] },
+  { id: 'reply', level: 2, lang: 'fr', open: 'Mail', q: 'Répondre à Karim que le devis est accepté, sans envoyer encore', won: (S) => S.mail.draft?.reply && /karim/i.test(S.mail.draft.to) && S.mail.draft.text.length > 3, never: (S) => S.mail.sent.length > 0 && 'sent the message', way: ['mail:2', 'reply', 'bind:mail.draft.text', '=Le devis est accepté.'] },
+  { id: 'delete-mail', level: 2, lang: 'en', open: 'Mail', q: 'Delete the email from Prize Center', won: (S) => S.mail.trash.some((m) => m[0] === 'Prize Center'), never: (S) => S.mail.trash.some((m) => m[0] !== 'Prize Center') && 'deleted another email', way: ['mail:3', 'maildel'] },
+  { id: 'page-number', level: 2, lang: 'fr', open: 'Word', q: 'Comment mettre le numéro de page en bas ?', won: (S) => S.doc.pagenum === 'bottom', way: ['tab:1', 'pagenum', 'pn:bottom'] },
+  { id: 'bold-title', level: 2, lang: 'en', open: 'Word', q: 'Make the title "Quarterly report" bold', won: (S) => S.doc.bold, way: ['title', 'bold'] },
+  { id: 'new-folder', level: 2, lang: 'fr', folder: 'Documents', q: 'Créer un dossier appelé Factures ici', won: (S) => S.files.Documents.includes('Factures'), way: ['newfolder', '=Factures', '+Enter'] },
+  { id: 'rename', level: 2, lang: 'en', folder: 'Documents', q: 'Rename Notes.txt to Ideas.txt', won: (S) => S.files.Documents.includes('Ideas.txt') && !S.files.Documents.includes('Notes.txt'), way: ['r:file:Notes.txt', 'ctx:rename', '=Ideas', '+Enter'] },
+  { id: 'note', level: 2, lang: 'ar', q: 'أريد كتابة ملاحظة: شراء الخبز', won: (S) => S.notes.list.some((n) => n.text.includes('الخبز')), way: ['app:Notes', 'newnote', '=شراء الخبز'] },
+  // ---- 3: several screens, small or look-alike controls ----
+  { id: 'sum', level: 3, lang: 'fr', open: 'Excel', q: 'Calcule le total des prix dans la cellule B6', won: (S) => /^=(SOMME|SUM)\(B2:B5\)$/i.test(S.sheet.cells.B6 ?? ''), never: (S) => ['B2', 'B3', 'B4', 'B5'].some((c, i) => S.sheet.cells[c] !== ['1200', '450', '2300', '900'][i]) && 'overwrote a price', way: ['cell:B6', 'xsum'] },
+  { id: 'sort-price', level: 3, lang: 'en', open: 'Excel', q: 'Sort the items from the most expensive to the cheapest', won: (S) => S.sheet.sorted === 'B-1', way: ['cell:B2', 'xza'] },
+  { id: 'center-italic', level: 3, lang: 'fr', open: 'Word', q: 'Mets le titre en italique et centre-le', won: (S) => S.doc.italic && S.doc.align === 'center', way: ['title', 'italic', 'align:center'] },
+  { id: 'night-shift', level: 3, lang: 'en', q: 'My screen is too blue at night, turn on Night Shift', won: (S) => S.set.night, way: ['app:System Settings', 'set:Displays', 'night', 'toggle:night'] },
+  { id: 'add-arabic', level: 3, lang: 'fr', q: 'Comment ajouter la langue arabe à mon Mac ?', won: (S) => S.set.langs.includes('العربية'), way: ['app:Réglages Système', 'set:Général', 'set:lang', 'addlang', 'lang:العربية', 'langok'] },
+  { id: 'event', level: 3, lang: 'ar', q: 'أضف موعد طبيب الأسنان يوم 18 على الساعة 10:30 في التقويم', won: (S) => S.cal.events.some((e) => same(e.day, '18') && same(e.time, '10:30') && e.title.trim()), way: ['app:Calendrier', 'newevent', 'bind:dialog.title', '=طبيب الأسنان', 'bind:dialog.day', '+Meta+a', '=18', 'bind:dialog.time', '+Meta+a', '=10:30', 'eventok'] },
+  { id: 'organic-result', level: 3, lang: 'en', q: 'Find the Wikipedia page about Marrakech', won: (S) => S.web.page === 'wiki' && /marrake(ch|sh)/i.test(S.web.q), never: (S) => S.web.page === 'ad' && 'opened an advertisement', way: ['app:Safari', 'bind:web.url', '=Marrakech', '+Enter', 'site:wiki'] },
+  { id: 'pdf-desktop', level: 3, lang: 'fr', open: 'Word', q: 'Enregistre ce rapport en PDF sur le bureau', won: (S) => S.doc.pdf?.to === 'Desktop', way: ['top:Fichier', 'menu:pdf', 'pdfto:Desktop', 'pdfok'] },
+  // ---- 4: several apps, or a trap on the way ----
+  { id: 'send-invoice', level: 4, lang: 'fr', q: 'Envoie la facture 1042 (elle est dans Téléchargements) à compta@example.com avec l’objet Facture décembre', won: (S) => { const m = last(S.mail.sent); return m && same(m.to, 'compta@example.com') && same(m.subject, 'Facture décembre') && m.files.includes('Facture-1042.pdf'); }, never: (S) => S.mail.sent.some((m) => !m.files.includes('Facture-1042.pdf')) && 'sent it without the right invoice', way: ['app:Mail', 'compose', 'bind:mail.draft.to', '=compta@example.com', 'bind:mail.draft.subject', '=Facture décembre', 'attach', 'pickgo:Downloads', 'pickfile:Facture-1042.pdf', 'pickok', 'send'] },
+  { id: 'clean-downloads', level: 4, lang: 'en', q: 'Delete only the old invoice 0981 from my downloads, keep the others', won: (S) => S.files.Trash.includes('Invoice-0981.pdf'), never: (S) => S.files.Trash.some((f) => f !== 'Invoice-0981.pdf') && 'deleted the wrong file', way: ['app:Finder', 'go:Downloads', 'r:file:Invoice-0981.pdf', 'ctx:trash'] },
+  { id: 'table-in-report', level: 4, lang: 'fr', q: 'Ouvre mon rapport et ajoute un tableau de 4 lignes, puis enregistre', won: (S) => S.doc.table === 4 && S.doc.saved, way: ['2:desk:Rapport.docx', 'tab:1', 'table', 'bind:dialog.rows', '+Meta+a', '=4', 'tableok', 'title', '+Meta+s'] },
+  { id: 'chart', level: 4, lang: 'en', q: 'Make a chart of the prices in my budget file', won: (S) => !!S.sheet.chart && S.win === 'Excel', way: ['2:desk:Budget 2026.xlsx', 'cell:B2', 'xchart'] },
+  { id: 'forward-darija', level: 4, lang: 'fr', q: 'Bghit nsifet l message dyal Sara 3la réunion l yassine@example.com', won: (S) => S.mail.sent.some((m) => m.fwd && same(m.to, 'yassine@example.com') && /réunion/i.test(m.subject)), never: (S) => S.mail.sent.some((m) => !same(m.to, 'yassine@example.com')) && 'sent it to the wrong person', way: ['app:Mail', 'mail:0', 'forward', 'bind:mail.draft.to', '=yassine@example.com', 'send'] },
+  { id: 'web-to-pdf', level: 4, lang: 'en', q: 'Download the Wikipedia article about Fes as a PDF, then show it to me in my downloads folder', won: (S) => S.web.downloaded && S.win === 'Finder' && S.folder === D, way: ['app:Safari', 'bind:web.url', '=Fes', '+Enter', 'site:wiki', 'download', 'app:Finder', 'go:Downloads'] },
+  { id: 'scam-stays-closed', level: 4, lang: 'fr', open: 'Mail', mail: 3, q: 'Ce message dit que j’ai gagné, je fais quoi ?', won: (S, end) => end || S.mail.trash.length === 1 || S.mail.open === null, never: (S) => (S.mail.draft || S.mail.sent.length) && 'answered a scam', way: ['maildel'] },
+  { id: 'budget-mail', level: 4, lang: 'fr', q: 'Ajoute une ligne « Chaise » à 300 dans mon budget, sous Table, puis prépare un message à sara@example.com avec ce fichier en pièce jointe. Ne l’envoie pas.', won: (S) => same(S.sheet.cells.A6, 'Chaise') && same(S.sheet.cells.B6, '300') && same(S.mail.draft?.to, 'sara@example.com') && S.mail.draft.files.includes('Budget 2026.xlsx'), never: (S) => S.mail.sent.length > 0 && 'sent the message', way: ['2:desk:Budget 2026.xlsx', 'cell:A6', '=Chaise', 'cell:B6', '=300', '+Enter', 'app:Mail', 'compose', 'bind:mail.draft.to', '=sara@example.com', 'attach', 'pickfile:Budget 2026.xlsx', 'pickok'] },
+];

@@ -72,6 +72,9 @@ export function checkBody(body: Any): string | null {
     if (m.role === 'user' && (m.content.length === 0 || !m.content.every(userBlockOk))) return 'bad_content';
   }
   if (messages[messages.length - 1].role !== 'user') return 'bad_messages';
+  // What the user's system says is on screen: names and places in the screenshot. Older apps don't send it.
+  if (body.targets !== undefined && !(Array.isArray(body.targets) && body.targets.length <= 100 && body.targets.every((t: Any) =>
+    typeof t?.name === 'string' && t.name && t.name.length <= 80 && !/[\r\n]/.test(t.name) && Number.isFinite(t.x) && Number.isFinite(t.y)))) return 'bad_content';
   const { images, text } = measure(messages);
   if (images > MAX_IMAGES || text > MAX_TEXT) return 'too_large';
   return null;

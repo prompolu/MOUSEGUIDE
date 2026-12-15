@@ -627,6 +627,8 @@ ipcMain.handle('chat:choose', (e, d) => {
   if (!from(e, mainWin) || !Number.isInteger(d?.index) || (d.choice !== 'live' && d.choice !== 'written')) return;
   chat.choose(str(d.id, 64), d.index, d.choice, chatUi, (task, outside) => startTask(task, outside));
 });
+ipcMain.handle('chat:rate', (e, d) => (from(e, mainWin) && typeof d?.liked === 'boolean'
+  ? backend.rateChat(str(d.id, 64), d.liked, str(d.reason, 20) || null).catch(() => false) : false));
 ipcMain.handle('chat:event', (e, d) => {
   if (!from(e, mainWin) || !Number.isInteger(d?.index) || typeof d.add !== 'boolean') return;
   return chat.answerEvent(str(d.id, 64), d.index, d.add, chatUi);

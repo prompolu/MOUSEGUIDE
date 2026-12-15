@@ -95,6 +95,7 @@ test('dashboard stats: totals, daily usage, limit hits, own-key users, recent us
     insert into public.ai_usage (user_id, kind, cost, tokens) values ('${ALICE}', 'chat', 70000, 25000), ('${BOB}', 'chat', 2500000, 900000);
     insert into public.profiles (id, plan) values ('${ALICE}', 'max') on conflict (id) do update set plan = 'max';
     update public.profiles set plan = 'pro' where id = '${BOB}';
+    insert into public.chat_ratings (user_id, chat_id, liked, reason) values ('${ALICE}', gen_random_uuid(), true, null), ('${ALICE}', gen_random_uuid(), false, 'slow'), ('${BOB}', gen_random_uuid(), false, null);
     select public.reserve_usage('${BOB}', 'chat', 0); -- Pro's weekly limit is used up: refused, and counted
   `);
   const s = (await pg.query<{ s: any }>('select public.admin_stats(7) as s')).rows[0].s;
@@ -109,6 +110,8 @@ test('dashboard stats: totals, daily usage, limit hits, own-key users, recent us
   assert.equal(today.own_key, 1);
   assert.equal(today.active, 2);
   assert.equal(today.errors, 1);
+  assert.deepEqual([today.likes, today.dislikes], [1, 2]);
+  assert.deepEqual(s.dislike_reasons, { wrong: 0, unclear: 0, slow: 1 });
   assert.equal(today.signups, 2);
   assert.equal(s.recent_users.length, 2);
   assert.equal(s.recent_errors[0].message, 'boom');
@@ -349,4 +352,29 @@ test('family help: a one-time code links two people; only the helper sends, only
   for (const t of ['help_codes', 'helpers', 'help_requests']) {
     assert.equal((await pg.query<{ ok: boolean }>(`select has_table_privilege('authenticated', 'public.${t}', 'select') as ok`)).rows[0].ok, false, t);
   }
+});
+
+test('chat ratings: one per chat, changeable, known reasons only, 50 chats a day, signed-in people only', async () => {
+  const pg = await db();
+  const as = (id: string | null) => pg.exec(`create or replace function auth.uid() returns uuid language sql as 'select ${id ? `''${id}''` : 'null'}::uuid'`);
+  const chat = '11111111-1111-4111-8111-111111111111';
+  const rate = async (id: string, liked: boolean, reason: string | null = null) => (await pg.query<{ ok: boolean }>('select public.rate_chat($1, $2, $3) as ok', [id, liked, reason])).rows[0].ok;
+  const rows = async () => (await pg.query<any>('select user_id, liked, reason from public.chat_ratings order by user_id')).rows;
+  await assert.rejects(rate(chat, true), /auth/);
+  await as(ALICE);
+  assert.equal(await rate(chat, false), true);
+  assert.equal(await rate(chat, false, 'unclear'), true);
+  assert.deepEqual(await rows(), [{ user_id: ALICE, liked: false, reason: 'unclear' }]);
+  await assert.rejects(rate(chat, false, 'anything else'), /check/);
+  await as(BOB); // the same chat id from someone else is their own rating
+  assert.equal(await rate(chat, true), true);
+  assert.deepEqual((await rows()).map((r) => r.liked), [false, true]);
+  await as(ALICE);
+  for (let i = 1; i < 50; i++) assert.equal(await rate(crypto.randomUUID(), true), true);
+  assert.equal(await rate(crypto.randomUUID(), true), false); // the 51st chat today
+  assert.equal(await rate(chat, true), true); // changing an earlier one still works
+  const can = async (what: string) => (await pg.query<{ ok: boolean }>(`select ${what} as ok`)).rows[0].ok;
+  assert.equal(await can("has_function_privilege('anon', 'public.rate_chat(uuid, boolean, text)', 'execute')"), false);
+  assert.equal(await can("has_function_privilege('authenticated', 'public.rate_chat(uuid, boolean, text)', 'execute')"), true);
+  assert.equal(await can("has_table_privilege('authenticated', 'public.chat_ratings', 'select')"), false);
 });

@@ -9,6 +9,7 @@ import {
   SearchIcon, ShieldIcon, SkillIcon, StopIcon, TerminalIcon, TodoIcon, TodoNowIcon, UndoIcon,
 } from './icons.jsx';
 import { PdfPreview } from './pdf.jsx';
+import { RatingPill, secondAnswer } from './rating.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -153,6 +154,7 @@ export function AgentThread({ c }) {
   const results = new Map();
   st.messages.forEach((m) => { if (m.role === 'tool') m.results.forEach((r) => results.set(r.id, r)); });
   const waitingId = st.pending?.call?.id;
+  const rateAt = secondAnswer(st.messages, (m) => m.role === 'assistant' && !m.calls?.length); // an answer without tool calls ends the agent's turn
   return (
     <>
       {st.messages.map((m, i) => {
@@ -174,6 +176,7 @@ export function AgentThread({ c }) {
                 : call.name === 'AskUserQuestion' ? <Question key={call.id} c={c} call={call} result={results.get(call.id)} waiting={waitingId === call.id} />
                   : <ToolCard key={call.id} c={c} call={call} result={results.get(call.id)} running={c.pending} waiting={waitingId === call.id} />)}
             </Stack>
+            {i === rateAt && <RatingPill id={c.id} />}
           </React.Fragment>
         );
       })}

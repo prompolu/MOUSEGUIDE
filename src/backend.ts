@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as store from './store';
-import { inBreachList } from './core';
+import { inBreachList, Target } from './core';
 import type { Reply } from './sync';
 
 // The Supabase URL and publishable key ship inside the app (they are public by design).
@@ -109,7 +109,8 @@ async function call<T>(fn: string, body: Record<string, unknown>): Promise<T> {
 }
 
 // One guide step: the whole conversation so far goes up, Claude's next message comes back.
-export const step = async (taskId: string | null, messages: unknown[]) => call<StepReply>('guide', await withOwnKey({ task_id: taskId, messages }));
+// targets: what the system says is in the latest screenshot, by name (src/targets.ts).
+export const step = async (taskId: string | null, messages: unknown[], targets: Target[]) => call<StepReply>('guide', await withOwnKey({ task_id: taskId, messages, targets }));
 
 // A second, zoomed look at a step's target: where it is in this crop, 0-1000 across it, or null if it isn't there.
 export const locate = async (taskId: string, target: string, goal: string, image: string) =>
@@ -238,6 +239,13 @@ export async function billingEnabled(): Promise<boolean> {
 export async function report(r: { kind: string; message: string; stack?: string; version: string; os: string }) {
   if (!(await currentEmail().catch(() => null))) return;
   await supabase.functions.invoke('report', { body: r }).catch(() => undefined);
+}
+
+// "How is Lemai doing?" in a chat: the choice only, nothing from the conversation. True once the server has it.
+export async function rateChat(id: string, liked: boolean, reason: string | null): Promise<boolean> {
+  const { data, error } = await supabase.rpc('rate_chat', { p_chat: id, p_liked: liked, p_reason: reason });
+  if (error) console.error('rate_chat', error.message);
+  return data === true;
 }
 
 // Family help: Postgres functions that act for the signed-in user (supabase/migrations/20261208000000_family_help.sql).

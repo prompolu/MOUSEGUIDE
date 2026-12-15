@@ -1,6 +1,6 @@
 # Lemai privacy policy
 
-*Last updated: 13 December 2026*
+*Last updated: 14 December 2026*
 
 Lemai is a desktop assistant that answers questions and shows you, step by step, where to click on your own screen. This page explains what it collects, why, and what never leaves your computer.
 
@@ -43,7 +43,7 @@ Lemai asks once whether you want the same conversations on every device you sign
 
 ## What the people running Lemai can see
 
-A private dashboard, open only to Lemai's owner after a password plus Face ID or a PIN, shows totals and daily counts (sign-ups, active users, messages, guides, AI tokens used, error reports) and the latest accounts with their email address, plan, sign-up date and last day of activity. It never shows questions, answers, conversations or screenshots.
+A private dashboard, open only to Lemai's owner after a password plus Face ID or a PIN, shows totals and daily counts (sign-ups, active users, messages, guides, AI tokens used, likes and dislikes, error reports) and the latest accounts with their email address, plan, sign-up date and last day of activity. It never shows questions, answers, conversations or screenshots.
 
 ## The website version
 
@@ -65,6 +65,8 @@ Lemai also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ (chat
 | Your question and the conversation so far | Each chat message | Our server, then Google Gemini | No |
 | In Coding: your message, and the files, search results and command output the agent reads | Each step of the Coding agent | Our server, then NVIDIA, DeepSeek (China) or Anthropic (web searches: Google) | No |
 | A screenshot of your screen | During a live guide, and when you press "Share my screen" | Our server, then Google Gemini | No |
+| On a Mac, the names of the apps in your Dock and of the menus in the menu bar, so the guide points at the right one | With each step of a live guide | Our server, then Google Gemini | No |
+| Your like or dislike of a chat, and the reason if you choose one (nothing from the conversation) | When you answer "How is Lemai doing?" | Supabase | Yes, until you delete your account |
 | Error reports (error message, app version, operating system; no content) | When the app hits an error | Supabase | Yes, for fixing bugs |
 | An encrypted Google access key, and the Google email it belongs to | When you connect Google Calendar & Drive | Supabase | Yes, until you disconnect or delete your account |
 | The first 5 characters of a fingerprint (SHA-1 hash) of a new password, never the password | When you create an account or choose a new password | Have I Been Pwned (api.pwnedpasswords.com), to warn you if the password appeared in a data breach | No |

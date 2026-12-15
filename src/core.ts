@@ -25,6 +25,26 @@ export function dipToShot(p: Point, bounds: Rect, shot: Size): Point {
   };
 }
 
+// The Dock icons and menus macOS lists (src/targets.ts), one per line: kind, x, y, width, height, name, between tabs.
+export interface SystemItem { name: string; at: Point } // the center, in desktop coordinates
+export interface Target extends Point { name: string }  // the same, in screenshot pixels
+export function parseTargets(out: string): SystemItem[] {
+  return out.split('\n').flatMap((line) => {
+    const [kind, x, y, w, h, ...rest] = line.split('\t');
+    const name = rest.join(' ').trim().slice(0, 60);
+    const n = [x, y, w, h].map(Number);
+    if (!name || name === 'missing value' || !n.every(Number.isFinite)) return []; // the Dock's separators have no name
+    return [{ name: `${name} (${kind})`, at: { x: n[0] + n[2] / 2, y: n[1] + n[3] / 2 } }];
+  });
+}
+// Those the AI may be told about: on the display in the screenshot, and not under a private zone.
+export function visibleTargets(items: SystemItem[], bounds: Rect, shot: Size, zones: Rect[]): Target[] {
+  return items.filter(({ at }) => {
+    const fx = (at.x - bounds.x) / bounds.width, fy = (at.y - bounds.y) / bounds.height;
+    return fx >= 0 && fx < 1 && fy >= 0 && fy < 1 && !zones.some((z) => fx >= z.x && fx <= z.x + z.width && fy >= z.y && fy <= z.y + z.height);
+  }).slice(0, 100).map(({ name, at }) => ({ name, ...dipToShot(at, bounds, shot) }));
+}
+
 // Private zones are stored as fractions (0..1) of the display so they survive resolution changes.
 // Paints them solid gray, in place, on a 4-bytes-per-pixel bitmap. Gray is the same in BGRA and RGBA.
 export function maskZones(bitmap: Uint8Array, width: number, height: number, zones: Rect[]): void {
@@ -122,6 +142,14 @@ export function describeAction(name: string, input: Input, last: Point | undefin
     default: return { mode: 'none', count: 0, waitFor: 'none', verb: '' };
   }
 }
+
+// What the zoomed look searches for at each end of a drag.
+export const dragEnd = (end: 'start' | 'end', said: string) => `the exact place where this drag ${end === 'start' ? 'STARTS: the first' : 'ENDS: the last'} cell, word or thing in "${said}"`;
+
+// Where a typing step points. Right after a click in the field or cell, that place is better than the AI's new guess,
+// which is often a line off; undefined when the typing is somewhere else.
+const SAME_FIELD = 40; // screenshot pixels, up or down: fields are wide, so sideways doesn't count
+export const typedAt = (guess: Point, clicked: Point | undefined) => (clicked && Math.abs(clicked.y - guess.y) <= SAME_FIELD ? clicked : undefined);
 
 // Decides from the user's own input events when a guided step is done. The app never records what keys
 // were pressed: it only sees whether a key was Enter/Tab or a modifier.

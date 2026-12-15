@@ -360,6 +360,7 @@ This runs the real Electron app on a virtual screen (Linux with Xvfb and Playwri
 
 Run on every push in CI:
 - `npm audit` on everything that ships; Gitleaks over the whole git history (`.gitleaks.toml`); Dependabot weekly updates.
+- `bash test/guide/start.sh` tests the live guide with the real AI (it asks for a Gemini key, hidden): a robot user follows the guide through the 33 tasks of `test/guide/tasks.mjs`, simple to very hard, on a pretend Mac, and every mistake is listed. A mistake seen in real use becomes a new task there. `node --experimental-strip-types test/guide/run.mjs --check` proves every task can be done, without AI.
 - `npm run test:security` (`test/security/desktop.cjs`) attacks the real app from inside, 45 checks:
   - Node.js, `eval`, injected scripts, pop-ups, navigation, network, camera, screen, clipboard: all blocked in every page;
   - other windows can't sign out, delete the account, change settings, send messages or open links;
