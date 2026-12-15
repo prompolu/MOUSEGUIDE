@@ -145,6 +145,7 @@ section:nth-of-type(even){background:var(--surface)}
 .hero{display:grid;align-items:center;min-height:85vh;color:#fff;background:linear-gradient(rgb(0 0 0/.5),rgb(0 0 0/.5)),var(--img,none) center/cover,linear-gradient(135deg,var(--accent),var(--dark))}
 .hero .eyebrow{color:#fff;opacity:.85}
 .hero p{font-size:1.25rem;opacity:.9}
+.hero-photo{display:none}
 .actions{display:flex;flex-wrap:wrap;gap:16px;margin-top:32px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}
 .card{display:flex;flex-direction:column;gap:8px;padding:24px;border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}
@@ -177,19 +178,61 @@ input,select,textarea{width:100%;min-height:48px;padding:12px 16px;border:1px so
 .split{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}`;
 
-export const webDesignFor = (asks: string) => `
+// Layouts, so two businesses don't get the same page (the owner, 15 Dec 2026: "it makes the same website for all businesses").
+// One HTML for all of them; each changes the hero, corners, cards and headings. Chosen by the user's words ("elegant",
+// "bold"), else by their first message, so it stays the same for the whole conversation. A split hero only above 768px.
+const SPLIT = (cols: string) => `@media (min-width:769px){.hero .container{display:grid;grid-template-columns:${cols};gap:56px;align-items:center}.hero .hero-photo{margin-top:0}}`;
+export const LOOKS: { name: string; words: RegExp; css: string }[] = [
+  { name: 'photo', words: W('full ?screen|immersive|big photo|grande photo'), css: '' },
+  { name: 'editorial', words: W('elegan|[eé]l[eé]gan|editorial|magazine|chic|class(y|ic)|luxur|luxe|raffin'), css: `
+:root{--radius:0px;--shadow:none}
+.btn{border-radius:0}
+.hero{min-height:auto;color:var(--text);background:var(--bg);border-bottom:1px solid rgb(0 0 0/.1)}
+.hero .eyebrow{color:var(--accent);opacity:1}
+.hero .btn-ghost{color:var(--text)}
+.hero-photo{display:block;aspect-ratio:4/5;margin-top:40px}
+${SPLIT('1.15fr 1fr')}
+h1{font-size:clamp(2.75rem,7vw,5.5rem);font-weight:600}
+.nav a{font-size:.8rem;letter-spacing:.14em;text-transform:uppercase}
+.card{padding:24px 0 0;border-top:2px solid var(--text);background:none}
+section:nth-of-type(even){background:var(--bg);border-block:1px solid rgb(0 0 0/.1)}` },
+  { name: 'bold', words: W('bold|vibrant|colou?rful|energ|playful|\\bfun\\b|dynami|audac|punchy'), css: `
+:root{--radius:10px}
+.btn{border-radius:10px}
+.hero{min-height:auto;padding-bottom:0;text-align:center;background:var(--dark)}
+.hero .container{display:grid;justify-items:center}
+.hero p{margin-inline:auto}
+.hero .actions{justify-content:center}
+.hero-photo{display:block;width:100%;aspect-ratio:16/7;margin-top:56px;border-radius:var(--radius) var(--radius) 0 0}
+h1{font-size:clamp(3rem,8vw,6rem);font-weight:700;letter-spacing:-.035em}
+.card{border-top:4px solid var(--accent)}
+section:nth-of-type(even){background:color-mix(in srgb,var(--accent) 8%,var(--bg))}` },
+  { name: 'soft', words: W('minimal|clean|soft|calm|simple|[eé]pur[eé]|doux|douce|zen|cozy|cosy'), css: `
+:root{--radius:28px;--shadow:none}
+.hero{min-height:auto;color:var(--text);background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
+.hero .eyebrow{color:var(--accent);opacity:1}
+.hero .btn-ghost{color:var(--text)}
+.hero-photo{display:block;order:-1;aspect-ratio:1;margin-top:40px}
+${SPLIT('1fr 1fr')}
+h1,h2{font-weight:600}
+.card{border:1px solid rgb(0 0 0/.08)}` },
+];
+const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+export const look = (asks: string, seed = asks) => LOOKS.find((l) => l.words.test(asks)) ?? LOOKS[hash(seed.trim()) % LOOKS.length];
+
+export const webDesignFor = (asks: string, seed = asks) => `
 
 When you build or restyle a website or web page, make it look professionally designed. Small mistakes ruin a page, so follow these exactly.
-1. For a new site, start styles.css with this base, then add what the page needs (an existing site keeps its own styles: apply the points below to them). Its colors and fonts were chosen for this kind of site: keep them as they are unless the user asked for other colors.
+1. For a new site, start styles.css with this base, then add what the page needs (an existing site keeps its own styles: apply the points below to them). Its colors, fonts and layout were chosen for this site: keep them as they are unless the user asked for others.
 <base_css>
-${baseCss(palette(asks))}
+${baseCss(palette(asks))}${look(asks, seed).css}
 </base_css>
 2. Fonts: the base loads them with its first line, @import. Only if the user asks for other fonts, change the two family names there (spaces become +) and the same names in --font-display and --font-body. Pairs that work: Fraunces + Inter, Playfair Display + Inter, Space Grotesk + Inter, DM Serif Display + DM Sans; for an Arabic page, Cairo or Tajawal for both.
 3. Structure: <header class="header"><div class="container"> with <a class="logo">, <nav class="nav"> holding 3 to 5 links, one <a class="btn"> and <button class="menu-btn" aria-label="Menu"> holding the menu icon; then <main> with one <section> per part, each holding a <div class="container">, a <span class="eyebrow"> and an <h2>; then <footer class="footer"><div class="container grid"> with 3 or 4 columns (links in a <ul>), then <div class="container copy">© YEAR NAME</div></footer>. Before </body>: <script>document.querySelector('.menu-btn').onclick=()=>document.querySelector('.nav').classList.toggle('open')</script>
-4. Parts: hero: <section class="hero" style="--img:url(images/hero.jpg)"><div class="container"><span class="eyebrow">…</span><h1>…</h1><p>one-line promise</p><div class="actions"><a class="btn">…</a><a class="btn btn-ghost">…</a></div></div></section>. Cards: <div class="grid"> of <div class="card">. Text beside a photo or map: <div class="container split">. Menus, price lists and schedules: <ul class="rows"><li><span>Name<small>short description</small></span><span class="price">25 DH</span></li></ul>. Forms: every field inside its <label>, then one <button class="btn">.
+4. Parts: hero: <section class="hero" style="--img:url(images/hero.jpg)"><div class="container"><div><span class="eyebrow">…</span><h1>…</h1><p>one-line promise</p><div class="actions"><a class="btn">…</a><a class="btn btn-ghost">…</a></div></div><div class="photo hero-photo"></div></div></section>, exactly so: the base decides where its photo shows. Cards: <div class="grid"> of <div class="card">. Text beside a photo or map: <div class="container split">. Menus, price lists and schedules: <ul class="rows"><li><span>Name<small>short description</small></span><span class="price">25 DH</span></li></ul>. Forms: every field inside its <label>, then one <button class="btn">.
 5. Sections: every part the user named, each in its own section, plus these by kind of site unless they asked for others:
   - local business (restaurant, café, salon, clinic, shop, garage): hero, about, services or menu with prices, a photo gallery (a .grid of six .photo), hours with map, contact form, and a WhatsApp link https://wa.me/2126XXXXXXXX;
-  - product, app or startup: hero with a .photo for the product screenshot, 3 or 6 feature cards with icons, how it works in 3 steps, pricing cards (the recommended one with a border in --accent), FAQ, a closing call to action;
+  - product, app or startup: hero (its photo is the product screenshot, images/hero.jpg), 3 or 6 feature cards with icons, how it works in 3 steps, pricing cards (the recommended one with a border in --accent), FAQ, a closing call to action;
   - portfolio or agency: hero, selected work as a .grid of .photo with titles, services, about, contact;
   - online shop: hero, categories, product cards (a .photo, name, .price, an Add to cart .btn), a cart button with the cart icon and a count in the header, and the cart as <aside class="drawer"> holding an <h3>, a <ul class="rows"> of items, the total and a checkout .btn: the cart button toggles its class open;
   - blog or news: article cards with date and category; an article page with text at most 70ch wide;
@@ -225,8 +268,8 @@ export function scrubContacts(calls: Call[], asks: string): Call[] {
 
 // The design rules when the conversation (the user's messages) is about a website, page or web app of any kind (English,
 // French, Arabic), so a follow-up such as "make it look better" keeps them; '' for other coding work.
-export const webDesign = (asks: string) =>
-  /\b(web ?sites?|sites?|landing|home ?page|pages?|html|css|tailwind|portfolio|front-?end|ui|ux|design|react|vue|svelte|next\.?js|astro|bootstrap|header|hero|footer|blog|online (shop|store)|e-?commerce|boutique|web ?app|webapp|application web|dashboard|tableau de bord|saas)\b|موقع|صفحة|واجهة|تصميم|متجر|مدونة|لوحة تحكم/i.test(asks) ? webDesignFor(asks) : '';
+export const webDesign = (asks: string, seed = asks) =>
+  /\b(web ?sites?|sites?|landing|home ?page|pages?|html|css|tailwind|portfolio|front-?end|ui|ux|design|react|vue|svelte|next\.?js|astro|bootstrap|header|hero|footer|blog|online (shop|store)|e-?commerce|boutique|web ?app|webapp|application web|dashboard|tableau de bord|saas)\b|موقع|صفحة|واجهة|تصميم|متجر|مدونة|لوحة تحكم/i.test(asks) ? webDesignFor(asks, seed) : '';
 
 // ---------- Claude ----------
 export function claudeMessages(msgs: AgentMsg[]): Any[] {

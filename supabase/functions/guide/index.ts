@@ -366,7 +366,7 @@ Deno.serve(withCors(async (req) => {
     const newTurn = body.messages[body.messages.length - 1].role === 'user'; // counts as a chat message
     const gtoken = await googleToken(user.id);
     const tools: ToolDef[] = [...body.tools, ...serverTools(!!GEMINI_KEY, !!gtoken)];
-    const system = agentSystem(body.context, AGENT_RULES) + about + await codingSkills(lastAsk(body.messages), askSkills) + webDesign(allAsks(body.messages));
+    const system = agentSystem(body.context, AGENT_RULES) + about + await codingSkills(lastAsk(body.messages), askSkills) + webDesign(allAsks(body.messages), body.messages[0].text);
     const useClaude = !NVIDIA_KEY && !DEEPSEEK_KEY;
     const estimate = codingEstimate(system + JSON.stringify(tools) + JSON.stringify(body.messages), useClaude)
       + MAX_SERVER_CALLS * SEARCH_ESTIMATE;
@@ -397,7 +397,7 @@ Deno.serve(withCors(async (req) => {
     if (badChat) return json({ error: badChat }, 400);
     if (body.coding === true && !paid) return json({ error: 'pro_only' }, 403); // older apps' Coding chats
     // A Coding chat follows the built-in skills that fit it, whichever model answers.
-    const about = aboutUser(profile) + (body.coding === true ? await codingSkills(lastAsk(body.messages), askSkills, true) + webDesign(allAsks(body.messages)) : '');
+    const about = aboutUser(profile) + (body.coding === true ? await codingSkills(lastAsk(body.messages), askSkills, true) + webDesign(allAsks(body.messages), body.messages[0].text) : '');
     // Lemai's own NVIDIA or DeepSeek key, so it counts against the limits even for someone with their own Gemini key.
     const codingModel = body.coding === true && !!(NVIDIA_KEY || DEEPSEEK_KEY) && textOnly(body.messages);
     const estimate = codingModel ? codingEstimate(CODING_SYSTEM + savedSkills(body.skills) + about + JSON.stringify(body.messages)) : useGemini ? chatEstimate(body.messages, body.skills) + MAX_CHAT_SEARCHES * SEARCH_ESTIMATE : CLAUDE_ESTIMATE;

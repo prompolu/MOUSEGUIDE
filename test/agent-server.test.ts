@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, htmlToText, openaiAgentMessages, openaiReply, openaiTools, privateIp, rssSearch, TOO_LONG,
-  knownUrl, searchResult, serverTools, scrubContacts, webDesign, baseCss, palette, PALETTES, webFetch,
+  knownUrl, searchResult, serverTools, scrubContacts, webDesign, baseCss, palette, PALETTES, look, LOOKS, webFetch,
 } from '../supabase/functions/guide/agent.ts';
 
 const ctx = { os: 'macOS', folder: 'shop', shell: true, mode: 'ask', instructions: '', skills: [], mcp: [] };
@@ -59,6 +59,15 @@ test('website requests get the design rules, other coding work does not', () => 
   assert.match(shop, /maps\.google\.com\/maps\?q=PLACE&output=embed/);
   assert.match(shop, /class="drawer"/);
   assert.match(baseCss(palette('argan')), /\.drawer\.open{transform:none}/);
+  // layouts differ between businesses, stay the same through a conversation, and follow the user's words
+  const names = new Set(['my café in Fes', 'my bakery in Rabat', 'a salon in Agadir', 'my garage in Tanger', 'our riad in Fes', 'my dental clinic', 'a gym in Casa', 'my pottery shop'].map((a) => look(a).name));
+  assert.ok(names.size >= 3, [...names].join());
+  assert.equal(look('my café\nmake it bigger', 'my café').name, look('my café').name);
+  assert.equal(look('an elegant site for my riad').name, 'editorial');
+  assert.equal(look('a bold, colourful page for my gym').name, 'bold');
+  assert.equal(look('a minimal site for my yoga studio').name, 'soft');
+  for (const l of LOOKS) assert.doesNotMatch(l.css, /https?:/);
+  assert.ok(webDesign('an elegant website', 'x').includes(LOOKS.find((l) => l.name === 'editorial')!.css));
 });
 
 test('made-up phone numbers and emails in a web page become placeholders; given ones and other files stay', () => {
