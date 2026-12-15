@@ -9,7 +9,7 @@ import {
   ThemeProvider, Tooltip, Typography, useMediaQuery, useTheme,
 } from '@mui/material';
 import { ANSWER_SX, COLORS, FONTS, Formatted, Inline, Logo, Themed, enter, glass, makeTheme, motion, shimmer, switchTheme } from './theme.jsx';
-import { AgentThread, CodingBar, ProChip, ProGate, StopButton } from './coding.jsx';
+import { AgentThread, CodingBar, PlanPanel, ProChip, ProGate, StopButton } from './coding.jsx';
 import { HoldButton, MorphButton, PressButton, SendButton } from './fx.jsx';
 import { BrowserPane } from './browser.jsx';
 import { PdfPreview } from './pdf.jsx';
@@ -1128,13 +1128,26 @@ const usagePct = (state) => {
   if (!u || state.ownKey) return null;
   return Math.max(pctOf(u.questions), pctOf(u.window), pctOf(u.week)); // the limit closest to being reached
 };
-function Ring({ pct, size = 40, color, track, text }) {
+function Ring({ pct, size = 40, color, track, text, label = true }) {
   return (
     <Box aria-hidden="true" sx={{ position: 'relative', width: size, height: size, flex: 'none' }}>
-      <CircularProgress variant="determinate" value={100} size={size} thickness={4.5} sx={{ color: track, position: 'absolute', inset: 0 }} />
-      <CircularProgress variant="determinate" value={pct} size={size} thickness={4.5} sx={{ color, position: 'absolute', inset: 0, '& circle': { strokeLinecap: 'round' } }} />
-      <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontWeight: 600, fontSize: Math.round(size * 0.26), color: text }}>{pct}%</Box>
+      <CircularProgress variant="determinate" value={100} size={size} thickness={size < 24 ? 7 : 4.5} sx={{ color: track, position: 'absolute', inset: 0 }} />
+      <CircularProgress variant="determinate" value={pct} size={size} thickness={size < 24 ? 7 : 4.5} sx={{ color, position: 'absolute', inset: 0, '& circle': { strokeLinecap: 'round' } }} />
+      {label && <Box sx={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontWeight: 600, fontSize: Math.round(size * 0.26), color: text }}>{pct}%</Box>}
     </Box>
+  );
+}
+// Today's allowance, at the bottom right of the chat under the message box; opens Usage.
+function UsageRing({ state, go }) {
+  const pct = usagePct(state);
+  const t = useTheme();
+  if (pct === null) return null;
+  return (
+    <Tooltip title={S.usagePct.replace('{pct}', pct)}>
+      <ButtonBase id="usageRing" aria-label={S.usagePct.replace('{pct}', pct)} onClick={() => go('settings', 'usage')} sx={{ flex: 'none', borderRadius: '50%', width: 30, height: 30 }}>
+        <Ring pct={pct} size={18} label={false} color={t.palette.secondary.main} track={t.palette.divider} />
+      </ButtonBase>
+    </Tooltip>
   );
 }
 // Small spaced capitals above a title, the website's "eyebrow"; mono for details such as kinds, times and counts.
@@ -1174,7 +1187,6 @@ function SideNav({ view, coding, section, newChat, slim, pro }) {
 // You, at the bottom: your avatar and name open a menu (Account, Usage, Settings, Sign out), next to today's allowance.
 function ProfileRow({ state, go, slim, signOut }) {
   const [menu, setMenu] = useState(null);
-  const pct = usagePct(state);
   const who = state.profile?.display_name || state.email || '';
   const t = useTheme();
   const pick = (c) => { setMenu(null); go('settings', c); };
@@ -1190,13 +1202,6 @@ function ProfileRow({ state, go, slim, signOut }) {
   return (
     <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5, mt: 0.5 }}>
       {slim ? <Tooltip title={who} placement="right">{account}</Tooltip> : account}
-      {!slim && pct !== null && (
-        <Tooltip title={S.usagePct.replace('{pct}', pct)}>
-          <ButtonBase id="usageRing" aria-label={S.usagePct.replace('{pct}', pct)} onClick={() => go('settings', 'usage')} sx={{ borderRadius: '50%', width: 38, height: 38 }}>
-            <Ring pct={pct} size={34} color={t.palette.secondary.main} track={t.palette.divider} text={t.palette.text.secondary} />
-          </ButtonBase>
-        </Tooltip>
-      )}
       <Menu id="accountMenu" anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}
         anchorOrigin={{ vertical: 'top', horizontal: slim ? 'right' : 'left' }} transformOrigin={{ vertical: 'bottom', horizontal: 'left' }}
         slotProps={{ paper: { sx: { minWidth: 232, borderRadius: '14px', mt: -1, ml: slim ? 1 : 0 } } }}>
@@ -1591,10 +1596,11 @@ function App() {
   const browserOn = browser.on && roomy;
   const pageHere = browserOn && !agentOn && !!page.reads; // the Coding agent has its own way to read it
   const panel = wide && view === 'home' && chatting && guideAt >= 0 && !browserOn ? 'guide' : null;
+  const planOn = roomy && !panel && !browserOn && view === 'home' && chatting && !!thread?.agent;
   const slim = roomy && folded && view !== 'settings'; // Settings always show their categories
 
   return (
-    <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: browserOn ? `auto minmax(0, 1fr) 10px ${browserW}px` : panel ? 'auto minmax(0, 1fr) 340px' : 'auto minmax(0, 1fr)' }, height: '100vh' }}>
+    <Box id="app" className={menuOpen ? 'menu-open' : ''} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: browserOn ? `auto minmax(0, 1fr) 10px ${browserW}px` : panel ? 'auto minmax(0, 1fr) 340px' : planOn ? 'auto minmax(0, 1fr) 248px' : 'auto minmax(0, 1fr)' }, height: '100vh' }}>
       <Box className="titlebar" sx={{ position: 'fixed', top: 0, left: 0, right: 0, height: 36, WebkitAppRegion: 'drag', zIndex: 10, pointerEvents: web ? 'none' : 'auto' }} />
       <ThemeProvider theme={darkTheme}>
       <Box component="aside" sx={{
@@ -1631,7 +1637,7 @@ function App() {
           sx={{ display: { xs: 'inline-flex', md: 'none' }, position: 'fixed', top: 10, left: 10, zIndex: 15, width: 44, height: 44, borderRadius: '50%', ...glass(mode) }}><MenuIcon /></IconButton>
 
         <Box id="home" component="section" className={`view ${hide(view === 'home')} ${chatting ? 'chatting' : ''}`} key={`home-${view}`}
-          sx={{ position: 'relative', maxWidth: 720, mx: 'auto', px: { xs: 2, sm: 4 }, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: chatting ? 'flex-start' : 'safe center', pt: { xs: 8, md: `${TOP + 16}px` }, pb: 2.5, ...enter(0, 'fade', 250) }}>
+          sx={{ position: 'relative', maxWidth: chatting ? 1200 : 720, mx: 'auto', px: { xs: 2, sm: 4 }, height: '100%', display: 'flex', flexDirection: 'column', justifyContent: chatting ? 'flex-start' : 'safe center', pt: { xs: 8, md: `${TOP + 16}px` }, pb: 2.5, ...enter(0, 'fade', 250) }}>
           {/* Home: the greeting, the question bar and quick actions sit in the middle; in a conversation the bar moves to the bottom. */}
           <Box id="intro" className={hide(!chatting)} sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', pb: 3.5 }}>
             <Logo size={52} sx={{ marginBottom: 14, animation: `${motion.float} 2.4s ease-in-out 2` }} />
@@ -1646,7 +1652,7 @@ function App() {
             </Box>
           )}
           <Box id="thread" ref={(el) => edges(el)} onScroll={(e) => edges(e.currentTarget)} className={hide(chatting)} aria-live="polite" sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2.5, py: 2, px: 0.3, ...fadeSx }}>
-            {thread?.agent && <AgentThread c={thread} />}
+            {thread?.agent && <AgentThread c={thread} planAside={planOn} />}
             {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} inPanel={panel === 'guide' && i === guideAt} typeIt={i >= typeFrom} rate={i === rateAt} />)}
             {thread?.pending && !thread.agent && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}><Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} /></Box><Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.thinkingChat}</Box></Box>}
           </Box>
@@ -1681,7 +1687,8 @@ function App() {
               {agentOn && thread?.pending && !thread.agent?.pending ? <StopButton c={thread} /> : <SendButton id="send" aria-label={S.go} flights={flights} sx={{ ml: 0.5 }} />}
             </Stack>
           </Box>
-          {agentOn && !locked && <CodingBar c={thread} folder={folder} pickFolder={pickFolder} mode={agentMode} setMode={setAgentMode} busy={!!thread?.pending} />}
+          {agentOn && !locked ? <CodingBar c={thread} folder={folder} pickFolder={pickFolder} mode={agentMode} setMode={setAgentMode} busy={!!thread?.pending}><UsageRing state={state} go={go} /></CodingBar>
+            : <Stack direction="row" sx={{ m: '6px 4px 0', justifyContent: 'flex-end' }}><UsageRing state={state} go={go} /></Stack>}
           {web && agentOn && !locked && !chatting && <Typography id="webAgentNote" variant="body2" color="text.secondary" sx={{ m: '6px 6px 0', fontSize: 12.5 }}>{S.webAgentNote}</Typography>}
           <Typography id="hint" className={hide(!!hint)} role="status" variant="body2" color="text.secondary" sx={{ m: '6px 6px 0', whiteSpace: 'pre-wrap' }}>{hint}</Typography>
           {!chatting && !locked && (
@@ -1731,6 +1738,11 @@ function App() {
         </ThemeProvider>
       )}
 
+      {planOn && (
+        <Box component="aside" aria-label={S.toolTodo} sx={{ position: 'relative', zIndex: 1, minWidth: 0, m: `${TOP + 10}px 10px 10px 0`, bgcolor: COLORS[mode].veil, borderRadius: '20px', p: 2, ...enter(0, 'fade', 250) }}>
+          <PlanPanel c={thread} openBrowser={web ? null : openBrowser} />
+        </Box>
+      )}
       {browserOn && (
         <Box role="separator" aria-orientation="vertical" aria-label={S.browserResize} tabIndex={0} onPointerDown={(e) => { e.preventDefault(); setDragging(true); }}
           onKeyDown={(e) => { const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key]; if (d) { e.preventDefault(); sizeBrowser(browserW + d); } }}

@@ -6,7 +6,7 @@ import { Box, Button, ButtonBase, Chip, CircularProgress, InputBase, NativeSelec
 import { ANSWER_SX, FONTS, Formatted, Logo, enter, glass, motion, shimmer } from './theme.jsx';
 import {
   AskIcon, CheckIcon, ChecklistIcon, ChevronRightIcon, EditFileIcon, ErrorIcon, EventIcon, FileIcon, FindIcon, FolderIcon, GlobeIcon, PlugIcon,
-  SearchIcon, ShieldIcon, SkillIcon, StopIcon, TerminalIcon, TodoIcon, TodoNowIcon, UndoIcon,
+  SearchIcon, ShieldIcon, SkillIcon, StopIcon, TerminalIcon, TodoIcon, UndoIcon,
 } from './icons.jsx';
 import { PdfPreview } from './pdf.jsx';
 import { RatingPill, secondAnswer } from './rating.jsx';
@@ -105,18 +105,24 @@ function ToolCard({ c, call, result, running, waiting }) {
   );
 }
 
+function TodoList({ todos }) {
+  return (
+    <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+      {(Array.isArray(todos) ? todos : []).map((t, k) => (
+        <Stack component="li" key={k} direction="row" sx={{ gap: 1, alignItems: 'flex-start', fontSize: 13, py: 0.25, color: t.status === 'completed' ? 'text.secondary' : 'text.primary' }}>
+          {t.status === 'completed' ? <CheckIcon sx={{ fontSize: 15, mt: '2px', color: 'secondary.main' }} /> : t.status === 'in_progress' ? <Box className="todo-running" sx={{ display: 'flex', flex: 'none', mt: '2px', animation: `${motion.spin} 2.8s linear infinite`, '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}><Logo size={15} /></Box> : <TodoIcon sx={{ fontSize: 15, mt: '2px' }} />}
+          <Box component="span" sx={{ textDecoration: t.status === 'completed' ? 'line-through' : 'none', fontWeight: t.status === 'in_progress' ? 600 : 400 }}>{t.content}</Box>
+        </Stack>
+      ))}
+    </Box>
+  );
+}
+
 function Todos({ todos }) {
   return (
     <Box className="todos" sx={{ border: 1, borderColor: 'divider', borderRadius: '12px', px: 1.5, py: 1 }}>
       <Stack direction="row" sx={{ alignItems: 'center', gap: 1, fontSize: 13, fontWeight: 600, mb: 0.5 }}><ChecklistIcon sx={{ fontSize: 15 }} />{S.toolTodo}</Stack>
-      <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-        {(Array.isArray(todos) ? todos : []).map((t, k) => (
-          <Stack component="li" key={k} direction="row" sx={{ gap: 1, alignItems: 'flex-start', fontSize: 13, py: 0.25, color: t.status === 'completed' ? 'text.secondary' : 'text.primary' }}>
-            {t.status === 'completed' ? <CheckIcon sx={{ fontSize: 15, mt: '2px', color: 'secondary.main' }} /> : t.status === 'in_progress' ? <TodoNowIcon sx={{ fontSize: 15, mt: '2px', color: 'secondary.main' }} /> : <TodoIcon sx={{ fontSize: 15, mt: '2px' }} />}
-            <Box component="span" sx={{ textDecoration: t.status === 'completed' ? 'line-through' : 'none', fontWeight: t.status === 'in_progress' ? 600 : 400 }}>{t.content}</Box>
-          </Stack>
-        ))}
-      </Box>
+      <TodoList todos={todos} />
     </Box>
   );
 }
@@ -140,53 +146,100 @@ function Question({ c, call, result, waiting }) {
   );
 }
 
-export function Working() {
+// What the agent is doing now ("Edit hello.py"), shown instead of a card per tool call (the owner, 15 Dec 2026: the cards
+// were too repetitive). A card still shows while a change waits for approval, so the user sees what they approve.
+export function Working({ call }) {
+  const [, verb, what] = call ? label(call) : [];
   return (
     <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}>
       <Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} /></Box>
-      <Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.agentWorking}</Box>
+      <Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{verb ? `${verb} ${short(String(what ?? ''))}` : S.agentWorking}</Box>
     </Box>
   );
 }
 
-export function AgentThread({ c }) {
+// A run of tool calls as one small line ("Read 2 files, edited 1 file ›"), like Claude's: click it to see each step.
+const KIND = { Read: 'stepRead', Write: 'stepEdit', Edit: 'stepEdit', Glob: 'stepSearch', Grep: 'stepSearch', WebSearch: 'stepSearch', Bash: 'stepRun', WebFetch: 'stepWeb', Browser: 'stepWeb' };
+export function stepsText(calls) {
+  const counts = new Map();
+  for (const call of calls) { const k = KIND[call.name] ?? 'stepTool'; counts.set(k, (counts.get(k) ?? 0) + 1); }
+  const text = [...counts].map(([k, n]) => S[k].split('|')[n === 1 ? 0 : 1].replace('{n}', n)).join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+function Steps({ c, calls, results }) {
+  const [open, setOpen] = useState(false);
+  const failed = calls.some((call) => results.get(call.id)?.error);
+  return (
+    <Box className="steps" sx={ANSWER_SX}>
+      <ButtonBase onClick={() => setOpen(!open)} aria-expanded={open} sx={{ gap: 0.5, py: 0.25, fontSize: 13.5, color: 'text.secondary', textAlign: 'left', '&:hover': { color: 'text.primary' } }}>
+        <span>{stepsText(calls)}</span>
+        {failed && <ErrorIcon sx={{ fontSize: 14, color: 'error.main' }} aria-label={S.toolFailed} />}
+        <ChevronRightIcon sx={{ fontSize: 16, transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} />
+      </ButtonBase>
+      {open && <Stack sx={{ gap: 1, mt: 1 }}>{calls.map((call) => <ToolCard key={call.id} c={c} call={call} result={results.get(call.id)} running={c.pending} waiting={false} />)}</Stack>}
+    </Box>
+  );
+}
+
+export function AgentThread({ c, planAside = false }) {
   const st = c.agent;
   const results = new Map();
   st.messages.forEach((m) => { if (m.role === 'tool') m.results.forEach((r) => results.set(r.id, r)); });
   const waitingId = st.pending?.call?.id;
   const rateAt = secondAnswer(st.messages, (m) => m.role === 'assistant' && !m.calls?.length); // an answer without tool calls ends the agent's turn
+  // Shown on their own: what the user must answer or approve, the plan, and PDFs. Other calls join the run of steps.
+  const own = (call) => ['TodoWrite', 'AskUserQuestion', 'CreatePDF'].includes(call.name) || call.id === waitingId;
+  const inPanel = (call) => planAside && call.name === 'TodoWrite'; // the plan is in the panel on the right
+  const out = [];
+  let group = [];
+  const flush = (key) => { if (group.length) out.push(<Steps key={`g${key}`} c={c} calls={group} results={results} />); group = []; };
+  st.messages.forEach((m, i) => {
+    if (st.summary && i === st.from) { flush(`s${i}`); out.push(<Typography key={`s${i}`} className="agent-note" variant="body2" color="text.secondary" align="center">{S.agentNote}</Typography>); }
+    if (m.role === 'tool') return;
+    if (m.role === 'user') {
+      flush(i);
+      out.push(m.note
+        ? <Typography key={i} className="agent-note" variant="body2" color="text.secondary" align="center" sx={{ fontSize: 12.5 }}>{m.text.replace(/^\[|\]$/g, '')}</Typography>
+        : <Box key={i} className="msg user" sx={(t) => ({ ...glass(t.palette.mode), boxShadow: 'none', alignSelf: 'flex-end', maxWidth: { xs: '92%', sm: '80%' }, borderRadius: '18px', px: 2, py: 1.2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...enter(0) })}>{m.shown ?? m.text}</Box>);
+      return;
+    }
+    if (m.text) { flush(i); out.push(<Box key={`t${i}`} className="msg assistant agent-step" sx={ANSWER_SX}><Formatted text={m.text} /></Box>); }
+    for (const call of m.calls ?? []) {
+      if (inPanel(call)) continue;
+      if (!own(call)) { group.push(call); continue; }
+      flush(call.id);
+      out.push(<Stack key={call.id} className="msg assistant agent-step" sx={ANSWER_SX}>{call.name === 'TodoWrite' ? <Todos todos={call.input?.todos} />
+        : call.name === 'AskUserQuestion' ? <Question c={c} call={call} result={results.get(call.id)} waiting={waitingId === call.id} />
+          : <ToolCard c={c} call={call} result={results.get(call.id)} running={c.pending} waiting={waitingId === call.id} />}</Stack>);
+    }
+    if (i === rateAt) { flush(`r${i}`); out.push(<RatingPill key={`r${i}`} id={c.id} />); }
+  });
+  flush('end');
   return (
     <>
-      {st.messages.map((m, i) => {
-        const summary = st.summary && i === st.from ? <Typography key={`s${i}`} className="agent-note" variant="body2" color="text.secondary" align="center">{S.agentNote}</Typography> : null;
-        if (m.role === 'tool') return summary;
-        if (m.role === 'user') {
-          return (
-            <React.Fragment key={i}>{summary}{m.note
-              ? <Typography className="agent-note" variant="body2" color="text.secondary" align="center" sx={{ fontSize: 12.5 }}>{m.text.replace(/^\[|\]$/g, '')}</Typography>
-              : <Box className="msg user" sx={(t) => ({ ...glass(t.palette.mode), boxShadow: 'none', alignSelf: 'flex-end', maxWidth: { xs: '92%', sm: '80%' }, borderRadius: '18px', px: 2, py: 1.2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...enter(0) })}>{m.shown ?? m.text}</Box>}
-            </React.Fragment>
-          );
-        }
-        return (
-          <React.Fragment key={i}>{summary}
-            <Stack className="msg assistant agent-step" sx={{ gap: 1, ...ANSWER_SX }}>
-              {m.text && <Box><Formatted text={m.text} /></Box>}
-              {(m.calls ?? []).map((call) => call.name === 'TodoWrite' ? <Todos key={call.id} todos={call.input?.todos} />
-                : call.name === 'AskUserQuestion' ? <Question key={call.id} c={c} call={call} result={results.get(call.id)} waiting={waitingId === call.id} />
-                  : <ToolCard key={call.id} c={c} call={call} result={results.get(call.id)} running={c.pending} waiting={waitingId === call.id} />)}
-            </Stack>
-            {i === rateAt && <RatingPill id={c.id} />}
-          </React.Fragment>
-        );
-      })}
-      {c.pending && !waitingId && <Working />}
+      {out}
+      {c.pending && !waitingId && <Working call={[...st.messages].reverse().find((m) => m.role === 'assistant')?.calls?.find((call) => !results.has(call.id))} />}
     </>
   );
 }
 
+// Beside a Coding conversation, on the right (the owner, 15 Dec 2026: "like Claude"): the agent's latest plan, and the browser.
+export function PlanPanel({ c, openBrowser }) {
+  const todos = [...c.agent.messages].reverse().flatMap((m) => (m.role === 'assistant' ? m.calls ?? [] : [])).find((call) => call.name === 'TodoWrite')?.input?.todos;
+  return (
+    <Stack id="planPanel" sx={{ height: '100%', gap: 2 }}>
+      <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1, fontSize: 13, fontWeight: 600, mb: 1 }}><ChecklistIcon sx={{ fontSize: 15 }} />{S.toolTodo}</Stack>
+        {Array.isArray(todos) && todos.length ? <TodoList todos={todos} /> : <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>{S.planEmpty}</Typography>}
+      </Box>
+      {openBrowser && <Button id="panelBrowser" variant="outlined" color="inherit" startIcon={<GlobeIcon sx={{ fontSize: 16 }} />} onClick={openBrowser}
+        sx={{ justifyContent: 'flex-start', borderRadius: '12px', borderColor: 'divider', fontSize: 13, fontWeight: 600 }}>{S.browserOpen}</Button>}
+    </Stack>
+  );
+}
+
 // Under the message box in Coding: the project folder, the permission mode, and undo.
-export function CodingBar({ c, folder, pickFolder, mode, setMode, busy }) {
+export function CodingBar({ c, folder, pickFolder, mode, setMode, busy, children }) {
   const agentConv = !!c?.agent;
   const f = agentConv ? c.folder : folder;
   const m = agentConv ? c.agent.mode : mode;
@@ -205,6 +258,7 @@ export function CodingBar({ c, folder, pickFolder, mode, setMode, busy }) {
       {agentConv && (
         <Button id="undo" size="small" color="inherit" startIcon={<UndoIcon sx={{ fontSize: 15 }} />} disabled={busy} onClick={() => act(c, 'undo')} sx={{ ml: 'auto', color: 'text.secondary' }}>{S.undoChanges}</Button>
       )}
+      {children && <Box sx={{ ml: agentConv ? 0.5 : 'auto', display: 'flex' }}>{children}</Box>}
     </Stack>
   );
 }

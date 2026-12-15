@@ -230,7 +230,12 @@ async function mockServer(route) {
   await page.click('#allowOnce');
   await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Fixed the typo'));
   check('approved, the edit is made in the opened folder', (await page.evaluate(() => window.__readDemo())).startsWith('print("hello") <img'));
-  check('tool cards and HTML in edits stay text', (await page.locator('#thread .tool').count()) === 2 && await page.evaluate(() => window.__xss === undefined && !document.querySelector('#thread img, #thread script')));
+  const steps = await page.$$eval('#thread .steps', (x) => x.map((e) => e.textContent));
+  check('finished steps fold into one small line, like Claude', steps.join('|') === 'Read 1 file, edited 1 file' && (await page.locator('#thread .tool').count()) === 0, steps.join('|'));
+  check('a Coding conversation has the plan panel on the right, without the browser on the website', await page.isVisible('#planPanel') && /plan shows here/.test(await page.textContent('#planPanel')) && (await page.locator('#panelBrowser').count()) === 0);
+  for (const b of await page.$$('#thread .steps > button')) await b.click();
+  check('the step line opens to its steps, and HTML in edits stays text', (await page.locator('#thread .tool').count()) === 2 && await page.evaluate(() => window.__xss === undefined && !document.querySelector('#thread img, #thread script')));
+  for (const b of await page.$$('#thread .steps > button')) await b.click(); // closed again, as people see it
   const listed = () => page.$$eval('#history .conv .q', (q) => q.map((x) => x.textContent).join('|'));
   await page.waitForFunction(() => [...document.querySelectorAll('#history .conv .q')].map((x) => x.textContent).join('|') === 'Fix the greeting', null, { timeout: 5000 }).catch(() => {}); // the list is saved a moment later
   check('the coding conversation is listed under Coding', (await listed()) === 'Fix the greeting', await listed());
@@ -242,7 +247,7 @@ async function mockServer(route) {
   profileRow.plan = 'free'; // back to free: the conversation can still be read, but not continued
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.waitForSelector('#codingPro');
-  check('back on free, an earlier Coding conversation stays readable without a message box', await page.isVisible('#thread .tool') && await page.isHidden('#compose'));
+  check('back on free, an earlier Coding conversation stays readable without a message box', /Fixed the typo/.test(await page.textContent('#thread')) && await page.isHidden('#compose'));
   await page.click('#chatNav');
   await page.waitForFunction(() => document.getElementById('listTitle').textContent === 'Chats');
   const chatRows = await page.$$eval('#history .conv .q', (q) => q.map((x) => x.textContent));
@@ -492,12 +497,12 @@ async function mockServer(route) {
   await page.fill('#question', '');
   // ---------- usage and profile ----------
   await page.click('#usageRing');
-  check('the rail\'s usage ring opens the usage page', await page.isVisible('#usageSection'));
+  check('the usage ring under the message box opens the usage page', await page.isVisible('#usageSection'));
   const win = await page.textContent('#usageWindow .usageDetail'), week = await page.textContent('#usageWeek .usageDetail');
   check('usage: the 4-hour limit is reached and says when it frees up; the week is 40% used and says when it resets', win.startsWith('100% used · frees up at')
     && (await page.getAttribute('#usageWindow .meter', 'aria-valuenow')) === '100' && /^40% used · resets \w{3}/.test(week) && (await page.getAttribute('#usageWeek .meter', 'aria-valuenow')) === '40', `${win} | ${week}`);
   check('usage: today\'s free questions', (await page.textContent('#usageQuestions .usageDetail')) === '7 of 20' && (await page.getAttribute('#usageQuestions .meter', 'aria-valuenow')) === '35');
-  check('the rail ring shows the limit closest to being reached', (await page.getAttribute('#usageRing', 'aria-label')).startsWith('100%'));
+  check('the usage ring shows the limit closest to being reached', (await page.getAttribute('#usageRing', 'aria-label')).startsWith('100%'));
   const bars = await page.$$eval('#usageChart svg rect', (r) => ({ chat: r.filter((x) => x.classList.contains('s1')).length, guide: r.filter((x) => x.classList.contains('s2')).length }));
   check('usage: 30 days of chat and live-guide bars, numbers in a table', bars.chat === 29 && bars.guide === 15 && (await page.locator('#usageChart tbody tr').count()) === 29, JSON.stringify(bars));
   await page.click('[data-cat="profile"]');
