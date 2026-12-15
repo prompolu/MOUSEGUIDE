@@ -93,6 +93,141 @@ export const AGENT_RULES = `Safety rules:
 - Never ask for, print or send passwords, keys or tokens, and never send the user's code or files to a site or service they didn't ask for.
 - Ask before anything destructive or hard to undo that the user didn't ask for (deleting files, rewriting git history, force-pushing, dropping data).`;
 
+// How a website should look. The rules alone weren't enough: on a test café site (15 Dec 2026) the small model that writes
+// the files made up nine Unsplash links (all broken), an icon file that doesn't exist, a font link with a typo, an address and
+// a phone number, and laid the hero out badly. A tested base stylesheet and fixed patterns to copy leave it far less to get wrong.
+// Colors and fonts by kind of site, picked here from the user's words: told to pick from a list, the small model copied the
+// café colors for every site, then gave an argan oil shop the black-and-white portfolio set (15 Dec 2026). Text contrast
+// of each set checked at 4.5:1 or more. The first kind whose words appear wins; none: the tech set.
+const W = (words: string) => new RegExp(`(?<![\\p{L}])(${words})`, 'iu');
+export const PALETTES: { kind: string; words: RegExp; colors: string; display: string; body: string }[] = [
+  { kind: 'food', words: W('caf[eé]|coffee|restaurant|food|bakery|boulanger|p[aâ]tisser|pizz|snack|traiteur|cuisine|tea ?room|salon de th[eé]|مقهى|مطعم|حلويات'), colors: '#faf6f0 #fff #2a211c #6f6259 #b4532a #8f3f1d #241b16', display: 'Fraunces', body: 'Inter' },
+  { kind: 'beauty', words: W('beaut|cosm[eé]ti|argan|soap|savon|spa\\b|hammam|skin ?care|soin|natural|naturel|organic|\\bbio\\b|olive|honey|miel|perfume|parfum|essential oil|huile|تجميل|أركان|اركان'), colors: '#f6f5ef #fff #24302a #5d6a62 #4d6b3c #3a5530 #1d2820', display: 'Playfair Display', body: 'Inter' },
+  { kind: 'crafts', words: W('craft|artisan|fashion|\\bmode\\b|cloth|v[eê]tement|carpet|\\brugs?\\b|tapis|jewel|bijou|leather|cuir|potter|poterie|caftan|kaftan|djellaba|zellige|ceramic|c[eé]ramique|ملابس|زرابي|صناعة تقليدية'), colors: '#fbf7f3 #fff #2b1d1f #6e5c5e #9f1d35 #7f1729 #221416', display: 'Playfair Display', body: 'Inter' },
+  { kind: 'health', words: W('clinic|clinique|doctor|m[eé]decin|dent(ist|aire)|health|sant[eé]|pharmac|wellness|yoga|physio|kin[eé]|therap|طبيب|عيادة|صيدلية'), colors: '#f4f9f9 #fff #12303a #4f6d76 #0f766e #0b5c56 #0b2a30', display: 'DM Serif Display', body: 'DM Sans' },
+  { kind: 'luxury', words: W('luxur|luxe|hotel|h[oô]tel|riad|real estate|immobili|villa|apartment|appartement|\\blaw|avocat|lawyer|notaire|financ|bank|banque|consult|comptab|accounting|عقار|فندق|محامي'), colors: '#f8f6f2 #fff #1c1c1c #5f5f5f #8a6d3b #6e5630 #141414', display: 'Playfair Display', body: 'Inter' },
+  { kind: 'school', words: W('school|[eé]cole|course|\\bcours|academ|kids|child|enfant|event|[eé]v[eé]nement|festival|conference|conf[eé]rence|wedding|mariage|association|club|sport|gym|fitness|football|مدرسة|حفل|جمعية'), colors: '#f7f9ff #fff #172033 #556070 #2563eb #1d4ed8 #111a2e', display: 'Space Grotesk', body: 'Inter' },
+  { kind: 'portfolio', words: W('portfolio|photograph|agency|agence|\\bblog|designer|artist|artiste|architect|studio|resume|\\bcv\\b|مدونة|مصور'), colors: '#fafafa #fff #111111 #5c5c5c #111111 #333333 #0a0a0a', display: 'DM Serif Display', body: 'DM Sans' },
+  { kind: 'tech', words: W('startup|saas|\\bapp\\b|software|logiciel|tech|dashboard|tableau de bord|platform|plateforme|\\bapi\\b|تطبيق|منصة'), colors: '#f8fafc #fff #0f172a #475569 #4f46e5 #4338ca #0b1020', display: 'Space Grotesk', body: 'Inter' },
+];
+export const palette = (asks: string) => PALETTES.find((p) => p.words.test(asks)) ?? PALETTES[PALETTES.length - 1];
+const fontUrl = (p: typeof PALETTES[number]) =>
+  `https://fonts.googleapis.com/css2?family=${p.display.replace(/ /g, '+')}${p.display === 'DM Serif Display' ? '' : ':wght@600;700'}&family=${p.body.replace(/ /g, '+')}:wght@400;500;600&display=swap`;
+export const baseCss = (p: typeof PALETTES[number]) => {
+  const [bg, surface, text, muted, accent, hover, dark] = p.colors.split(' ');
+  return `@import url('${fontUrl(p)}');
+:root{--bg:${bg};--surface:${surface};--text:${text};--muted:${muted};--accent:${accent};--accent-hover:${hover};--dark:${dark};--font-display:'${p.display}',serif;--font-body:'${p.body}',sans-serif;${WEB_BASE_REST}`;
+};
+const WEB_BASE_REST = `--radius:16px;--shadow:0 12px 32px rgb(0 0 0/.08)}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 var(--font-body)}
+h1,h2,h3{font-family:var(--font-display);line-height:1.1;letter-spacing:-.02em;margin:0 0 16px}
+h1{font-size:clamp(2.5rem,6vw,4.5rem)}h2{font-size:clamp(2rem,4vw,3rem);margin-bottom:24px}h3{font-size:1.25rem}
+p{margin:0 0 16px;max-width:65ch}
+a{color:inherit}
+.container{width:min(1120px,100% - 40px);margin-inline:auto}
+section{padding-block:clamp(64px,10vw,120px);scroll-margin-top:72px}
+section:nth-of-type(even){background:var(--surface)}
+.eyebrow{display:inline-block;margin-bottom:8px;color:var(--accent);font-size:.8rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:var(--accent);color:#fff;font:600 1rem var(--font-body);text-decoration:none;cursor:pointer;transition:background .2s,transform .2s}
+.btn:hover{background:var(--accent-hover);transform:translateY(-1px)}
+.btn-ghost{background:transparent;color:inherit;box-shadow:inset 0 0 0 2px currentColor}
+.btn-ghost:hover{background:rgb(255 255 255/.12)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.header{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid rgb(0 0 0/.06)}
+.header .container{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:72px}
+.logo{font:700 1.4rem var(--font-display);text-decoration:none}
+.nav{display:flex;align-items:center;gap:24px}
+.nav a{font-weight:500;text-decoration:none;transition:color .2s}
+.nav a:hover{color:var(--accent)}
+.menu-btn{display:none}
+.hero{display:grid;align-items:center;min-height:85vh;color:#fff;background:linear-gradient(rgb(0 0 0/.5),rgb(0 0 0/.5)),var(--img,none) center/cover,linear-gradient(135deg,var(--accent),var(--dark))}
+.hero .eyebrow{color:#fff;opacity:.85}
+.hero p{font-size:1.25rem;opacity:.9}
+.actions{display:flex;flex-wrap:wrap;gap:16px;margin-top:32px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}
+.card{display:flex;flex-direction:column;gap:8px;padding:24px;border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}
+.card p{margin:0;color:var(--muted)}
+.photo{aspect-ratio:4/3;border-radius:var(--radius);background:var(--img,none) center/cover,linear-gradient(135deg,var(--accent),var(--dark))}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+.rows{margin:0;padding:0;list-style:none}
+.rows li{display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid rgb(0 0 0/.08)}
+.rows small{display:block;color:var(--muted)}
+.price{color:var(--accent);font-weight:700;white-space:nowrap}
+.icon{flex:none;width:28px;height:28px;color:var(--accent)}
+form{display:grid;gap:16px}
+form .btn{justify-self:start}
+label{display:grid;gap:6px;font-weight:500}
+input,select,textarea{width:100%;min-height:48px;padding:12px 16px;border:1px solid rgb(0 0 0/.15);border-radius:12px;background:#fff;font:inherit}
+.footer{padding:64px 0 32px;background:var(--dark);color:rgb(255 255 255/.75)}
+.footer h3,.footer .logo{color:#fff}
+.footer a{text-decoration:none}
+.footer ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.copy{margin-top:48px;padding-top:24px;border-top:1px solid rgb(255 255 255/.12);font-size:.9rem}
+.footer a:hover{color:#fff}
+.drawer{position:fixed;inset:0 0 0 auto;z-index:20;display:flex;flex-direction:column;gap:16px;width:min(400px,100%);padding:24px;background:var(--surface);box-shadow:var(--shadow);transform:translateX(100%);transition:transform .3s}
+.drawer.open{transform:none}
+.drawer .rows{flex:1;overflow:auto}
+@media (max-width:768px){
+.nav{display:none;position:absolute;inset:72px 0 auto;flex-direction:column;align-items:flex-start;padding:24px;background:var(--bg);box-shadow:var(--shadow)}
+.nav.open{display:flex}
+.menu-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border:0;background:none;color:inherit}
+.header .btn{display:none}
+.split{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}`;
+
+export const webDesignFor = (asks: string) => `
+
+When you build or restyle a website or web page, make it look professionally designed. Small mistakes ruin a page, so follow these exactly.
+1. For a new site, start styles.css with this base, then add what the page needs (an existing site keeps its own styles: apply the points below to them). Its colors and fonts were chosen for this kind of site: keep them as they are unless the user asked for other colors.
+<base_css>
+${baseCss(palette(asks))}
+</base_css>
+2. Fonts: the base loads them with its first line, @import. Only if the user asks for other fonts, change the two family names there (spaces become +) and the same names in --font-display and --font-body. Pairs that work: Fraunces + Inter, Playfair Display + Inter, Space Grotesk + Inter, DM Serif Display + DM Sans; for an Arabic page, Cairo or Tajawal for both.
+3. Structure: <header class="header"><div class="container"> with <a class="logo">, <nav class="nav"> holding 3 to 5 links, one <a class="btn"> and <button class="menu-btn" aria-label="Menu"> holding the menu icon; then <main> with one <section> per part, each holding a <div class="container">, a <span class="eyebrow"> and an <h2>; then <footer class="footer"><div class="container grid"> with 3 or 4 columns (links in a <ul>), then <div class="container copy">© YEAR NAME</div></footer>. Before </body>: <script>document.querySelector('.menu-btn').onclick=()=>document.querySelector('.nav').classList.toggle('open')</script>
+4. Parts: hero: <section class="hero" style="--img:url(images/hero.jpg)"><div class="container"><span class="eyebrow">…</span><h1>…</h1><p>one-line promise</p><div class="actions"><a class="btn">…</a><a class="btn btn-ghost">…</a></div></div></section>. Cards: <div class="grid"> of <div class="card">. Text beside a photo or map: <div class="container split">. Menus, price lists and schedules: <ul class="rows"><li><span>Name<small>short description</small></span><span class="price">25 DH</span></li></ul>. Forms: every field inside its <label>, then one <button class="btn">.
+5. Sections: every part the user named, each in its own section, plus these by kind of site unless they asked for others:
+  - local business (restaurant, café, salon, clinic, shop, garage): hero, about, services or menu with prices, a photo gallery (a .grid of six .photo), hours with map, contact form, and a WhatsApp link https://wa.me/2126XXXXXXXX;
+  - product, app or startup: hero with a .photo for the product screenshot, 3 or 6 feature cards with icons, how it works in 3 steps, pricing cards (the recommended one with a border in --accent), FAQ, a closing call to action;
+  - portfolio or agency: hero, selected work as a .grid of .photo with titles, services, about, contact;
+  - online shop: hero, categories, product cards (a .photo, name, .price, an Add to cart .btn), a cart button with the cart icon and a count in the header, and the cart as <aside class="drawer"> holding an <h3>, a <ul class="rows"> of items, the total and a checkout .btn: the cart button toggles its class open;
+  - blog or news: article cards with date and category; an article page with text at most 70ch wide;
+  - event, school or association: hero with the date and place, program as .rows, registration form;
+  - dashboard or web app: no hero; a sidebar or top navigation, a .grid of stat cards, clear tables, empty states.
+6. Photos: never write an image URL (Unsplash, placeholders or any other): made-up links show as broken images. A photo is <div class="photo" style="--img:url(images/NAME.jpg)"></div>: it shows a gradient in the page's colors until the owner adds the file. Keep the .photo div empty: its caption goes below it, never inside. In your summary, list the files to put in images/.
+7. Icons: inline SVG only, never emoji and never an icon font or icon link: <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">PATHS</svg> with PATHS from: menu <path d="M4 6h16M4 12h16M4 18h16"/>; clock <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>; place <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>; mail <rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 5L2 7"/>; check <path d="M20 6 9 17l-5-5"/>; arrow <path d="M5 12h14M12 5l7 7-7 7"/>; star <path d="m12 2 3 7 7 .6-5.3 4.7L18.2 22 12 18.3 5.8 22l1.5-7.7L2 9.6 9 9Z"/>; cart <circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 2-1.6L22 7H6"/>.
+8. Map: <iframe src="https://maps.google.com/maps?q=PLACE&output=embed" loading="lazy" title="Map" style="width:100%;aspect-ratio:4/3;border:0;border-radius:var(--radius)"></iframe>, PLACE being the business name and city with + between words.
+9. Language: write the page in the language of the user's message (an English message gets an English page) unless they ask for another, not in the language of the business's country. <html lang> matches it; dir="rtl" only for an Arabic page.
+10. Facts: use what the user gave. Sample menu items, products, prices, services and hours are fine: say so in your summary. Never invent an address, phone number, email, founding year, review, testimonial, rating, award, statistic or claim such as "100% organic": write placeholders such as [Your address], +212 6XX XX XX XX and [your@email.com], and list them in your summary. A story, history or team the user didn't tell: a short, warm text with placeholders such as [the year you opened] and [the founder's name], never a made-up family, date or origin. The footer shows the current year.
+11. No CSS framework or script from a CDN (Tailwind, Bootstrap) unless the user asked for one: the base does the job. Before you finish, Grep your files for "http" and remove every URL except fonts.googleapis.com, fonts.gstatic.com, maps.google.com and wa.me, then check each point above.`;
+
+// The small model that writes most files (Lightning) kept making up contact details whatever the rules said (a shop test,
+// 15 Dec 2026: a phone number, an email and a WhatsApp link). So in a web page the agent writes, a phone number or email the
+// user never gave becomes a placeholder, before the app runs the call.
+const WEB_FILE = /\.(html?|jsx|tsx|vue|svelte|astro)$/i;
+const digits = (s: string) => s.replace(/\D/g, '');
+export function scrubContacts(calls: Call[], asks: string): Call[] {
+  const given = digits(asks), lower = asks.toLowerCase();
+  const fix = (t: string) => t
+    // Tailwind's script resets heading sizes after the base loads (a startup test, 15 Dec 2026: every heading came out body-sized).
+    .replace(/<script[^>]*cdn\.tailwindcss\.com[^>]*>\s*<\/script>\s*/gi, (m) => /tailwind/i.test(asks) ? m : '')
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, (m) => lower.includes(m.toLowerCase()) || /^your@|example\.|\.(png|jpe?g|webp|svg|gif|avif)$/i.test(m) ? m : 'your@email.com')
+    .replace(/wa\.me\/\d{8,15}/g, (m) => given.includes(digits(m)) ? m : 'wa.me/2126XXXXXXXX')
+    // Only numbers shaped like phones (+212…, 06…), so SVG paths and prices stay as they are.
+    .replace(/(tel:)?(\+\d{1,3}|\b0[5-7])[\d ()-]{7,}\d/g, (m) => digits(m).length < 9 || given.includes(digits(m)) ? m : (m.startsWith('tel:') ? 'tel:+2126XXXXXXXX' : '+212 6XX XX XX XX'));
+  return calls.map((c) => {
+    if ((c.name !== 'Write' && c.name !== 'Edit') || !WEB_FILE.test(String(c.input.path ?? ''))) return c;
+    const key = c.name === 'Write' ? 'content' : 'new_string';
+    return typeof c.input[key] === 'string' ? { ...c, input: { ...c.input, [key]: fix(c.input[key] as string) } } : c;
+  });
+}
+
+// The design rules when the conversation (the user's messages) is about a website, page or web app of any kind (English,
+// French, Arabic), so a follow-up such as "make it look better" keeps them; '' for other coding work.
+export const webDesign = (asks: string) =>
+  /\b(web ?sites?|sites?|landing|home ?page|pages?|html|css|tailwind|portfolio|front-?end|ui|ux|design|react|vue|svelte|next\.?js|astro|bootstrap|header|hero|footer|blog|online (shop|store)|e-?commerce|boutique|web ?app|webapp|application web|dashboard|tableau de bord|saas)\b|موقع|صفحة|واجهة|تصميم|متجر|مدونة|لوحة تحكم/i.test(asks) ? webDesignFor(asks) : '';
+
 // ---------- Claude ----------
 export function claudeMessages(msgs: AgentMsg[]): Any[] {
   return msgs.map((m) => {

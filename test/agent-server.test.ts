@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, htmlToText, openaiAgentMessages, openaiReply, openaiTools, privateIp, rssSearch, TOO_LONG,
-  knownUrl, searchResult, serverTools, webFetch,
+  knownUrl, searchResult, serverTools, scrubContacts, webDesign, baseCss, palette, PALETTES, webFetch,
 } from '../supabase/functions/guide/agent.ts';
 
 const ctx = { os: 'macOS', folder: 'shop', shell: true, mode: 'ask', instructions: '', skills: [], mcp: [] };
@@ -33,6 +33,49 @@ test('the instructions say where, what mode, what the project asks, and the skil
   assert.match(s, /- pdf: PDFs/);
   assert.match(s, /MCP servers .*github/);
   assert.doesNotMatch(agentSystem(ctx as never, AGENT_RULES), /Plan mode|project_instructions|Skills:/);
+});
+
+test('website requests get the design rules, other coding work does not', () => {
+  for (const ask of ['Code me a website for my café in Marrakech', 'fais-moi un site vitrine', 'Make the hero bigger', 'اصنع لي موقع لمطعمي', 'a landing page in React', 'build an online store for my argan oil', 'a blog about Moroccan recipes', 'make an admin dashboard for my gym', 'une boutique en ligne pour mes tapis', 'a portfolio for my photography', 'متجر إلكتروني للملابس']) {
+    assert.match(webDesign(ask), /never write an image URL/, ask);
+  }
+  for (const ask of ['fix the failing test in parser.py', 'write a SQL query for monthly sales', 'explain this regex']) assert.equal(webDesign(ask), '', ask);
+  // the server picks the colors and fonts for the kind of site, and puts them in the base stylesheet
+  const kinds: [string, string][] = [['Code me a website for my café in Marrakech', 'food'], ['an online shop for my argan oil brand', 'beauty'],
+    ['une boutique en ligne pour mes tapis', 'crafts'], ['a landing page for my SaaS startup', 'tech'], ['a portfolio for my photography', 'portfolio'],
+    ['site pour mon cabinet dentaire', 'health'], ['a website for our riad in Fes', 'luxury'], ['a page for our school festival', 'school'], ['make me a website', 'tech'],
+    ["j'ai besoin d'un site pour mon restaurant", 'food']];
+  for (const [ask, kind] of kinds) assert.equal(palette(ask).kind, kind, ask);
+  const shop = webDesign('an online shop for my argan oil brand');
+  assert.ok(shop.includes(baseCss(palette('argan'))));
+  assert.match(shop, /--accent:#4d6b3c;.*--font-display:'Playfair Display'/);
+  assert.match(shop, /family=Playfair\+Display:wght@600;700&family=Inter/);
+  for (const p of PALETTES) {
+    const css = baseCss(p);
+    assert.match(css, /\.photo\{[^}]*var\(--img,none\)[^}]*linear-gradient/);
+    // its only link is the fonts, so a page that leaves out the font link still gets them
+    assert.deepEqual(css.match(/https?:\/\/[^/']+/g), ['https://fonts.googleapis.com']);
+  }
+  assert.match(shop, /maps\.google\.com\/maps\?q=PLACE&output=embed/);
+  assert.match(shop, /class="drawer"/);
+  assert.match(baseCss(palette('argan')), /\.drawer\.open{transform:none}/);
+});
+
+test('made-up phone numbers and emails in a web page become placeholders; given ones and other files stay', () => {
+  const asks = 'Shop for Argania, call us on 0661 23 45 67';
+  const page = '<a href="tel:+212524432444">+212 524 43 24 44</a> contact@argania.ma wa.me/212524432444 0661 23 45 67 [your@email.com] logo@2x.png <path d="M12 2 3 7 7 .6-5.3 4.7"/> 1 200 DH';
+  const [w, e, py, tw] = scrubContacts([
+    { id: 'a', name: 'Write', input: { path: 'index.html', content: page } },
+    { id: 'b', name: 'Edit', input: { path: 'shop/cart.jsx', old_string: 'x', new_string: 'mail me: owner@shop.ma' } },
+    { id: 'c', name: 'Write', input: { path: 'notes.py', content: 'owner@shop.ma' } },
+    { id: 'd', name: 'Write', input: { path: 'index.html', content: '<script src="https://cdn.tailwindcss.com"></script>\n<h1>Hi</h1>' } },
+  ], asks);
+  assert.equal(w.input.content, '<a href="tel:+2126XXXXXXXX">+212 6XX XX XX XX</a> your@email.com wa.me/2126XXXXXXXX 0661 23 45 67 [your@email.com] logo@2x.png <path d="M12 2 3 7 7 .6-5.3 4.7"/> 1 200 DH');
+  assert.equal(e.input.new_string, 'mail me: your@email.com');
+  assert.equal(py.input.content, 'owner@shop.ma');
+  assert.equal(tw.input.content, '<h1>Hi</h1>');
+  assert.match(scrubContacts([tw], 'a site with Tailwind')[0].input.content as string, /<h1>/);
+  assert.match(scrubContacts([{ ...tw, input: { path: 'index.html', content: '<script src="https://cdn.tailwindcss.com"></script>' } }], 'use tailwind')[0].input.content as string, /tailwindcss/);
 });
 
 test('server tools: the web always (search needs Gemini), Google when connected', () => {
