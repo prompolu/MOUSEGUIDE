@@ -1,6 +1,6 @@
-title: Créer un site web au Maroc avec l’IA, sans coder
-description: Décrivez votre commerce et l’agent de code de Lemai crée le site : pages, photos, bouton WhatsApp, français et arabe. Étapes, coûts et limites.
-updated: 2026-12-14
+title: Créer un site web au Maroc avec l’IA : prix et étapes, sans coder
+description: Combien coûte un site au Maroc ? Agence, créateur de site ou IA : les prix en dirhams. Décrivez votre commerce et l’agent de code de Lemai crée le site, en français et en arabe.
+updated: 2026-12-16
 ---
 # Créer un site web avec l’IA
 
@@ -22,6 +22,18 @@ Décrivez votre activité, et l’agent de code de Lemai écrit le site dans un 
 | Hébergement | Un site simple peut tenir sur une offre gratuite ou peu chère |
 | Photos | Les vôtres, ou des images dont vous avez les droits |
 | Paiement en ligne | Demande un contrat avec un prestataire de paiement ; WhatsApp et la livraison suffisent souvent pour commencer |
+
+## Combien coûte un site au Maroc ?
+
+| Solution | Prix relevé | Pour qui |
+|---|---|---|
+| Agence à Casablanca, site vitrine de 5 pages | 8 000 à 14 000 DH, environ 3 semaines | Vous voulez tout confier |
+| Créateur de site (Hostinger, Wix…) | Abonnement mensuel, de quelques dollars à quelques dizaines | Vous montez le site vous-même, bloc par bloc |
+| Lemai Pro | 18 $ par mois, environ 185 DH, plus le domaine et l’hébergement | Vous décrivez le site, l’agent l’écrit |
+
+*Prix relevés le 16 décembre 2026 : agence selon [la grille de Kolonell](https://kolonell.com/fr/blog/cout-site-vitrine-entreprise-casablanca-2026), créateur selon [la page d’Hostinger Maroc](https://www.hostinger.com/ma-fr/createur-de-sites-internet-ia). Comptez aussi l’hébergement et l’entretien sur plusieurs années.*
+
+Avec Lemai, le site est fait de fichiers à vous : vous pouvez le changer d’hébergeur ou le confier plus tard à un développeur.
 
 ## Ce que l’agent vous demande
 
