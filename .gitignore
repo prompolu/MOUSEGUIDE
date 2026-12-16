@@ -6,3 +6,4 @@ site/
 renderer/ui/
 preview/
 test/guide/out/
+.DS_Store
