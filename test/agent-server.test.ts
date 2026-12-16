@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, htmlToText, openaiAgentMessages, openaiReply, openaiTools, privateIp, rssSearch, TOO_LONG,
-  knownUrl, searchResult, serverTools, scrubContacts, webDesign, baseCss, palette, PALETTES, look, LOOKS, webFetch,
+  knownUrl, searchResult, serverTools, scrubContacts, webDesign, baseCss, palette, PALETTES, look, LOOKS, webFetch, parseAnswer, readPage,
 } from '../supabase/functions/guide/agent.ts';
+import type { Conn, Page, PinnedFetch } from '../supabase/functions/guide/agent.ts';
 
 const ctx = { os: 'macOS', folder: 'shop', shell: true, mode: 'ask', instructions: '', skills: [], mcp: [] };
 const READ = { name: 'Read', description: 'Reads a file', input_schema: { type: 'object', properties: { path: { type: 'string' }, offset: { type: 'integer' } }, required: ['path'] } };
@@ -68,6 +69,7 @@ test('website requests get the design rules, other coding work does not', () => 
   assert.equal(look('a minimal site for my yoga studio').name, 'soft');
   for (const l of LOOKS) assert.doesNotMatch(l.css, /https?:/);
   assert.ok(webDesign('an elegant website', 'x').includes(LOOKS.find((l) => l.name === 'editorial')!.css));
+  assert.match(webDesign('a website for my salon'), /AskUserQuestion[^]*Use a placeholder for now/); // asks for real facts before inventing them
 });
 
 test('made-up phone numbers and emails in a web page become placeholders; given ones and other files stay', () => {
@@ -181,21 +183,80 @@ test('WebFetch only fetches a URL the user gave or a tool result showed, so it c
   assert.ok(!knownUrl('', msgs));
 });
 
+// A page as WebFetch's fetch returns it.
+const page = (body: string | null, init: { status?: number; headers?: Record<string, string> } = {}): Page =>
+  ({ status: init.status ?? 200, headers: new Headers(init.headers), body: new TextEncoder().encode(body ?? '') });
+
 test('WebFetch follows redirects but never into a private network', async () => {
-  const pages: Record<string, Response> = {};
-  const fakeFetch = (async (u: URL) => pages[u.href] ?? new Response('missing', { status: 404 })) as unknown as typeof fetch;
+  const pages: Record<string, Page> = {};
+  const used: string[] = [];
+  const fakeFetch: PinnedFetch = async (u, addrs) => { used.push(`${u.host} ${addrs.join(',')}`); return pages[u.href] ?? page('missing', { status: 404 }); };
   const dns = async (h: string) => ({ 'docs.example.com': ['93.184.216.34'], 'evil.example.com': ['10.0.0.5'] } as Record<string, string[]>)[h] ?? [];
-  pages['https://docs.example.com/a'] = new Response(null, { status: 302, headers: { location: '/b' } });
-  pages['https://docs.example.com/b'] = new Response('<p>Hello</p>', { headers: { 'content-type': 'text/html' } });
+  pages['https://docs.example.com/a'] = page(null, { status: 302, headers: { location: '/b' } });
+  pages['https://docs.example.com/b'] = page('<p>Hello</p>', { headers: { 'content-type': 'text/html' } });
   assert.equal(await webFetch('https://docs.example.com/a', dns, fakeFetch), '200 https://docs.example.com/b\n\nHello');
-  pages['https://docs.example.com/c'] = new Response(null, { status: 301, headers: { location: 'http://169.254.169.254/latest/meta-data' } });
+  assert.deepEqual(used, ['docs.example.com 93.184.216.34', 'docs.example.com 93.184.216.34'], 'each request goes to the address that was checked');
+  pages['https://docs.example.com/c'] = page(null, { status: 301, headers: { location: 'http://169.254.169.254/latest/meta-data' } });
   await assert.rejects(webFetch('https://docs.example.com/c', dns, fakeFetch), /private network/);
   await assert.rejects(webFetch('https://evil.example.com/', dns, fakeFetch), /private network/);
   await assert.rejects(webFetch('http://localhost:3000', dns, fakeFetch), /Couldn't find|private/);
   await assert.rejects(webFetch('file:///etc/passwd', dns, fakeFetch), /Only http/);
   await assert.rejects(webFetch('not a url', dns, fakeFetch), /not a valid URL/);
-  pages['https://docs.example.com/img'] = new Response('x', { headers: { 'content-type': 'image/png' } });
+  pages['https://docs.example.com/img'] = page('x', { headers: { 'content-type': 'image/png' } });
   assert.match(await webFetch('https://docs.example.com/img', dns, fakeFetch), /not a text page/);
+  // Numeric hosts in any spelling (bare integer, octal, hex, short) are read by the URL parser as the dotted address
+  // they reach, so they are refused like it, before any fetch: never 127.0.0.1 or the cloud metadata address.
+  let fetched = false;
+  const spyFetch: PinnedFetch = async (u) => { fetched = true; return pages[u.href] ?? page('x'); };
+  for (const h of ['2130706433', '0177.0.0.1', '0x7f.0.0.1', '2852039166', '127.1', '10.0.0.1']) {
+    await assert.rejects(webFetch(`http://${h}/latest/meta-data`, dns, spyFetch), /private network/, h);
+  }
+  assert.ok(!fetched, 'no request was ever made to a private numeric host');
+});
+
+test('WebFetch connects to the address it checked, so DNS rebinding cannot reach a private one', async () => {
+  let lookups = 0;
+  const rebinding = async () => (++lookups === 1 ? ['93.184.216.34'] : ['127.0.0.1']); // public for the check, private after
+  const used: string[][] = [];
+  const out = await webFetch('https://rebind.example.com/', rebinding, async (_u, addrs) => { used.push(addrs); return page('<p>Hi</p>', { headers: { 'content-type': 'text/html' } }); });
+  assert.equal(out, '200 https://rebind.example.com/\n\nHi');
+  assert.deepEqual(used, [['93.184.216.34']]);
+  assert.equal(lookups, 1, 'the name is looked up once, by the check, and never again by the fetch');
+});
+
+test('WebFetch reads HTTP/1.1 answers: sized, chunked, to the end, after interim answers', () => {
+  const bytes = (t: string) => new TextEncoder().encode(t);
+  const text = (p: Page | null) => p && new TextDecoder().decode(p.body);
+  let p = parseAnswer(bytes('HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 5\r\n\r\nHelloEXTRA'));
+  assert.equal(p?.status, 200);
+  assert.equal(p?.headers.get('content-type'), 'text/html');
+  assert.equal(text(p), 'Hello');
+  assert.equal(text(parseAnswer(bytes('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5;x=1\r\nHello\r\n7\r\n, world\r\n0\r\n\r\n'))), 'Hello, world');
+  p = parseAnswer(bytes('HTTP/1.1 103 Early Hints\r\nLink: </a.css>\r\n\r\nHTTP/1.0 301 Moved\r\nLocation: /b\r\n\r\n'));
+  assert.equal(p?.status, 301);
+  assert.equal(p?.headers.get('location'), '/b');
+  assert.equal(text(parseAnswer(bytes('HTTP/1.1 200 OK\r\n\r\nup to the end'))), 'up to the end');
+  assert.equal(text(parseAnswer(bytes('HTTP/1.1 204 No Content\r\n\r\nignored'))), '');
+  assert.equal(text(parseAnswer(bytes('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nHel'))), 'Hel', 'a cut-off answer keeps what came');
+  assert.equal(parseAnswer(bytes('garbage')), null);
+  assert.equal(parseAnswer(bytes('HTTP/1.1 200 OK\r\nContent-Type: text')), null, 'headers that never finished');
+});
+
+test('WebFetch asks for plain text, unpacks a gzip answer anyway, and caps a zip bomb', async () => {
+  let sent = '';
+  const conn = (...answer: Uint8Array[]): Conn => ({
+    writable: new WritableStream({ write(c) { sent += new TextDecoder().decode(c); } }),
+    readable: new ReadableStream({ start(c) { for (const a of answer) c.enqueue(a); c.close(); } }),
+  });
+  const gzip = async (data: BlobPart) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  const head = (more: string) => new TextEncoder().encode(`HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n${more}\r\n`);
+  let p = await readPage(conn(head('Content-Encoding: gzip\r\n'), await gzip('Hello')), new URL('https://docs.example.com/a?b=1'), { 'User-Agent': 'T' });
+  assert.equal(new TextDecoder().decode(p.body), 'Hello');
+  assert.equal(sent, 'GET /a?b=1 HTTP/1.1\r\nHost: docs.example.com\r\nUser-Agent: T\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n');
+  p = await readPage(conn(head('Content-Encoding: gzip\r\n'), await gzip(new Uint8Array(5_000_000))), new URL('https://a.example/'), {});
+  assert.equal(p.body.length, 2_000_000, '5 MB unpacked from a few KB stops at the page limit');
+  await assert.rejects(readPage(conn(head('Content-Encoding: br\r\n'), new Uint8Array([1, 2])), new URL('https://a.example/'), {}), /compressed \(br\)/);
+  await assert.rejects(readPage(conn(), new URL('https://a.example/'), {}), /didn't answer/);
 });
 
 test('search results keep their sources', () => {

@@ -223,6 +223,7 @@ export const look = (asks: string, seed = asks) => LOOKS.find((l) => l.words.tes
 export const webDesignFor = (asks: string, seed = asks) => `
 
 When you build or restyle a website or web page, make it look professionally designed. Small mistakes ruin a page, so follow these exactly.
+0. Before you write a new site, get its real facts from the owner, the way Lemai's grill-me skill does: ask with AskUserQuestion, one question at a time, at most 4 questions, only for what the user hasn't given yet: the business name; the city and street address; the phone or WhatsApp number and email; the opening hours (for a product or app, its price instead). Give 2 to 4 short options when some fit, and always one that says "Use a placeholder for now". Skip this when the user said to go ahead without questions, when they asked to change a site that exists, or when you already asked in this conversation. In a chat without tools, ask them all in one short numbered list and stop there.
 1. For a new site, start styles.css with this base, then add what the page needs (an existing site keeps its own styles: apply the points below to them). Its colors, fonts and layout were chosen for this site: keep them as they are unless the user asked for others.
 <base_css>
 ${baseCss(palette(asks))}${look(asks, seed).css}
@@ -360,10 +361,124 @@ export function knownUrl(url: string, messages: AgentMsg[]): boolean {
   return url.length > 0 && messages.some((m) => m.role === 'user' ? m.text.includes(url) : m.role === 'tool' && m.results.some((r) => r.output.includes(url)));
 }
 
-// resolve: the host's addresses (Deno.resolveDns on the server). Redirects are followed by hand, each one checked.
-// shortcut: the name is resolved again by fetch, so a DNS answer that changes in between (rebinding) isn't caught; a
-// fetch through a pinned address would close that.
-export async function webFetch(url: string, resolve: (host: string) => Promise<string[]>, fetchFn: typeof fetch = fetch): Promise<string> {
+// ---------- WebFetch's own fetch: to the checked address only ----------
+// A connection to one checked address (Deno's TCP or TLS connection on the server; a pair of streams in tests).
+export interface Conn { readable: ReadableStream<Uint8Array>; writable: WritableStream<Uint8Array> }
+// A page as WebFetch reads it, with at most MAX_PAGE bytes of body.
+export interface Page { status: number; headers: Headers; body: Uint8Array }
+// Fetches url from one of addrs, the addresses WebFetch just checked are public, and never from a second DNS lookup: a
+// name that answers a public address for the check and a private one for the fetch (DNS rebinding) gets nowhere.
+export type PinnedFetch = (url: URL, addrs: string[], headers: Record<string, string>, signal: AbortSignal) => Promise<Page>;
+const MAX_PAGE = 2_000_000;
+
+const concat = (parts: Uint8Array[]) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+};
+
+// Reads a stream to its end or to max bytes. A stream cut short (closed at the time limit, a TLS close without notice,
+// a broken gzip) keeps what came.
+async function drain(r: ReadableStreamDefaultReader<Uint8Array>, max: number): Promise<Uint8Array> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (size < max) {
+      const { done, value } = await r.read();
+      if (done) break;
+      parts.push(value);
+      size += value.length;
+    }
+  } catch { /* cut short: keep what came */ }
+  r.cancel().catch(() => undefined);
+  return concat(parts).subarray(0, max);
+}
+
+// An HTTP/1.1 answer read to its end: status, headers and body (sized, chunked or up to the end). Interim answers (100
+// Continue, 103 Early Hints) are skipped. null when no complete status line and headers came.
+export function parseAnswer(bytes: Uint8Array): Page | null {
+  const s = new TextDecoder('latin1').decode(bytes); // one character per byte, so string offsets are byte offsets
+  for (let at = 0; ;) {
+    const end = s.indexOf('\r\n\r\n', at);
+    const [first, ...lines] = end < 0 ? [''] : s.slice(at, end).split('\r\n');
+    const status = Number(/^HTTP\/1\.[01] (\d{3})/.exec(first)?.[1]);
+    if (!status) return null;
+    at = end + 4;
+    if (status < 200) continue;
+    const headers = new Headers();
+    for (const l of lines) {
+      const i = l.indexOf(':');
+      if (i > 0) try { headers.append(l.slice(0, i).trim(), l.slice(i + 1).trim()); } catch { /* not a valid header: left out */ }
+    }
+    let body = bytes.subarray(at);
+    if (status === 204 || status === 304) body = body.subarray(0, 0);
+    else if (/chunked/i.test(headers.get('transfer-encoding') ?? '')) {
+      const parts: Uint8Array[] = [];
+      for (let p = at; ;) {
+        const eol = s.indexOf('\r\n', p);
+        const size = eol < 0 ? 0 : parseInt(s.slice(p, eol), 16); // "1a;ext" reads as 0x1a
+        if (!(size > 0)) break; // 0 is the last chunk; NaN means it wasn't chunked after all
+        parts.push(bytes.subarray(eol + 2, eol + 2 + size));
+        p = eol + 4 + size;
+      }
+      body = concat(parts);
+    } else if (headers.has('content-length')) body = body.subarray(0, Number(headers.get('content-length')) || 0);
+    return { status, headers, body: body.subarray(0, MAX_PAGE) };
+  }
+}
+
+// One GET over a connection to a checked address, read to its end (Connection: close: the server closes after its
+// answer). Identity is asked for; a gzip or deflate body is unpacked anyway, to at most MAX_PAGE bytes (no zip bombs).
+export async function readPage(conn: Conn, url: URL, headers: Record<string, string>): Promise<Page> {
+  const head = [`GET ${url.pathname}${url.search} HTTP/1.1`, `Host: ${url.host}`, ...Object.entries(headers).map(([k, v]) => `${k}: ${v}`), 'Accept-Encoding: identity', 'Connection: close'];
+  const w = conn.writable.getWriter();
+  await w.write(new TextEncoder().encode(`${head.join('\r\n')}\r\n\r\n`));
+  w.releaseLock();
+  const raw = await drain(conn.readable.getReader(), MAX_PAGE + 65_536);
+  const page = parseAnswer(raw);
+  if (!page) throw new Error(raw.length ? 'That site sent an answer that can\'t be read.' : 'The site didn\'t answer.');
+  const enc = page.headers.get('content-encoding')?.trim().toLowerCase() ?? 'identity';
+  if (enc !== 'identity') {
+    const format = ({ gzip: 'gzip', 'x-gzip': 'gzip', deflate: 'deflate' } as Record<string, 'gzip' | 'deflate'>)[enc];
+    if (!format) throw new Error(`That page came compressed (${enc}), which can't be read here.`);
+    page.body = await drain(new Blob([page.body as BlobPart]).stream().pipeThrough(new DecompressionStream(format)).getReader(), MAX_PAGE);
+  }
+  return page;
+}
+
+// The server's PinnedFetch: a TCP connection to the first of addrs that answers, TLS under the site's own name for
+// https (so its certificate is still checked), then readPage. A step that finishes after the time limit is closed.
+export const pinnedFetch: PinnedFetch = async (url, addrs, headers, signal) => {
+  const deno = (globalThis as Any).Deno;
+  const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
+  let conn: Any = null;
+  const close = () => { try { conn?.close(); } catch { /* already closed */ } };
+  const late = new Promise<never>((_, reject) => signal.addEventListener('abort', () => { close(); reject(new Error('The site took too long to answer.')); }, { once: true }));
+  late.catch(() => undefined);
+  const inTime = (p: Promise<Any>) => {
+    p.then((c) => { if (signal.aborted) try { c.close(); } catch { /* closed */ } }, () => undefined); // came too late
+    return Promise.race([p, late]);
+  };
+  try {
+    let error: unknown = new Error(`Couldn't connect to ${url.hostname}.`);
+    for (const ip of addrs.slice(0, 4)) {
+      try { conn = await inTime(deno.connect({ hostname: ip, port })); break; } catch (e) { error = e; if (signal.aborted) break; }
+    }
+    if (!conn) throw error;
+    if (url.protocol === 'https:') {
+      conn = await inTime(deno.startTls(conn, { hostname: url.hostname.replace(/^\[|\]$/g, '') }));
+      await inTime(conn.handshake()); // a bad certificate fails here with its reason, not later as an empty answer
+    }
+    return await readPage(conn, url, headers);
+  } catch (e) {
+    throw signal.aborted ? new Error('The site took too long to answer.') : e;
+  } finally { close(); }
+};
+
+// resolve: the host's addresses (Deno.resolveDns on the server). Redirects are followed by hand, each one checked, and
+// each request goes to the addresses just checked (PinnedFetch).
+export async function webFetch(url: string, resolve: (host: string) => Promise<string[]>, fetchFn: PinnedFetch = pinnedFetch): Promise<string> {
   let u: URL;
   try { u = new URL(url); } catch { throw new Error('That is not a valid URL.'); }
   for (let hop = 0; hop < 5; hop++) {
@@ -374,16 +489,11 @@ export async function webFetch(url: string, resolve: (host: string) => Promise<s
     const addrs = literal ? [host] : await resolve(host).catch(() => []);
     if (!addrs.length) throw new Error(`Couldn't find ${host}.`);
     if (/^localhost$|\.local$|\.internal$/i.test(host) || addrs.some(privateIp)) throw new Error('That address is on a private network; only public sites can be fetched.');
-    const res = await fetchFn(u, { redirect: 'manual', signal: AbortSignal.timeout(15_000), headers: { 'User-Agent': 'MouseGuide-Agent/1.0', Accept: 'text/html,text/plain,application/json,*/*;q=0.5' } });
+    const res = await fetchFn(u, addrs, { 'User-Agent': 'MouseGuide-Agent/1.0', Accept: 'text/html,text/plain,application/json,*/*;q=0.5' }, AbortSignal.timeout(15_000));
     if ([301, 302, 303, 307, 308].includes(res.status) && res.headers.get('location')) { u = new URL(res.headers.get('location')!, u); continue; }
     const type = res.headers.get('content-type') ?? '';
     if (!/text|json|xml|javascript|yaml|csv|markdown/i.test(type)) return `${res.status} ${u}\n(${type || 'unknown type'}: not a text page)`;
-    const reader = res.body?.getReader();
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (reader && size < 2_000_000) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); size += value.length; }
-    await reader?.cancel().catch(() => undefined);
-    const raw = new TextDecoder().decode(new Uint8Array(await new Blob(chunks as BlobPart[]).arrayBuffer()));
+    const raw = new TextDecoder().decode(res.body);
     const text = /html/i.test(type) ? htmlToText(raw) : raw;
     return `${res.status} ${u}\n\n${text.slice(0, 60_000)}${text.length > 60_000 ? '\n… [page cut]' : ''}`;
   }

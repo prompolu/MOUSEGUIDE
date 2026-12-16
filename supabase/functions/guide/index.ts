@@ -65,8 +65,9 @@ const askSkills: Ask | null = NVIDIA_KEY ? async (prompt) => (await post('skill-
 }, NVIDIA_KEY, 10_000))?.choices?.[0]?.message?.content ?? '' : null;
 // The user's latest message: what the skills are chosen for.
 const lastAsk = (messages: { role: string; text?: string }[]) => [...messages].reverse().find((m) => m.role === 'user')?.text ?? '';
-// Everything the user wrote in this conversation: what the website design rules are chosen for.
-const allAsks = (messages: { role: string; text?: string }[]) => messages.filter((m) => m.role === 'user').map((m) => m.text ?? '').join('\n');
+// The user's own words: their messages and their answers to AskUserQuestion (so a phone number they answered isn't scrubbed).
+const allAsks = (messages: { role: string; text?: string; results?: { output: string }[] }[]) => messages.flatMap((m) =>
+  m.role === 'user' ? [m.text ?? ''] : (m.results ?? []).map((r) => r.output).filter((o) => o.startsWith('The user answered: '))).join('\n');
 
 // The live guide's steps and zoomed looks (screenshots) when Gemini is overloaded. Measured 7 Dec 2026 on two test
 // screens, 16 buttons: Nano Omni put 15 pointers on the right one in about a second, Super VL 14 (1-6 s); OpenRouter's
