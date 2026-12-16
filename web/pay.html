@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.paddle.com; style-src 'self' 'unsafe-inline' https://*.paddle.com; img-src 'self' https://*.paddle.com; frame-src https://*.paddle.com; connect-src https://*.paddle.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin"><!-- Paddle checks which approved site opened checkout -->
+<title>Lemai · Checkout</title>
+<link rel="icon" href="icon.svg">
+<style>
+  :root { color-scheme: light dark; --bg: #f5f5f7; --ink: #0b1220; --muted: #4a5466; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0b1220; --ink: #f5f7fa; --muted: #a9b4c4; } }
+  body { margin: 0; display: grid; place-items: center; min-height: 100vh; padding: 24px; box-sizing: border-box; text-align: center;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  h1 { font-size: 26px; font-weight: 700; margin: 12px 0 8px; } p { color: var(--muted); max-width: 420px; margin: 0 auto; }
+  @media (prefers-reduced-motion: no-preference) { main { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+  <main><img src="icon.svg" width="56" height="56" alt=""><h1 id="title"></h1><p id="text"></p></main>
+  <script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+  <script src="pay.js"></script>
+</body>
+</html>

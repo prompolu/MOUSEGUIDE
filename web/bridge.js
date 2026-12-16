@@ -320,7 +320,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   }
 
   // ---------- links: the same fixed list as the desktop app ----------
-  let billingOn = null; // whether Stripe is set up on the server: asked once per page
+  let billingOn = null; // whether Paddle is set up on the server: asked once per page
   const open = (u) => { if (typeof u === 'string' && core.isTrustedLink(u)) window.open(u, '_blank', 'noopener,noreferrer'); };
 
   let providers = null;
@@ -532,7 +532,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       lives.clear(); folders.clear(); nextFolder = null;
       return { ok: true };
     },
-    // Stripe, as in the desktop app: checkout on the free plan, the billing portal (switch or cancel) on a paid one.
+    // Paddle, as in the desktop app: checkout on the free plan, the billing portal (switch or cancel) on a paid one.
     'billing:open': (d) => {
       const w = window.open('', '_blank'); // opened during the click, so popup blockers let it through
       if (w) w.opener = null;
@@ -540,7 +540,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         const { data } = await sb.from('profiles').select('plan').maybeSingle();
         const paid = ['plus', 'pro', 'max'].includes(data?.plan);
         const res = await call('billing', { action: paid ? 'portal' : 'checkout', plan: d?.plan === 'max' || d?.plan === 'plus' ? d.plan : 'pro' });
-        if (!core.isStripeUrl(res?.url)) throw new Error('not a Stripe address');
+        if (!core.isBillingUrl(res?.url)) throw new Error('not a billing address');
         if (w) w.location.href = res.url; else window.open(res.url, '_blank', 'noopener');
       })().catch(() => { w?.close(); alert(S.billingError); });
     },

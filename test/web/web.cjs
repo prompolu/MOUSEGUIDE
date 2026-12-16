@@ -70,7 +70,7 @@ async function mockServer(route) {
   if (u.pathname === '/functions/v1/account') return json(200, { ok: true });
   if (u.pathname === '/functions/v1/billing') {
     const b = JSON.parse(req.postData() || '{}');
-    return json(200, b.action === 'status' ? { enabled: true } : { url: `https://checkout.stripe.com/c/pay/${b.action}-${b.plan}` });
+    return json(200, b.action === 'status' ? { enabled: true } : { url: `https://prompolu.github.io/MOUSEGUIDE/pay.html?_ptxn=txn_${b.action}_${b.plan}` });
   }
   if (u.pathname === '/functions/v1/connectors') {
     const b = JSON.parse(req.postData() || '{}');
@@ -400,7 +400,7 @@ async function mockServer(route) {
   await page.screenshot({ path: path.join(OUT, 'web-limit-card.png') });
   await page.click('#limitUpgrade');
   await page.waitForFunction(() => window.__opened.some((u) => u.startsWith('https://')));
-  check('"Get Plus" opens the Plus checkout page', (await page.evaluate(() => window.__opened.splice(0))).includes('https://checkout.stripe.com/c/pay/checkout-plus'));
+  check('"Get Plus" opens the Plus checkout page', (await page.evaluate(() => window.__opened.splice(0))).includes('https://prompolu.github.io/MOUSEGUIDE/pay.html?_ptxn=txn_checkout_plus'));
   await page.click('#limitLater');
   check('"Not now" puts the card away', !(await page.$('#limitCard')));
   await page.fill('#question', '');

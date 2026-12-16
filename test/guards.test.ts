@@ -13,7 +13,7 @@ test('account deletion stops if the profile (and so the subscription) could not 
 });
 test('billing stops if the profile could not be read', () => {
   const src = fn('billing');
-  const guard = src.indexOf("if (readError) {"), checkout = src.indexOf('checkout.sessions.create');
+  const guard = src.indexOf("if (readError) {"), checkout = src.indexOf("api('/transactions'");
   assert.ok(guard > 0 && guard < checkout);
 });
 

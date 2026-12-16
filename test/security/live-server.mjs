@@ -134,12 +134,13 @@ for (const [rpc, args] of [['app_secret', { p_name: 'GEMINI_API_KEY' }], ['start
 const gql = await http('/graphql/v1', { token: A.token, body: { query: '{ profilesCollection { edges { node { id plan } } } }' } });
 const gqlRows = gql.json?.data?.profilesCollection?.edges ?? [];
 check('API5', 'GraphQL endpoint exposes no other users', gqlRows.every((e) => e.node.id === A.id), `status ${gql.status}, ${gqlRows.length} rows`);
-const hook = await fn('stripe-webhook', undefined, { type: 'customer.subscription.updated', data: { object: { customer: 'cus_x', status: 'active' } } });
-const hook2 = await fn('stripe-webhook', undefined, { type: 'checkout.session.completed' }, { headers: { 'stripe-signature': 't=1,v1=deadbeef' } });
-// 503 = Stripe not set up yet (nothing processed); 400 = bad signature once it is.
-check('API5', 'forged Stripe webhooks refused', [400, 503].includes(hook.status) && [400, 503].includes(hook2.status), `no signature ${hook.status}, fake signature ${hook2.status}`);
+const forged = { event_type: 'subscription.updated', data: { customer_id: 'ctm_x', status: 'active' } };
+const hook = await fn('paddle-webhook', undefined, forged);
+const hook2 = await fn('paddle-webhook', undefined, forged, { headers: { 'paddle-signature': `ts=${Math.floor(Date.now() / 1000)};h1=${'de'.repeat(32)}` } });
+// 503 = Paddle not set up yet (nothing processed); 400 = bad signature once it is.
+check('API5', 'forged Paddle webhooks refused', [400, 503].includes(hook.status) && [400, 503].includes(hook2.status), `no signature ${hook.status}, fake signature ${hook2.status}`);
 const portal = await fn('billing', A.token, { action: 'portal', customer: 'cus_someone_else', user_id: B.id });
-check('API5', 'billing ignores another user\'s customer or id', portal.status !== 200 || !/stripe\.com/.test(portal.text), `status ${portal.status} ${portal.json?.error ?? ''}`);
+check('API5', 'billing ignores another user\'s customer or id', portal.status !== 200 || !/paddle\.com/.test(portal.text), `status ${portal.status} ${portal.json?.error ?? ''}`);
 
 // ---------- API6/API7: business flow abuse, SSRF ----------
 const cases = [

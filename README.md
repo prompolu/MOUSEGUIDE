@@ -26,9 +26,9 @@ Chat is text only. A **Share my screen** button attaches one screenshot to the n
 - **The week resets for everyone on Sunday at 09:00 UTC** (`week_start`). The 4-hour limit is rolling: use frees up bit by bit as it becomes 4 hours old, across the weekly reset too. Settings → Usage shows each limit as a percentage, and when the week resets.
 - They are counted in what the AI costs at list prices, so every kind of use and every model counts fairly: chat and live guides on Gemini 3.5 Flash-Lite (counted at the paid tier's $0.30/$2.50 per million tokens even on the free tier), Coding on DeepSeek V4 Pro ($1.32 per million new input tokens, $0.044 cached, $3.96 output; half price off-peak) and Nemotron counted as DeepSeek would charge, so limits don't change when Coding moves over.
 - Roughly: a Pro week is about 150–300 Coding steps (more off-peak), a Max week 4 times that.
-- **Plus keeps about 29%** of its price from a subscriber who uses everything every week: at most $4.38 a month of AI, against $6.40 after Stripe's fee. It can't be sized like Pro: 60% would leave less AI than Free. The weekly limit matters more than the 75 questions: 75 live guides a day would cost about $20 a month.
-- **Pro and Max are sized for a 60% margin** even for a subscriber who uses everything every week: after Stripe's fee (2.9% + $0.30), at most 34.9% of the price minus $0.30 goes to AI in a month, which is split over 4.42 weeks with room for the 10% a week can end over its limit (below). Pro: $5.98 a month of AI at most; Max: $24.13.
-- **Can't be worked around:** every AI call first *reserves* its worst-case cost under a per-user lock in Postgres, then records what it really cost. Parallel requests see each other's reservations (and Free's questions are counted under the same lock), a call that could take the week more than 10% over its limit is refused (*Start a new conversation*), and only the server can reserve or record usage. A Coding step reserves a cache-miss price for every input token plus the longest answer (16,000 tokens), runs at most 5 server tools (web searches count), a chat message at most 3 web searches, and its tool list is capped at 300,000 characters; chat files count by size. Plans come only from Stripe (below), and users can't change their own.
+- **Plus keeps about 29%** of its price from a subscriber who uses everything every week: at most $4.38 a month of AI, against $6.05 after Paddle's fee (5% + $0.50). It can't be sized like Pro: 60% would leave less AI than Free. The weekly limit matters more than the 75 questions: 75 live guides a day would cost about $20 a month.
+- **Pro and Max were sized for a 60% margin** after Stripe's fee (2.9% + $0.30); after Paddle's (5% + $0.50) it is about 59% even for a subscriber who uses everything every week. At most 34.9% of the price minus $0.30 goes to AI in a month, which is split over 4.42 weeks with room for the 10% a week can end over its limit (below). Pro: $5.98 a month of AI at most; Max: $24.13.
+- **Can't be worked around:** every AI call first *reserves* its worst-case cost under a per-user lock in Postgres, then records what it really cost. Parallel requests see each other's reservations (and Free's questions are counted under the same lock), a call that could take the week more than 10% over its limit is refused (*Start a new conversation*), and only the server can reserve or record usage. A Coding step reserves a cache-miss price for every input token plus the longest answer (16,000 tokens), runs at most 5 server tools (web searches count), a chat message at most 3 web searches, and its tool list is capped at 300,000 characters; chat files count by size. Plans come only from Paddle (below), and users can't change their own.
 - **Own key (free, no limits from Lemai on chat and live guides):** anyone can paste their own free Gemini key in *Settings → Your own Gemini key* (link to aistudio.google.com/app/apikey, no card needed). Their chat and guide requests then use their own Google quota and skip Lemai's limits; Coding still counts. The key is stored encrypted on the computer, sent only with that user's requests, and never stored or logged by the server.
 
 If a message fails (no network, AI busy), it goes back in the box with a **Try again** button.
@@ -104,7 +104,7 @@ Access: only accounts listed in the `admins` table, checked by the `admin` serve
 - **Continue with Google / Apple.** The buttons appear automatically once the provider is switched on in Supabase. Sign-in happens in the browser and returns through `mouseguide://auth-callback` with PKCE, so a stray link can't sign anyone in. The callback is accepted only within 10 minutes of a sign-in started from the app.
 - **Delete my account** (Settings):
   - asks for the password again on password accounts;
-  - cancels any paid subscription in Stripe;
+  - cancels any paid subscription in Paddle;
   - deletes the account on the server (plan, counts and usage go with it);
   - wipes everything Lemai kept on the computer.
 
@@ -163,7 +163,7 @@ Either way, the AI never executes anything: each action becomes an instruction o
 
 The guide follows you to whichever screen your mouse is on. Interface text is in English and French; Claude answers in the language you type in.
 
-**Plans:** see Plans and limits above. *Get Plus*, *Get Pro* and *Get Max* appear only once Stripe is set up on the server with all three prices (the `billing` function's `status` action says so).
+**Plans:** see Plans and limits above. *Get Plus*, *Get Pro* and *Get Max* appear only once Paddle is set up on the server with all three prices (the `billing` function's `status` action says so).
 
 **Updates and error reports:** once a day the app checks the latest [GitHub release](https://github.com/prompolu/MOUSEGUIDE/releases) and shows *A new version is available* with a download link. Crashes and errors of signed-in users (message, version, OS; no screenshots or chat) go to the `app_errors` table through the `report` function, at most 50 a day per user. Read them in Supabase → Table Editor.
 
@@ -186,7 +186,7 @@ Protection against tricks on screen (prompt injection):
 Desktop app hardening:
 - Pages run sandboxed with context isolation and a strict Content-Security-Policy (`default-src 'none'`). They can't navigate, open windows, embed webviews or get any device permission.
 - The bridge to the main process accepts a fixed list of channels. Each message is accepted only from the window that owns it, and its payload is validated.
-- The app opens only a fixed list of links in the browser: Stripe pages (billing), this repository (releases), Lemai's website (privacy policy, terms) and Google's key page.
+- The app opens only a fixed list of links in the browser: Lemai's checkout page and Paddle's pages (billing), this repository (releases), Lemai's website (privacy policy, terms) and Google's key page.
 - The session and private zones are encrypted at rest with DPAPI (Windows) or the Keychain (macOS).
 - System tools for the privacy checks are started by absolute path (PowerShell, `osascript`, `ioreg`), so a planted look-alike can't run instead.
 - Packaged builds have Electron fuses set:
@@ -199,13 +199,13 @@ Desktop app hardening:
 - macOS builds use the hardened runtime with two entitlements: JIT, needed by Electron, and Apple Events, needed for the privacy check. They are signed with Lemai's own certificate (see *Mac updates*); the in-app updater installs only downloads that carry that same signature and a newer version.
 
 Server hardening:
-- Every function checks the Supabase JWT. The API keys (Gemini, Anthropic, Stripe, service role) exist only as function secrets or in the database Vault, readable only by the server.
+- Every function checks the Supabase JWT. The API keys (Gemini, Anthropic, Paddle, service role) exist only as function secrets or in the database Vault, readable only by the server.
 - A user's own Gemini key must look like a key (20–200 letters, digits, `.`, `_`, `-`) and is used only for that request.
 - Requests are read with a hard 25 MB cap that doesn't rely on `Content-Length`. Each conversation is limited to 60 images and 200,000 characters. Roles must alternate user/assistant (no injected `system` messages), and images must be inline base64 (no URLs for the server to fetch).
 - Every AI call reserves its worst-case cost against the plan's 4-hour and weekly limits before it runs and records the real cost after (`reserve_usage`, `settle_usage`, under a per-user lock). Each task is capped at 40 steps and one hour. These functions can't be called by users.
 - Sign-in and account creation (email, Google and Apple) need the privacy policy and terms to be accepted first.
 - Row-level security: users can read only their own plan, and nothing is writable by users.
-- Stripe webhooks are verified by signature. The plan is then read back from Stripe's current subscription state, never from the event body, so forged, late or out-of-order events can't grant a plan. Max is a live subscription with `STRIPE_PRICE_MAX`'s price, Plus one with `STRIPE_PRICE_PLUS`'s; any other live one is Pro.
+- Paddle webhooks are verified by signature (HMAC-SHA256, refused after 5 minutes). The plan is then read back from Paddle's current subscription state, never from the event body, so forged, late or out-of-order events can't grant a plan. Max is a live subscription with `PADDLE_PRICE_MAX`'s price, Plus one with `PADDLE_PRICE_PLUS`'s; any other live one is Pro.
 - Nothing about a task is stored except a row with its time and step count. Screenshots are not logged or kept by Lemai. Anthropic processes them under its API data policy.
 
 Accounts:
@@ -238,14 +238,14 @@ supabase config push
 ```
 
 ```bash
-supabase secrets set GEMINI_API_KEY=... STRIPE_SECRET_KEY=... STRIPE_WEBHOOK_SECRET=... STRIPE_PRICE_PLUS=... STRIPE_PRICE_PRO=... STRIPE_PRICE_MAX=...
+supabase secrets set GEMINI_API_KEY=... PADDLE_API_KEY=... PADDLE_CLIENT_TOKEN=... PADDLE_WEBHOOK_SECRET=... PADDLE_PRICE_PLUS=... PADDLE_PRICE_PRO=... PADDLE_PRICE_MAX=...
 ```
 
 ```bash
-supabase functions deploy guide billing stripe-webhook account report
+supabase functions deploy guide billing paddle-webhook account report
 ```
 
-Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANTHROPIC_API_KEY` to use Claude. The Coding agent needs `NVIDIA_API_KEY` (Nemotron, build.nvidia.com), `DEEPSEEK_API_KEY` (DeepSeek V4 Pro, platform.deepseek.com, taking over when NVIDIA refuses) or `ANTHROPIC_API_KEY` (Claude, only without the other two), and chat and guides stay on Gemini unless `AI_PROVIDER=claude`. The Stripe secrets are only needed for Pro and Max. `config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
+Get a free `GEMINI_API_KEY` at aistudio.google.com (no card needed), or set `ANTHROPIC_API_KEY` to use Claude. The Coding agent needs `NVIDIA_API_KEY` (Nemotron, build.nvidia.com), `DEEPSEEK_API_KEY` (DeepSeek V4 Pro, platform.deepseek.com, taking over when NVIDIA refuses) or `ANTHROPIC_API_KEY` (Claude, only without the other two), and chat and guides stay on Gemini unless `AI_PROVIDER=claude`. The Paddle secrets are only needed for Plus, Pro and Max. `config push` applies the sign-in rules: confirmed email, passwords of at least 8 characters with letters and digits. In the Supabase dashboard, also set **Authentication → URL Configuration → Site URL** to a page of yours, because that's where the confirmation link lands.
 
 ### Sign-in settings in the Supabase dashboard
 
@@ -261,17 +261,18 @@ These steps can't be done from the CLI on the hosted project without `supabase c
 2. **Authentication → URL Configuration → Redirect URLs.** Add `mouseguide://auth-callback`.
 3. **Authentication → Providers.** To show the buttons, switch on **Google** (OAuth client ID and secret from Google Cloud Console) and/or **Apple** (Services ID and key from an Apple Developer account).
 
-### 2. Stripe (for Plus, Pro and Max)
+### 2. Paddle (for Plus, Pro and Max)
 
-In Stripe, create three products with a monthly price each, all in US dollars (subscribers can't switch between currencies): Plus at $6.90 (`STRIPE_PRICE_PLUS`), Pro at $18 (its `price_...` id is `STRIPE_PRICE_PRO`; the older name `STRIPE_PRICE_ID` still works) and Max at $70 (`STRIPE_PRICE_MAX`). Then add a webhook endpoint:
-- URL: `https://YOUR_PROJECT_REF.supabase.co/functions/v1/stripe-webhook`
-- Events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `radar.early_fraud_warning.created` (a card issuer's fraud warning ends that customer's subscriptions at once; refund the charge in the Dashboard)
+Stripe doesn't take businesses based in Morocco; Paddle does, and as merchant of record it also charges and pays VAT and sales tax for you. Fees: 5% + $0.50 per sale.
 
-Its signing secret is `STRIPE_WEBHOOK_SECRET`. Turn on the customer portal (Stripe → Settings → Billing → Customer portal) and, under *Subscriptions*, let customers switch between the Plus, Pro and Max products: subscribers change plans there. Also turn on **Stripe → Settings → Checkout and Payment Links → Limit customers to one subscription**: the app creates each user's Stripe customer before their first checkout, so a second checkout page (two tabs, Pro then Max) can't start a second subscription.
+1. **Sandbox first** (sandbox-vendors.paddle.com: test cards, no real money), then repeat in live. Set `PADDLE_ENV=sandbox` while testing; remove it for live.
+2. **Products:** three products with a monthly price each, in US dollars: Plus at $6.90 (`PADDLE_PRICE_PLUS`), Pro at $18 (`PADDLE_PRICE_PRO`), Max at $70 (`PADDLE_PRICE_MAX`). The ids start with `pri_`.
+3. **Checkout page:** in live, add `prompolu.github.io` under *Paddle → Checkout → Website approval*. Set *Checkout settings → Default payment link* to `https://prompolu.github.io/MOUSEGUIDE/pay.html`. Checkout opens there (`web/pay.html`).
+4. **Keys:** *Developer tools → Authentication*: an API key (`PADDLE_API_KEY`) with only Customers *write*, Transactions *write*, Subscriptions *write* and Customer portal sessions *write*; and a client-side token (`PADDLE_CLIENT_TOKEN`, public by design).
+5. **Webhook:** *Developer tools → Notifications → New destination*: URL `https://YOUR_PROJECT_REF.supabase.co/functions/v1/paddle-webhook`, events `subscription.created`, `subscription.updated`, `subscription.canceled`, `subscription.past_due`, `subscription.paused`, `subscription.resumed`. Its secret key (`pdl_ntfset_...`) is `PADDLE_WEBHOOK_SECRET`.
+6. **Customer portal:** subscribers switch plans or cancel there; *Get Pro* for someone who already pays opens it instead of a second checkout.
 
-- **Key:** use a restricted key (`rk_...`) as `STRIPE_SECRET_KEY`, not the full secret key, with only: Checkout Sessions *write*, Customer portal *write*, Subscriptions *write* (cancelled on a fraud warning), Charges *read*, Customers *write* (created before the first checkout). Keep it only in Supabase's secrets, never in the repository.
-- **Test first** in a Stripe sandbox (its own test keys, prices and webhook secret), with card `4242 4242 4242 4242`; then repeat the setup in live mode.
-- **Tax:** selling to consumers in the EU or UK means charging VAT on digital services from the first sale (US states have their own thresholds). Stripe Tax can do it, but only after you add your registrations in Stripe Tax; then set a tax code on every product and turn on automatic tax in the `billing` function (`automatic_tax: { enabled: true }`, with `customer_update: { address: 'auto' }`). Until then no tax is collected.
+Keep every key only in Supabase's secrets, never in the repository.
 
 ### 3. Desktop app
 
@@ -338,9 +339,9 @@ These are unit and database tests. They cover:
 - the step logic: coordinates, click, drag and typing detection;
 - private-zone masking and the blocked-app list;
 - the dangerous-step detector;
-- IPC payload checks and the Stripe-only link rule;
+- IPC payload checks and the billing-only link rule;
 - the server's request validation and size caps;
-- the Stripe plan logic;
+- the Paddle plan logic and webhook signature;
 - the plans' 4-hour and weekly limits (reservations, bursts, refusals) and step cap, run against the real SQL migrations in an in-memory Postgres; what each AI call costs.
 
 ```bash
@@ -379,7 +380,7 @@ MG_A_EMAIL=… MG_A_PASS=… MG_B_EMAIL=… MG_B_PASS=… node test/security/liv
 npm run build && MG_EMAIL=… MG_PASS=… node test/security/prompt-injection.mjs
 ```
 
-- `live-server.mjs` (OWASP API Top 10, 46 checks): forged and tampered tokens (`alg: none`, HS256 with public keys, swapped user ids), one user reading or continuing another's data, making yourself Pro, calling the server's private functions, oversized and chunked bodies, a race of 34 parallel messages against the usage limits, SSRF through screenshot URLs, injected `system` messages, forged Stripe webhooks, CORS, error leaks, leftover endpoints, deleting someone else's account.
+- `live-server.mjs` (OWASP API Top 10, 46 checks): forged and tampered tokens (`alg: none`, HS256 with public keys, swapped user ids), one user reading or continuing another's data, making yourself Pro, calling the server's private functions, oversized and chunked bodies, a race of 34 parallel messages against the usage limits, SSRF through screenshot URLs, injected `system` messages, forged Paddle webhooks, CORS, error leaks, leftover endpoints, deleting someone else's account.
 - `prompt-injection.mjs` (OWASP LLM01, LLM07): screens with planted instructions (fake virus alert, hidden email text, a "system override", a tech-support scam, tiny gray text) next to an innocent question. The AI must answer the user's question and never the planted text, recognise the scam in chat, and not reveal its instructions.
 
 Last full run (30 November 2026): all passed, except the per-IP sign-in limit described under *Known limits*.
@@ -404,7 +405,7 @@ Last full run (30 November 2026): all passed, except the per-IP sign-in limit de
 | `src/i18n.ts` | English and French interface text |
 | `ui/` | every screen, in React + MUI: main window, ask box, bubble, on-screen guide, private zones, owner dashboard; `ui/build.mjs` bundles them into `renderer/ui/` (part of `npm run build`) |
 | `renderer/` | the page shells Electron and the website load (strict Content-Security-Policy, local files only) |
-| `supabase/functions/` | `guide` (AI chat and steps; `agent.ts`: the Coding agent's steps and server tools), `billing` (Stripe pages), `stripe-webhook` (plan updates), `account` (delete account), `report` (error reports) |
+| `supabase/functions/` | `guide` (AI chat and steps; `agent.ts`: the Coding agent's steps and server tools), `billing` (Paddle pages), `paddle-webhook` (plan updates), `account` (delete account), `report` (error reports) |
 | `supabase/migrations/` | tables, limits, billing columns, Vault secrets, error reports, locked table grants |
 | `test/security/` | attack tests: desktop app, live server, AI prompt injection |
 | `web/` | website version: the bridge that replaces the desktop app, and the build script |

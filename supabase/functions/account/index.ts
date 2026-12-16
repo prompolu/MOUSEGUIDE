@@ -1,13 +1,12 @@
-// Deletes the signed-in user's account: cancels any Stripe subscription first, then removes the user.
+// Deletes the signed-in user's account: cancels any Paddle subscription first, then removes the user.
 // Their plan, profile, usage and counts go with them (foreign keys cascade); the profile photo is removed first.
-import Stripe from 'npm:stripe@23.2.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { withCors } from '../_shared/cors.ts';
-import { cancelSubscriptions } from '../_shared/stripe.ts';
+import { cancelSubscriptions, paddleApi } from '../_shared/paddle.ts';
 import { json } from '../_shared/http.ts';
 
-const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
-const stripe = stripeKey ? new Stripe(stripeKey) : null;
+const key = Deno.env.get('PADDLE_API_KEY');
+const api = key ? paddleApi(key, Deno.env.get('PADDLE_ENV') === 'sandbox') : null;
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 Deno.serve(withCors(async (req) => {
@@ -19,14 +18,14 @@ Deno.serve(withCors(async (req) => {
   const { action } = await req.json().catch(() => ({}));
   if (action !== 'delete') return json({ error: 'bad_action' }, 400);
 
-  const { data: profile, error: readError } = await admin.from('profiles').select('stripe_customer_id').eq('id', user.id).maybeSingle();
+  const { data: profile, error: readError } = await admin.from('profiles').select('paddle_customer_id').eq('id', user.id).maybeSingle();
   // Unread profile = unknown subscription: deleting now could leave the card being charged with no account.
   if (readError) { console.error('read profile', readError.message); return json({ error: 'server' }, 500); }
-  const customer = profile?.stripe_customer_id as string | undefined;
+  const customer = profile?.paddle_customer_id as string | undefined;
   if (customer) {
-    if (!stripe) return json({ error: 'billing_not_configured' }, 503); // never leave a paid subscription running
+    if (!api) return json({ error: 'billing_not_configured' }, 503); // never leave a paid subscription running
     try {
-      await cancelSubscriptions(stripe, customer);
+      await cancelSubscriptions(api, customer);
     } catch (e) {
       console.error('cancel subscription', (e as Error).message);
       return json({ error: 'server' }, 502);

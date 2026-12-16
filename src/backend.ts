@@ -116,7 +116,7 @@ export const step = async (taskId: string | null, messages: unknown[], targets: 
 export const locate = async (taskId: string, target: string, goal: string, image: string) =>
   (await call<{ point: { x: number; y: number } | null }>('guide', await withOwnKey({ mode: 'locate', task_id: taskId, target, goal, image }))).point;
 
-// Stripe page to subscribe (free users) or manage the subscription (pro users).
+// Paddle page to subscribe (free users) or manage the subscription (pro users).
 export const billingUrl = async (action: 'checkout' | 'portal', plan?: 'plus' | 'pro' | 'max') => (await call<{ url: string }>('billing', { action, plan })).url;
 
 export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task: string; steps: string[]; text: string }
@@ -230,7 +230,7 @@ export async function deleteAccount(password: string): Promise<'ok' | 'wrong_pas
 }
 
 
-// Whether "Upgrade to Pro" can work yet (Stripe set up on the server).
+// Whether "Upgrade to Pro" can work yet (Paddle set up on the server).
 export async function billingEnabled(): Promise<boolean> {
   try { return (await call<{ enabled: boolean }>('billing', { action: 'status' })).enabled === true; } catch { return false; }
 }

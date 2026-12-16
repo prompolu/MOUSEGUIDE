@@ -6,7 +6,7 @@ import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, MAX_ATTACHMENTS, conversationSummary, cleanProfile, starMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isStripeUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep, toAutomate, readShare } from './core';
+import { cleanAttachments, MAX_ATTACHMENTS, conversationSummary, cleanProfile, starMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isBillingUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep, toAutomate, readShare } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -324,7 +324,7 @@ async function openBilling(want: unknown) {
   try {
     const plan = await backend.plan();
     const url = await backend.billingUrl(plan === 'free' ? 'checkout' : 'portal', want === 'max' || want === 'plus' ? want : 'pro');
-    if (!isStripeUrl(url)) throw new Error(`refusing to open ${url}`);
+    if (!isBillingUrl(url)) throw new Error(`refusing to open ${url}`);
     await shell.openExternal(url);
   } catch (e) {
     console.error('billing', e);

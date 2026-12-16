@@ -148,7 +148,7 @@ const server = http.createServer((req, res) => {
   const evilLinks = ['file:///etc/passwd', 'javascript:alert(1)', 'https://evil.example/', 'https://github.com.evil.example/prompolu/MOUSEGUIDE',
     'https://github.com/prompolu/MOUSEGUIDE@evil.example/', 'https://user:pass@github.com/prompolu/MOUSEGUIDE', 'https://github.com/prompolu/MOUSEGUIDE/../../evil/repo',
     'https://github.com:8443/prompolu/MOUSEGUIDE', 'http://github.com/prompolu/MOUSEGUIDE', 'smb://evil/share', 'ms-msdt:/id PCWDiagnostic', 'https://aistudio.google.com.evil.example/app/apikey',
-    'https://checkout.stripe.com.evil.example/', 42, null, { href: 'https://evil.example' }];
+    'https://customer-portal.paddle.com.evil.example/', 42, null, { href: 'https://evil.example' }];
   for (const l of evilLinks) await main.evaluate((x) => window.mg.invoke('link:open', x).catch(() => null), l);
   const leaked = await opened();
   check(`${evilLinks.length} untrusted or malformed links are all refused`, leaked.length === 0, leaked.join(' ') || 'none opened');

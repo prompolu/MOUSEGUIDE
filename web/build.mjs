@@ -125,9 +125,9 @@ for (const [file, dir, title, description] of DOCS) {
 // The templates are in English; fr.json and ar.json hold every one of their texts, and the build stops if one is missing.
 // The Arabic page shows the demo in French, as computers in Morocco do.
 const LANGS = {
-  fr: { at: '', locale: 'fr_MA', name: 'Français', about: 'a-propos', more: 'Autres pages', groups: [['ia/', 'Ce que Lemai fait pour vous'], ['guides/', 'Guides']] },
-  ar: { at: 'ar/', locale: 'ar_MA', name: 'العربية', about: 'a-propos', more: 'صفحات أخرى', groups: [['ar/', 'صفحات بالعربية'], ['guides/', 'أدلة بالفرنسية']] },
-  en: { at: 'en/', locale: 'en_US', name: 'English', about: 'en/about', more: 'More pages', groups: [['ia/', 'What Lemai does for you (in French)'], ['guides/', 'Guides (in French)']] },
+  fr: { at: '', locale: 'fr_MA', name: 'Français', about: 'a-propos', more: 'Autres pages', also: 'Aussi en :', groups: [['ia/', 'Ce que Lemai fait pour vous'], ['aide/', 'Tutoriels'], ['guides/', 'Guides']] },
+  ar: { at: 'ar/', locale: 'ar_MA', name: 'العربية', about: 'a-propos', more: 'صفحات أخرى', also: 'متوفرة أيضاً بـ:', groups: [['ar/', 'صفحات بالعربية'], ['guides/', 'أدلة بالفرنسية']] },
+  en: { at: 'en/', locale: 'en_US', name: 'English', about: 'en/about', more: 'More pages', also: 'Also in:', groups: [['en/', 'In English'], ['ia/', 'What Lemai does for you (in French)'], ['guides/', 'Guides (in French)']] },
 };
 const langOf = (dir) => (dir.startsWith('ar/') ? 'ar' : dir.startsWith('en/') || dir === 'privacy' || dir === 'terms' ? 'en' : 'fr');
 const FR = JSON.parse(read('web/home/fr.json')), AR = JSON.parse(read('web/home/ar.json'));
@@ -180,8 +180,13 @@ for (const p of pages) {
     { '@type': 'BreadcrumbList', itemListElement: [['Lemai', SITE], [p.h1, url]].map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) },
     ...(qa.length ? [{ '@type': 'FAQPage', inLanguage: lang, mainEntity: qa }] : []),
   ] };
-  const body = lang === 'ar' ? p.body.replace('\n## Questions\n', '\n## أسئلة شائعة\n') : p.body;
-  page('doc', lang, `${p.dir}/`, { title: attr(p.title), description: attr(p.description), md: `${SITE}${p.dir}.md`, body: md(body, up), ld: ldTag(graph) });
+  // Translations of one page share a "same:" key: they link to each other, for readers and as hreflang for search.
+  const twins = p.same ? pages.filter((q) => q.same === p.same) : [];
+  if (twins.length && !twins.some((q) => langOf(q.dir) === 'fr')) throw new Error(`${p.dir}: same: ${p.same} has no French page`);
+  const versions = twins.length ? Object.fromEntries(twins.map((q) => [langOf(q.dir), `${q.dir}/`])) : undefined;
+  let body = lang === 'ar' ? p.body.replace('\n## Questions\n', '\n## أسئلة شائعة\n') : p.body;
+  if (twins.length > 1) body = body.replace(/^# .+$/m, (h) => `${h}\n\n*${LANGS[lang].also} ${twins.filter((q) => q !== p).map((q) => `[${LANGS[langOf(q.dir)].name}](/${q.dir}/)`).join(' · ')}*`);
+  page('doc', lang, `${p.dir}/`, { versions, title: attr(p.title), description: attr(p.description), md: `${SITE}${p.dir}.md`, body: md(body, up), ld: ldTag(graph) });
   writeFileSync(`${out}${p.dir}.md`, absolute(body)); // the same page as plain Markdown, for AI tools
 }
 const each = (f) => Object.fromEntries(Object.entries(LANGS).map(([l, o]) => [l, f(o.at)]));
@@ -216,7 +221,7 @@ copyFileSync(`${root}node_modules/@supabase/supabase-js/dist/umd/supabase.js`, `
 cpSync(`${root}renderer/ui`, `${out}ui`, { recursive: true, filter: (f) => !/[/\\](ask|bubble|overlay|zones)\.(js|css)$/.test(f) });
 for (const f of ['bridge.js', 'pdf.js']) copyFileSync(`${root}web/${f}`, out + f);
 for (const f of ['apple-touch-icon.png', 'email-header.jpg']) copyFileSync(`${root}web/${f}`, out + f); // the second: supabase/templates
-for (const f of ['connected.html', 'connected.js']) copyFileSync(`${root}web/${f}`, out + f); // where Google sends people back // iPhone "Add to Home Screen" ignores SVG icons
+for (const f of ['connected.html', 'connected.js', 'pay.html', 'pay.js']) copyFileSync(`${root}web/${f}`, out + f); // where Google sends people back // iPhone "Add to Home Screen" ignores SVG icons
 copyFileSync(`${root}build/icon.svg`, `${out}icon.svg`); // the star, as on the app's own icon
 writeFileSync(`${out}.nojekyll`, '');
 

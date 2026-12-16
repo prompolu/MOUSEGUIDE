@@ -1,48 +1,79 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planChange, planFor } from '../supabase/functions/stripe-webhook/plan.ts';
+import { createHmac } from 'node:crypto';
+import { customerOf, planFor } from '../supabase/functions/paddle-webhook/plan.ts';
+import { cancelSubscriptions, customerFor, paddleApi, verifySignature } from '../supabase/functions/_shared/paddle.ts';
 
-const ev = (type: string, object: object) => ({ type, data: { object } });
-
-test('checkout links the customer to the user who started it', () => {
-  assert.deepEqual(
-    planChange(ev('checkout.session.completed', { mode: 'subscription', client_reference_id: 'u1', customer: 'cus_1' })),
-    { by: 'user', userId: 'u1', customerId: 'cus_1' },
-  );
-  assert.equal(planChange(ev('checkout.session.completed', { mode: 'payment', client_reference_id: 'u1', customer: 'cus_1' })), null);
-  assert.equal(planChange(ev('checkout.session.completed', { mode: 'subscription', customer: 'cus_1' })), null);
-});
-
-test('subscription events trigger a re-check; others are ignored', () => {
-  assert.deepEqual(planChange(ev('customer.subscription.deleted', { customer: 'cus_1' })), { by: 'customer', customerId: 'cus_1' });
-  assert.equal(planChange(ev('invoice.paid', { customer: 'cus_1' })), null);
-  assert.deepEqual(planChange(ev('radar.early_fraud_warning.created', { charge: 'ch_1' })), { by: 'fraud', chargeId: 'ch_1' });
-  assert.equal(planChange(ev('radar.early_fraud_warning.created', {})), null);
+test('any subscription event re-checks its customer; others are ignored', () => {
+  assert.equal(customerOf({ event_type: 'subscription.updated', data: { customer_id: 'ctm_1' } }), 'ctm_1');
+  assert.equal(customerOf({ event_type: 'subscription.canceled', data: { customer_id: 'ctm_1' } }), 'ctm_1');
+  assert.equal(customerOf({ event_type: 'transaction.completed', data: { customer_id: 'ctm_1' } }), null);
+  assert.equal(customerOf({ event_type: 'subscription.updated', data: {} }), null);
+  assert.equal(customerOf({ event_type: 'subscription.updated', data: { customer_id: 'ctm_1&status=active' } }), null);
+  assert.equal(customerOf(null), null);
 });
 
 test('plan comes from the current subscription statuses', () => {
-  const sub = (status: string, price = 'price_pro') => ({ status, prices: [price] });
-  assert.equal(planFor([sub('canceled'), sub('active')], 'price_max'), 'pro');
-  assert.equal(planFor([sub('past_due')], 'price_max'), 'pro');
-  assert.equal(planFor([sub('canceled'), sub('incomplete_expired')], 'price_max'), 'free');
-  assert.equal(planFor([], 'price_max'), 'free');
-  assert.equal(planFor([sub('active', 'price_max')], 'price_max'), 'max');
-  assert.equal(planFor([sub('canceled', 'price_max'), sub('active')], 'price_max'), 'pro'); // moved down from Max
-  assert.equal(planFor([sub('active', 'price_max')]), 'pro'); // Max not set up: no Max
-  assert.equal(planFor([sub('active', 'price_plus')], 'price_max', 'price_plus'), 'plus');
-  assert.equal(planFor([sub('canceled'), sub('past_due', 'price_plus')], 'price_max', 'price_plus'), 'plus'); // moved down from Pro
-  assert.equal(planFor([sub('active', 'price_plus'), sub('active')], 'price_max', 'price_plus'), 'pro'); // the bigger one counts
-  assert.equal(planFor([sub('canceled', 'price_plus')], 'price_max', 'price_plus'), 'free');
+  const sub = (status: string, price = 'pri_pro') => ({ status, prices: [price] });
+  assert.equal(planFor([sub('canceled'), sub('active')], 'pri_max'), 'pro');
+  assert.equal(planFor([sub('past_due')], 'pri_max'), 'pro');
+  assert.equal(planFor([sub('canceled'), sub('paused')], 'pri_max'), 'free');
+  assert.equal(planFor([], 'pri_max'), 'free');
+  assert.equal(planFor([sub('active', 'pri_max')], 'pri_max'), 'max');
+  assert.equal(planFor([sub('canceled', 'pri_max'), sub('active')], 'pri_max'), 'pro'); // moved down from Max
+  assert.equal(planFor([sub('active', 'pri_max')]), 'pro'); // Max not set up: no Max
+  assert.equal(planFor([sub('active', 'pri_plus')], 'pri_max', 'pri_plus'), 'plus');
+  assert.equal(planFor([sub('canceled'), sub('past_due', 'pri_plus')], 'pri_max', 'pri_plus'), 'plus'); // moved down from Pro
+  assert.equal(planFor([sub('active', 'pri_plus'), sub('active')], 'pri_max', 'pri_plus'), 'pro'); // the bigger one counts
+  assert.equal(planFor([sub('canceled', 'pri_plus')], 'pri_max', 'pri_plus'), 'free');
 });
 
-test('a fraud warning or account deletion ends every subscription that has not ended, past_due included', async () => {
-  const { cancelSubscriptions } = await import('../supabase/functions/_shared/stripe.ts');
-  const cancelled: string[] = [];
-  const subs = [['s1', 'active'], ['s2', 'past_due'], ['s3', 'trialing'], ['s4', 'unpaid'], ['s5', 'canceled'], ['s6', 'incomplete_expired']].map(([id, status]) => ({ id, status }));
-  const stripe = { subscriptions: {
-    list: async (p: { customer: string; status: string }) => { assert.deepEqual([p.customer, p.status], ['cus_1', 'all']); return { data: subs }; },
-    cancel: async (id: string) => { cancelled.push(id); },
-  } };
-  assert.equal(await cancelSubscriptions(stripe, 'cus_1'), 4);
-  assert.deepEqual(cancelled, ['s1', 's2', 's3', 's4']);
+const sign = (body: string, ts: number, secret = 'pdl_ntfset_secret') => `ts=${ts};h1=${createHmac('sha256', secret).update(`${ts}:${body}`).digest('hex')}`;
+
+test('the webhook signature must match the body, the secret and a recent time', async () => {
+  const body = '{"event_type":"subscription.updated"}', now = 1_800_000_000;
+  assert.equal(await verifySignature(body, sign(body, now), 'pdl_ntfset_secret', now), true);
+  assert.equal(await verifySignature(body, `ts=${now};h1=${'0'.repeat(64)};${sign(body, now).split(';')[1]}`, 'pdl_ntfset_secret', now), true); // secret being rotated
+  assert.equal(await verifySignature(body + ' ', sign(body, now), 'pdl_ntfset_secret', now), false);
+  assert.equal(await verifySignature(body, sign(body, now, 'other'), 'pdl_ntfset_secret', now), false);
+  assert.equal(await verifySignature(body, sign(body, now - 301), 'pdl_ntfset_secret', now), false); // replayed later
+  assert.equal(await verifySignature(body, sign(body, now), '', now), false);
+  for (const h of ['', 'ts=1', `h1=${'a'.repeat(64)}`, 'garbage', `ts=x;h1=${'a'.repeat(64)}`]) assert.equal(await verifySignature(body, h, 'pdl_ntfset_secret', now), false);
+});
+
+// A stand-in for Paddle's API: records each call, answers from a table.
+function fake(answers: Record<string, (body: any) => { status?: number; json: unknown }>) {
+  const calls: [string, string, unknown][] = [];
+  const fetchFn = (async (url: string, init: RequestInit) => {
+    const path = url.replace('https://sandbox-api.paddle.com', '');
+    const body = init.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push([init.method!, path, body]);
+    assert.equal((init.headers as Record<string, string>).Authorization, 'Bearer k');
+    const key = Object.keys(answers).find((k) => `${init.method} ${path}`.startsWith(k));
+    const a = key ? answers[key](body) : { status: 404, json: { error: { code: 'not_found' } } };
+    return new Response(JSON.stringify(a.json), { status: a.status ?? 200 });
+  }) as typeof fetch;
+  return { api: paddleApi('k', true, fetchFn), calls };
+}
+
+test('account deletion ends every open subscription now, past_due and paused included', async () => {
+  const { api, calls } = fake({
+    'GET /subscriptions?customer_id=ctm_1&status=active,trialing,past_due,paused': () => ({ json: { data: [{ id: 'sub_1', status: 'active' }, { id: 'sub_2', status: 'past_due' }, { id: 'sub_3', status: 'paused' }] } }),
+    'POST /subscriptions/': () => ({ json: { data: { status: 'canceled' } } }),
+  });
+  assert.equal(await cancelSubscriptions(api, 'ctm_1'), 3);
+  assert.deepEqual(calls.slice(1), ['sub_1', 'sub_2', 'sub_3'].map((id) => ['POST', `/subscriptions/${id}/cancel`, { effective_from: 'immediately' }]));
+});
+
+test('one Paddle customer per email: a second checkout finds the first', async () => {
+  const made = fake({ 'POST /customers': (b) => ({ json: { data: { id: 'ctm_new', email: b.email } } }) });
+  assert.equal(await customerFor(made.api, 'a@b.co', 'u1'), 'ctm_new');
+  assert.deepEqual(made.calls[0], ['POST', '/customers', { email: 'a@b.co', custom_data: { user_id: 'u1' } }]);
+  const again = fake({
+    'POST /customers': () => ({ status: 409, json: { error: { code: 'customer_already_exists' } } }),
+    'GET /customers?email=a%40b.co': () => ({ json: { data: [{ id: 'ctm_old' }] } }),
+  });
+  assert.equal(await customerFor(again.api, 'a@b.co', 'u1'), 'ctm_old');
+  const down = fake({ 'POST /customers': () => ({ status: 500, json: {} }) });
+  await assert.rejects(customerFor(down.api, 'a@b.co', 'u1'), /paddle 500/);
 });

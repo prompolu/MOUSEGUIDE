@@ -241,17 +241,19 @@ export function cleanZones(v: unknown): Rect[] {
     .map(({ x, y, width, height }) => ({ x, y, width, height }));
 }
 
-// Only Stripe's own pages may be opened from the app's billing menu.
-export function isStripeUrl(url: string): boolean {
+// Only billing pages may be opened from the app's billing menu: Lemai's checkout page and Paddle's own pages (the portal).
+export function isBillingUrl(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' && (u.hostname === 'stripe.com' || u.hostname.endsWith('.stripe.com'));
+    if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
+    return (u.hostname === 'prompolu.github.io' && u.pathname === '/MOUSEGUIDE/pay.html')
+      || u.hostname === 'paddle.com' || u.hostname.endsWith('.paddle.com');
   } catch { return false; }
 }
 
-// The only web pages the app opens: Stripe billing, MouseGuide's own pages on GitHub and its website, and Google's free-key page.
+// The only web pages the app opens: Paddle billing, MouseGuide's own pages on GitHub and its website, and Google's free-key page.
 export function isTrustedLink(url: string): boolean {
-  if (isStripeUrl(url)) return true;
+  if (isBillingUrl(url)) return true;
   try {
     const u = new URL(url);
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;

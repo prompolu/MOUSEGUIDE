@@ -128,14 +128,20 @@ test('cleanZones keeps only valid rectangles inside the screen', async () => {
   assert.equal(cleanZones(Array(80).fill({ x: 0, y: 0, width: 0.1, height: 0.1 })).length, 50);
 });
 
-test('isStripeUrl accepts only https Stripe pages', async () => {
-  const { isStripeUrl } = await import('../src/core.ts');
-  assert.ok(isStripeUrl('https://checkout.stripe.com/c/pay/cs_test_123'));
-  assert.ok(isStripeUrl('https://billing.stripe.com/p/session/abc'));
-  assert.ok(!isStripeUrl('http://checkout.stripe.com/x'));
-  assert.ok(!isStripeUrl('https://stripe.com.evil.example/x'));
-  assert.ok(!isStripeUrl('file:///etc/passwd'));
-  assert.ok(!isStripeUrl('not a url'));
+test('isBillingUrl accepts only Lemai\'s checkout page and https Paddle pages', async () => {
+  const { isBillingUrl } = await import('../src/core.ts');
+  assert.ok(isBillingUrl('https://prompolu.github.io/MOUSEGUIDE/pay.html?_ptxn=txn_01#token=live_x&env=production'));
+  assert.ok(isBillingUrl('https://customer-portal.paddle.com/cpl_01?action=overview&token=abc'));
+  assert.ok(isBillingUrl('https://sandbox-customer-portal.paddle.com/cpl_01'));
+  assert.ok(!isBillingUrl('https://prompolu.github.io/MOUSEGUIDE/app/'));
+  assert.ok(!isBillingUrl('https://prompolu.github.io/other/pay.html'));
+  assert.ok(!isBillingUrl('http://customer-portal.paddle.com/x'));
+  assert.ok(!isBillingUrl('https://paddle.com.evil.example/x'));
+  assert.ok(!isBillingUrl('https://evilpaddle.com/x'));
+  assert.ok(!isBillingUrl('https://user:pw@customer-portal.paddle.com/x'));
+  assert.ok(!isBillingUrl('https://checkout.stripe.com/c/pay/x'));
+  assert.ok(!isBillingUrl('file:///etc/passwd'));
+  assert.ok(!isBillingUrl('not a url'));
 });
 
 test('isShortcut accepts modifier+key accelerators only', async () => {
@@ -175,9 +181,9 @@ test('apiWindow replays how-to steps, trims long chats and starts with the user'
 });
 
 
-test('isTrustedLink allows only Stripe, MouseGuide on GitHub, its website and the Gemini key page', async () => {
+test('isTrustedLink allows only Paddle, MouseGuide on GitHub, its website and the Gemini key page', async () => {
   const { isTrustedLink } = await import('../src/core.ts');
-  assert.ok(isTrustedLink('https://checkout.stripe.com/c/pay/x'));
+  assert.ok(isTrustedLink('https://customer-portal.paddle.com/cpl_01'));
   assert.ok(isTrustedLink('https://github.com/prompolu/MOUSEGUIDE/releases/latest'));
   assert.ok(isTrustedLink('https://aistudio.google.com/app/apikey'));
   assert.ok(isTrustedLink('https://prompolu.github.io/MOUSEGUIDE/privacy/'));

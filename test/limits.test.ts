@@ -145,7 +145,7 @@ test('Plus: 75 questions a day, then refused; and never more AI than the price p
   for (let i = 0; i < 75; i++) await settle(pg, await reserve(pg, ALICE, 0, true), 1_000);
   assert.equal(await reserve(pg, ALICE, 0, true), -4);
   const week = (await pg.query<any>("select week_cost::int as k from public.plan_limits('plus')")).rows[0].k * 1.1 / 1e6;
-  assert.ok(week * 4.42 < 6.9 * 0.971 - 0.3); // the price, less Stripe's 2.9% + $0.30
+  assert.ok(week * 4.42 < 6.9 * 0.95 - 0.5); // the price, less Paddle's 5% + $0.50
 });
 
 test('the 4-hour limit stops new calls once reached, and frees up as use rolls out of the window', async () => {
