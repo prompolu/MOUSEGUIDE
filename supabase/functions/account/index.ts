@@ -5,8 +5,8 @@ import { withCors } from '../_shared/cors.ts';
 import { cancelSubscriptions, paddleApi } from '../_shared/paddle.ts';
 import { json } from '../_shared/http.ts';
 
-const key = Deno.env.get('PADDLE_API_KEY');
-const api = key ? paddleApi(key, Deno.env.get('PADDLE_ENV') === 'sandbox') : null;
+const key = Deno.env.get('PADDLE_API_KEY')?.trim();
+const api = key ? paddleApi(key, Deno.env.get('PADDLE_ENV')?.trim() === 'sandbox') : null;
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 Deno.serve(withCors(async (req) => {

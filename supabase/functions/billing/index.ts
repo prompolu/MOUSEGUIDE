@@ -4,12 +4,12 @@ import { json } from '../_shared/http.ts';
 import { withCors } from '../_shared/cors.ts';
 import { customerFor, openSubscriptions, paddleApi } from '../_shared/paddle.ts';
 
-const key = Deno.env.get('PADDLE_API_KEY');
-const sandbox = Deno.env.get('PADDLE_ENV') === 'sandbox';
-const clientToken = Deno.env.get('PADDLE_CLIENT_TOKEN'); // public by design: it only opens Paddle's checkout
+const key = Deno.env.get('PADDLE_API_KEY')?.trim();
+const sandbox = Deno.env.get('PADDLE_ENV')?.trim() === 'sandbox';
+const clientToken = Deno.env.get('PADDLE_CLIENT_TOKEN')?.trim(); // public by design: it only opens Paddle's checkout
 const api = key ? paddleApi(key, sandbox) : null; // null until the Paddle secrets are set
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-const PRICES: Record<string, string | undefined> = { plus: Deno.env.get('PADDLE_PRICE_PLUS'), pro: Deno.env.get('PADDLE_PRICE_PRO'), max: Deno.env.get('PADDLE_PRICE_MAX') };
+const PRICES: Record<string, string | undefined> = { plus: Deno.env.get('PADDLE_PRICE_PLUS')?.trim(), pro: Deno.env.get('PADDLE_PRICE_PRO')?.trim(), max: Deno.env.get('PADDLE_PRICE_MAX')?.trim() };
 // Paddle opens checkout on this page of the website (its domain must be approved in Paddle). Paddle adds ?_ptxn=.
 const PAY_PAGE = 'https://prompolu.github.io/MOUSEGUIDE/pay.html';
 
