@@ -60,7 +60,9 @@ Deno.serve(withCors(async (req) => {
     }
     return json({ error: 'bad_action' }, 400);
   } catch (e) {
-    console.error('paddle', (e as Error).message);
+    // Says which kind of key is saved (its public prefix only), so a wrong paste is easy to spot.
+    const kind = /^(pdl_(sdbx|live)_apikey_|test_|live_|pdl_ntfset_)/.exec(key ?? '')?.[0] ?? `other(len ${key?.length})`;
+    console.error('paddle', (e as Error).message, 'key kind:', kind, 'env:', sandbox ? 'sandbox' : 'production');
     return json({ error: 'server' }, 502);
   }
 }));
