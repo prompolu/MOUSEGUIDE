@@ -5,7 +5,8 @@ import { customerOf, planFor } from './plan.ts';
 import { openSubscriptions, paddleApi, verifySignature } from '../_shared/paddle.ts';
 
 const key = Deno.env.get('PADDLE_API_KEY');
-const secret = Deno.env.get('PADDLE_WEBHOOK_SECRET');
+// The dashboard kept a trailing space in the name the first time it was saved: accept either spelling.
+const secret = Deno.env.get('PADDLE_WEBHOOK_SECRET') || Deno.env.get('PADDLE_WEBHOOK_SECRET ');
 const api = key ? paddleApi(key, Deno.env.get('PADDLE_ENV') === 'sandbox') : null; // null until the Paddle secrets are set
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
