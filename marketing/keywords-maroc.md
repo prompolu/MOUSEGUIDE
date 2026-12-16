@@ -41,6 +41,21 @@
 | Excel | IA Excel | `/ia/excel/` | Existing |
 | Privacy | IA données personnelles maroc, CNDP | `/guides/ia-donnees-personnelles-maroc/` | Existing |
 
+## 2b. Tutorials in three languages (from Guidy's how-to model, written for Morocco)
+
+Guidy (124 how-to articles), Jarvis (36 "AI assistant for <app>" pages) and Alway (audience pages) have no French or Arabic pages. Each tutorial below answers in the first lines, numbers the causes or methods, has a table and a "Questions" part, then offers Lemai's live guide. The French, Arabic and English versions share a `same:` key, which links them to each other and adds hreflang.
+
+| Topic | French (`/aide/`) | Arabic (`/ar/`) | English (`/en/`) |
+|---|---|---|---|
+| Excel shows the formula | excel-affiche-formule | excel-formula | excel-showing-formula |
+| Pivot table | tableau-croise-dynamique-excel | pivot-table | pivot-table-excel |
+| Word table of contents, page numbers (PFE) | table-des-matieres-word | word-fahras | word-table-of-contents |
+| Recover an unsaved file | recuperer-fichier-non-enregistre | istirjaa-malaf | recover-unsaved-file |
+| Control Panel in Windows 11 | panneau-de-configuration-windows-11 | lawhat-attahakkum | control-panel-windows-11 |
+| Helping parents with the computer | aider-ses-parents-ordinateur | musaadat-alwalidayn | help-parents-computer |
+
+Next tutorials on the same model: publipostage Word (taught in 1st year bac sciences de gestion), RECHERCHEV/RECHERCHEX, imprimante hors ligne, capture d'écran sur PC, PDF vers Word, Teams/Zoom micro qui ne marche pas.
+
 ## 3. Next pages, in order (same pattern)
 
 1. `/ar/rissalat-tahfiz/` رسالة التحفيز (Arabic cover letter).
