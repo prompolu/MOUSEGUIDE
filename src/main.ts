@@ -332,6 +332,12 @@ async function openBilling(want: unknown) {
   }
 }
 
+// A subscriber moves to another plan in place; Paddle charges the difference to the saved card.
+async function switchBilling(want: unknown) {
+  if (want !== 'plus' && want !== 'pro' && want !== 'max') return { ok: false };
+  try { await backend.switchPlan(want); notifyMain(); return { ok: true }; } catch (e) { console.error('billing switch', e); return { ok: false }; }
+}
+
 function permissions() {
   if (!mac) return { screen: true, input: true };
   return {
@@ -653,6 +659,7 @@ ipcMain.handle('connector:disconnect', async (e) => {
 });
 ipcMain.handle('history:clear', async (e) => { if (from(e, mainWin)) { coder.stopAll(); await chat.clear(); await store.set('history', undefined); } });
 ipcMain.handle('billing:open', (e, d) => (from(e, mainWin) ? openBilling(d?.plan) : undefined));
+ipcMain.handle('billing:switch', (e, d) => (from(e, mainWin) ? switchBilling(d?.plan) : undefined));
 ipcMain.handle('zones:open', (e) => { if (from(e, mainWin)) openZones(); });
 ipcMain.handle('settings:set', (e, d) => (from(e, mainWin) && d ? setSetting(d.key, d.value) : { ok: false }));
 // Family help settings. Errors come back as { error } so the screen can say so.

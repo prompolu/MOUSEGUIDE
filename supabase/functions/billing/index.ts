@@ -2,7 +2,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { json } from '../_shared/http.ts';
 import { withCors } from '../_shared/cors.ts';
-import { customerFor, openSubscriptions, paddleApi } from '../_shared/paddle.ts';
+import { customerFor, openSubscriptions, paddleApi, switchPlan } from '../_shared/paddle.ts';
+import { planFor } from '../paddle-webhook/plan.ts';
 
 const key = Deno.env.get('PADDLE_API_KEY')?.trim();
 const sandbox = Deno.env.get('PADDLE_ENV')?.trim() === 'sandbox';
@@ -37,6 +38,18 @@ Deno.serve(withCors(async (req) => {
       if (!customer) return json({ error: 'no_subscription' }, 404);
       const s = await api(`/customers/${customer}/portal-sessions`, subs.length ? { subscription_ids: subs.slice(0, 25).map((x) => x.id) } : {});
       return json({ url: s.data.urls.general.overview });
+    }
+    // A subscriber picks another plan in Lemai: the subscription changes in place, never a second one.
+    if (action === 'switch') {
+      const price = Object.hasOwn(PRICES, plan) ? PRICES[plan] : undefined;
+      if (!price) return json({ error: 'bad_plan' }, 400);
+      if (subs.length !== 1) return json({ error: 'no_subscription' }, 409);
+      const s = await switchPlan(api, subs[0], price);
+      const now = planFor([{ status: s.status, prices: s.items.map((i) => i.price.id) }], PRICES.max, PRICES.plus);
+      // Written now so the app shows it at once; the webhook writes the same plan when Paddle calls.
+      const { error } = await admin.from('profiles').update({ plan: now }).eq('id', user.id);
+      if (error) throw error;
+      return json({ ok: true, plan: now });
     }
     if (action === 'checkout') {
       const price = Object.hasOwn(PRICES, plan) ? PRICES[plan] : undefined;

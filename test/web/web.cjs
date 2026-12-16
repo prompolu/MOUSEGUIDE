@@ -414,7 +414,12 @@ async function mockServer(route) {
   const gap = await page.evaluate(() => { const b = document.getElementById('chatNav'), h = b.parentElement.querySelector('[aria-hidden]'); return Math.abs(b.getBoundingClientRect().width - h.getBoundingClientRect().width); });
   check('the switch marks exactly the section you are in, also after unfolding', gap < 2, `${gap}`);
   await page.click('#account');
-  check('your name opens a menu: account, usage, settings, sign out', await page.isVisible('#accountMenu') && (await page.$$eval('#accountMenu [role="menuitem"]', (m) => m.map((x) => x.id))).join() === 'menuAccount,menuUsage,menuSettings,menuSignOut');
+  check('your name opens a menu: account, usage, settings, sign out', await page.isVisible('#accountMenu') && (await page.$$eval('#accountMenu [role="menuitem"]', (m) => m.map((x) => x.id))).join() === 'menuAccount,menuPlans,menuUsage,menuSettings,menuSignOut');
+  await page.click('#menuPlans');
+  await page.waitForSelector('#plan-max');
+  check('Plans shows the four plans, each paid one with its buy button', (await page.$$eval('#plansSection [id^="plan-"] button', (b) => b.map((x) => x.textContent))).join() === 'Your current plan,Get Plus,Get Pro,Get Max');
+  await page.screenshot({ path: path.join(OUT, 'web-plans.png') });
+  await page.click('#account');
 
   // ---------- desktop-only settings are hidden ----------
   await page.click('#menuAccount');

@@ -16,7 +16,7 @@ import { PdfPreview } from './pdf.jsx';
 import { RatingPill, secondAnswer } from './rating.jsx';
 import { MAX_SKILL_TEXT, SKILL_NAME, shareLink, skillFromFile, taskKey } from '../src/core.ts';
 import BUILT_IN_SKILLS from '../skills/index.json';
-import { AddIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, GlobeIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
+import { AddIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, GlobeIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, SkillIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -88,8 +88,8 @@ function UserAvatar({ id, profile, email, size = 40 }) {
     </Avatar>
   );
 }
-const Section = ({ id, title, action, children, className, i = 0 }) => (
-  <Card id={id} className={className} sx={{ mb: 2, borderRadius: '18px', ...enter(i) }}>
+const Section = ({ id, title, action, children, className, i = 0, sx }) => (
+  <Card id={id} className={className} sx={{ mb: 2, borderRadius: '18px', ...enter(i), ...sx }}>
     <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between", px: 3, pt: 2, pb: 0.5 }}>
       <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600 }}>{title}</Typography>{action}
     </Stack>
@@ -481,6 +481,59 @@ function ProfileSection({ state, refresh }) {
   );
 }
 
+// Every plan as a card, side by side. Free users buy one (Paddle checkout); subscribers switch in place after a
+// second click that says the difference is charged today, or cancel in Paddle's portal (Manage).
+const PLAN_KEYS = ['free', 'plus', 'pro', 'max'];
+const PLAN_NAMES = { free: 'Free', plus: 'Plus', pro: 'Pro', max: 'Max' };
+function PlansSection({ state }) {
+  const current = state.plan ?? 'free';
+  const paid = current !== 'free';
+  const [confirm, setConfirm] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState(false);
+  const act = async (k) => {
+    if (!paid) return mg.invoke('billing:open', { plan: k });
+    if (confirm !== k) { setConfirm(k); setError(false); return; }
+    setBusy(true);
+    const res = await mg.invoke('billing:switch', { plan: k });
+    setBusy(false); setConfirm(null); setError(!res?.ok);
+  };
+  return (
+    <Section id="plansSection" sx={{ minHeight: { md: `calc(100vh - ${TOP + 64}px)` }, display: 'flex', flexDirection: 'column', '& > div:last-of-type': { flex: 1, display: 'flex', flexDirection: 'column' } }} title={<span id="plansTitle">{S.catPlans}</span>} action={paid ? <Button id="plansManage" size="small" color="inherit" onClick={() => mg.invoke('billing:open')}>{S.manage}</Button> : null}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)' }, gap: 2, pt: 1, flex: 1 }}>
+        {PLAN_KEYS.map((k) => {
+          const mine = k === current;
+          const label = mine ? S.planCurrent : (paid ? S.planSwitch : S.planGet).replace('{plan}', PLAN_NAMES[k]);
+          return (
+            <Stack key={k} id={`plan-${k}`} sx={{ border: '0.5px solid', borderColor: 'divider', borderRadius: '16px', p: 3, gap: 2, bgcolor: mine ? 'action.hover' : undefined }}>
+              <div>
+                <Typography component="h3" sx={{ fontSize: 16, fontWeight: 500 }}>{PLAN_NAMES[k]}</Typography>
+                <Stack direction="row" sx={{ alignItems: 'baseline', gap: 0.75, mt: 0.5 }}>
+                  <Typography sx={{ fontSize: 26, fontWeight: 400, lineHeight: 1.1 }}>{S.planPrice[k]}</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{S.perMonth}</Typography>
+                </Stack>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{S.planTagline[k]}</Typography>
+              </div>
+              {k !== 'free' || mine
+                ? <Button className="btn" fullWidth size="small" disabled={mine || busy} variant={k === 'pro' && !mine ? 'contained' : 'outlined'} color={k === 'pro' && !mine ? 'secondary' : 'inherit'} onClick={() => act(k)}
+                    aria-describedby={confirm === k ? 'planSwitchNote' : undefined}>{confirm === k ? S.planConfirm : label}</Button>
+                : <Box sx={{ height: 30 }} />}
+              {confirm === k && <Typography id="planSwitchNote" variant="body2" color="text.secondary" sx={{ fontSize: 12.5 }}>{S.planSwitchNote}</Typography>}
+              <Stack component="ul" sx={{ listStyle: 'none', m: 0, p: 0, gap: 0.75 }}>
+                {S.planFeatures[k].map((f) => (
+                  <Stack component="li" key={f} direction="row" sx={{ gap: 1, alignItems: 'flex-start', fontSize: 13, color: 'text.secondary' }}>
+                    <CheckIcon sx={{ fontSize: 16, mt: '2px', color: 'text.secondary' }} />{f}
+                  </Stack>
+                ))}
+              </Stack>
+            </Stack>
+          );
+        })}
+      </Box>
+      {error && <Typography role="alert" variant="body2" color="error" sx={{ mt: 1.5 }}>{S.planSwitchError}</Typography>}
+      <Typography id="plansNote" variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>{S.plansNote}</Typography>
+    </Section>
+  );
+}
+
 function AccountSection({ state, onSignedOut }) {
   const [open, setOpen] = useState(false);
   const [pw, setPw] = useState('');
@@ -817,10 +870,10 @@ function Shortcut({ accel, refresh }) {
 
 // Settings categories, listed in the second column; only the chosen one shows (the others stay in the page, hidden).
 const CATS = [
-  ['account', S.account], ['profile', S.profileTitle, 'email'], ['usage', S.catUsage], ['privacy', S.privacy], ['connections', S.connectorsTitle, 'email'],
+  ['account', S.account], ['plans', S.catPlans, 'billing'], ['profile', S.profileTitle, 'email'], ['usage', S.catUsage], ['privacy', S.privacy], ['connections', S.connectorsTitle, 'email'],
   ['skills', S.catSkills], ['key', S.catKey], ['perms', S.permsSettingsTitle, 'mac'], ['general', S.general],
 ];
-const catsFor = (state) => CATS.filter(([, , need]) => !need || (need === 'email' ? !!state.email : mg.platform === 'darwin'));
+const catsFor = (state) => CATS.filter(([, , need]) => !need || (need === 'email' ? !!state.email : need === 'billing' ? !!state.email && !!state.billingEnabled : mg.platform === 'darwin'));
 
 function CategoryList({ state, cat, pick }) {
   return (
@@ -880,8 +933,9 @@ function Settings({ state, refresh, onSignedOut, setPerms, saveSkills, shown, ca
   const only = (k) => hide(cat === k);
   return (
     <Box id="settings" component="section" aria-labelledby="settingsTitle" className={`view ${hide(shown)}`}
-      sx={{ maxWidth: 760, mx: 'auto', px: { xs: 2, sm: 4 }, pt: { xs: 9, md: `${TOP + 16}px` }, pb: 6 }}>
+      sx={{ maxWidth: cat === 'plans' ? 'none' : 760, mx: 'auto', px: { xs: 2, sm: 4 }, pt: { xs: 9, md: `${TOP + 16}px` }, pb: 6 }}>
       <div className={only('account')}><AccountSection state={state} onSignedOut={onSignedOut} /></div>
+      <div className={only('plans')}>{state.email && state.billingEnabled ? <PlansSection state={state} /> : <div id="plansSection" className="hidden" />}</div>
       <div className={only('profile')}>{state.email ? <ProfileSection state={state} refresh={refresh} /> : <div id="profileSection" className="hidden" />}</div>
       <div className={only('usage')}><Usage state={state} /></div>
       <div className={only('privacy')}>
@@ -1211,6 +1265,7 @@ function ProfileRow({ state, go, slim, signOut }) {
         </Box>
         <Divider sx={{ my: 0.5 }} />
         {item('menuAccount', PersonIcon, S.account, () => pick('account'))}
+        {state.billingEnabled && item('menuPlans', SkillIcon, S.catPlans, () => pick('plans'))}
         {item('menuUsage', UsageIcon, S.catUsage, () => pick('usage'))}
         {item('menuSettings', SettingsIcon, S.settings, () => pick('general'))}
         <Divider sx={{ my: 0.5 }} />

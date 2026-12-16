@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { customerOf, planFor } from '../supabase/functions/paddle-webhook/plan.ts';
-import { cancelSubscriptions, customerFor, paddleApi, verifySignature } from '../supabase/functions/_shared/paddle.ts';
+import { cancelSubscriptions, customerFor, paddleApi, switchPlan, verifySignature } from '../supabase/functions/_shared/paddle.ts';
 
 test('any subscription event re-checks its customer; others are ignored', () => {
   assert.equal(customerOf({ event_type: 'subscription.updated', data: { customer_id: 'ctm_1' } }), 'ctm_1');
@@ -76,4 +76,14 @@ test('one Paddle customer per email: a second checkout finds the first', async (
   assert.equal(await customerFor(again.api, 'a@b.co', 'u1'), 'ctm_old');
   const down = fake({ 'POST /customers': () => ({ status: 500, json: {} }) });
   await assert.rejects(customerFor(down.api, 'a@b.co', 'u1'), /paddle 500/);
+});
+
+test('switching plans changes the one subscription in place, charged now; the same plan sends nothing', async () => {
+  const sub = { id: 'sub_1', status: 'active', items: [{ price: { id: 'pri_pro' } }] };
+  const { api, calls } = fake({ 'PATCH /subscriptions/sub_1': (b) => ({ json: { data: { ...sub, items: [{ price: { id: b.items[0].price_id } }] } } }) });
+  const after = await switchPlan(api, sub, 'pri_max');
+  assert.deepEqual(calls, [['PATCH', '/subscriptions/sub_1', { items: [{ price_id: 'pri_max', quantity: 1 }], proration_billing_mode: 'prorated_immediately' }]]);
+  assert.equal(planFor([{ status: after.status, prices: after.items.map((i) => i.price.id) }], 'pri_max', 'pri_plus'), 'max');
+  assert.equal(await switchPlan(api, sub, 'pri_pro'), sub);
+  assert.equal(calls.length, 1);
 });

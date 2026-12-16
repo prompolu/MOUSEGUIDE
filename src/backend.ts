@@ -117,6 +117,7 @@ export const locate = async (taskId: string, target: string, goal: string, image
   (await call<{ point: { x: number; y: number } | null }>('guide', await withOwnKey({ mode: 'locate', task_id: taskId, target, goal, image }))).point;
 
 // Paddle page to subscribe (free users) or manage the subscription (pro users).
+export const switchPlan = async (plan: 'plus' | 'pro' | 'max') => (await call<{ ok: boolean; plan: string }>('billing', { action: 'switch', plan })).plan;
 export const billingUrl = async (action: 'checkout' | 'portal', plan?: 'plus' | 'pro' | 'max') => (await call<{ url: string }>('billing', { action, plan })).url;
 
 export type ChatReply = { kind: 'answer'; text: string } | { kind: 'howto'; task: string; steps: string[]; text: string }

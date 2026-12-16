@@ -9,7 +9,7 @@ const SEND = new Set([
   'browser:go', 'browser:nav', 'browser:tab', 'browser:bounds',
 ]);
 const INVOKE = new Set([
-  'app:state', 'auth:submit', 'auth:signout', 'chat:get', 'chat:send', 'chat:choose', 'chat:rate', 'guide:export', 'family', 'history:clear', 'billing:open',
+  'app:state', 'auth:submit', 'auth:signout', 'chat:get', 'chat:send', 'chat:choose', 'chat:rate', 'guide:export', 'family', 'history:clear', 'billing:open', 'billing:switch',
   'zones:open', 'settings:set', 'onboarding:done', 'perm:request', 'app:relaunch',
   'auth:verify', 'auth:reset', 'auth:resend', 'auth:oauth', 'account:delete', 'link:open',
   'chat:event', 'connector:start', 'connector:disconnect', 'profile:set', 'profile:photo', 'update:install',

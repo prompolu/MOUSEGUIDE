@@ -2,14 +2,14 @@
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
-export type Api = (path: string, body?: unknown) => Promise<Any>;
+export type Api = (path: string, body?: unknown, method?: 'PATCH') => Promise<Any>;
 
 // PADDLE_ENV=sandbox uses Paddle's test system (test cards, no real money).
 export function paddleApi(key: string, sandbox: boolean, fetchFn: typeof fetch = fetch): Api {
   const base = sandbox ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
-  return async (path, body) => {
+  return async (path, body, method) => {
     const r = await fetchFn(base + path, {
-      method: body === undefined ? 'GET' : 'POST',
+      method: method ?? (body === undefined ? 'GET' : 'POST'),
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Paddle-Version': '1' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -30,6 +30,13 @@ export async function cancelSubscriptions(api: Api, customer: string): Promise<n
   const open = await openSubscriptions(api, customer);
   for (const s of open) await api(`/subscriptions/${s.id}/cancel`, { effective_from: 'immediately' });
   return open.length;
+}
+
+// Moves the one open subscription to another price now. Paddle charges (or credits) the difference for the rest of
+// the month to the saved card, and the plan follows from what it returns.
+export async function switchPlan(api: Api, sub: Subscription, price: string): Promise<Subscription> {
+  if (sub.items.some((i) => i.price.id === price)) return sub;
+  return (await api(`/subscriptions/${sub.id}`, { items: [{ price_id: price, quantity: 1 }], proration_billing_mode: 'prorated_immediately' }, 'PATCH')).data;
 }
 
 // The user's Paddle customer: made once per email. A second click (or a customer made earlier) gets Paddle's 409,

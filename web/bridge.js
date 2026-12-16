@@ -544,6 +544,14 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         if (w) w.location.href = res.url; else window.open(res.url, '_blank', 'noopener');
       })().catch(() => { w?.close(); alert(S.billingError); });
     },
+    // A subscriber moves to another plan in place (Paddle charges the difference); the state shows the new plan.
+    'billing:switch': async (d) => {
+      if (!['plus', 'pro', 'max'].includes(d?.plan)) return { ok: false };
+      const res = await call('billing', { action: 'switch', plan: d.plan }).catch(() => null);
+      if (!res?.ok) return { ok: false };
+      changed();
+      return { ok: true };
+    },
     'zones:open': () => {}, 'app:relaunch': () => {},
     'perm:request': () => ({ screen: true, input: true }),
   };
