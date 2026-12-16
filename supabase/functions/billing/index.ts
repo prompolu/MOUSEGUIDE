@@ -43,7 +43,10 @@ Deno.serve(withCors(async (req) => {
     if (action === 'switch') {
       const price = Object.hasOwn(PRICES, plan) ? PRICES[plan] : undefined;
       if (!price) return json({ error: 'bad_plan' }, 400);
-      if (subs.length !== 1) return json({ error: 'no_subscription' }, 409);
+      if (subs.length !== 1) {
+        console.error('switch: open subscriptions', subs.length, subs.map((x) => x.status).join(','));
+        return json({ error: 'no_subscription' }, 409);
+      }
       const s = await switchPlan(api, subs[0], price);
       const now = planFor([{ status: s.status, prices: s.items.map((i) => i.price.id) }], PRICES.max, PRICES.plus);
       // Written now so the app shows it at once; the webhook writes the same plan when Paddle calls.
