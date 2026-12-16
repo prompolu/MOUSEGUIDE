@@ -79,7 +79,7 @@ const md = (text, up = '../') => { // up: the way back to the site's root, for l
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const inline = (t) => esc(t)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>')
-    .replace(/\[([^\]]+)\]\(PRIVACY\.md\)/g, '<a href="../privacy/">$1</a>')
+    .replace(/\[([^\]]+)\]\(PRIVACY\.md\)/g, '<a href="../privacy/">$1</a>').replace(/\[([^\]]+)\]\(REFUNDS\.md\)/g, '<a href="../refunds/">$1</a>')
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\[([^\]]+)\]\((https:[^)]+|\/[^)]*)\)/g, (_, t, u) => `<a href="${u.startsWith('/') ? up + u.slice(1) : u}">${t}</a>`)
     .replace(/(^|\s)(https:\/\/[^\s<]*[^\s<.,)])/g, '$1<a href="$2">$2</a>');
@@ -109,6 +109,7 @@ const md = (text, up = '../') => { // up: the way back to the site's root, for l
 const DOCS = [
   ['PRIVACY.md', 'privacy', 'Privacy policy', 'What Lemai collects, why, who it is sent to, and what never leaves your computer.'],
   ['TERMS.md', 'terms', 'Terms of use', 'The terms for using Lemai, the AI assistant that shows you where to click.'],
+  ['REFUNDS.md', 'refunds', 'Refund policy', 'A full refund within 30 days of your first payment for Lemai Plus, Pro or Max.'],
 ];
 // Use cases, comparisons, guides and the About page: web/home/pages/**.md, each starting with its title, description and date.
 const pages = readdirSync(`${root}web/home/pages`, { recursive: true }).map(String).filter((f) => f.endsWith('.md')).sort().map((f) => {
@@ -167,7 +168,7 @@ const page = (template, lang, dir, { versions, ...vars } = {}) => {
   writeFileSync(`${out}${dir}index.html`, html);
   return html;
 };
-const absolute = (t) => t.replace(/\]\(\//g, `](${SITE}`).replaceAll('](PRIVACY.md)', `](${SITE}privacy/)`);
+const absolute = (t) => t.replace(/\]\(\//g, `](${SITE}`).replaceAll('](PRIVACY.md)', `](${SITE}privacy/)`).replaceAll('](REFUNDS.md)', `](${SITE}refunds/)`);
 const known = new Set(['', 'app/', 'download/', ...pages.map((p) => `${p.dir}/`)]);
 for (const p of pages) {
   for (const [, to] of p.body.matchAll(/\]\(\/([^)#]*)/g)) if (!known.has(to)) throw new Error(`${p.dir}: links to /${to}, which doesn't exist`);

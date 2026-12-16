@@ -1,6 +1,6 @@
 # Lemai privacy policy
 
-*Last updated: 14 December 2026*
+*Last updated: 16 December 2026*
 
 Lemai is a desktop assistant that answers questions and shows you, step by step, where to click on your own screen. This page explains what it collects, why, and what never leaves your computer.
 
@@ -69,6 +69,7 @@ Lemai also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ (chat
 | Your like or dislike of a chat, and the reason if you choose one (nothing from the conversation) | When you answer "How is Lemai doing?" | Supabase | Yes, until you delete your account |
 | Error reports (error message, app version, operating system; no content) | When the app hits an error | Supabase | Yes, for fixing bugs |
 | An encrypted Google access key, and the Google email it belongs to | When you connect Google Calendar & Drive | Supabase | Yes, until you disconnect or delete your account |
+| Your email address, name, country, postal code and payment details (card or PayPal), and your Lemai account ID | When you buy, change or cancel a paid plan | Paddle.com, our online reseller and Merchant of Record, which processes the payment, tax and invoices. Lemai never sees your card number | Lemai keeps only your Paddle customer ID and your plan; Paddle keeps what the law requires for payments and tax |
 | The first 5 characters of a fingerprint (SHA-1 hash) of a new password, never the password | When you create an account or choose a new password | Have I Been Pwned (api.pwnedpasswords.com), to warn you if the password appeared in a data breach | No |
 
 **Google Gemini.** Lemai uses Google's Gemini AI. On Google's free tier, **Google may use what is sent, including screenshots, to improve its products, and human reviewers may read it**. If you add your own Gemini key in Settings, your requests follow the terms of your own Google account. Don't ask questions or share screens you wouldn't want Google to see.
@@ -87,6 +88,7 @@ These checks happen on your computer. If Lemai can't run them (for example becau
 - **Your profile:** because you chose to fill it in (consent); you can clear it or remove the photo at any time.
 - **Questions and screenshots:** to answer you and guide you, at your request (contract). They're forwarded to Google and not kept by Lemai.
 - **Conversations kept for your other devices:** because you turned it on (consent); you can turn it off at any time, which deletes them from our server.
+- **Payments:** to sell you the plan you chose (contract), and the tax and accounting records the law requires (legal obligation). See [Paddle's privacy policy](https://www.paddle.com/legal/privacy).
 - **Error reports:** our legitimate interest in fixing bugs. They contain no screenshots, questions or answers.
 
 ## Your rights

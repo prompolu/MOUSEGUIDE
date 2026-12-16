@@ -754,8 +754,10 @@ async function mockServer(route) {
   const priv = await h.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, rows: document.querySelectorAll('.doc tbody tr').length, star: document.querySelector('.doc strong')?.textContent, raw: /\*\*|\]\(/.test(document.querySelector('main').textContent) }));
   check('privacy: the policy is a page on the site, table included', priv.h1 === 'Lemai privacy policy' && priv.rows >= 9 && !!priv.star && !priv.raw, JSON.stringify(priv));
   await h.goto(`${HOME}terms/`);
-  const terms = await h.evaluate(() => ({ items: document.querySelectorAll('.doc ol li').length, privacy: document.querySelector('.doc ol a')?.getAttribute('href') }));
-  check('terms: the terms are a page on the site, linking to the privacy page', terms.items === 7 && terms.privacy === '../privacy/', JSON.stringify(terms));
+  const terms = await h.evaluate(() => ({ items: document.querySelectorAll('.doc ol li').length, privacy: !!document.querySelector('.doc ol a[href="../privacy/"]'), refunds: !!document.querySelector('.doc ol a[href="../refunds/"]') }));
+  check('terms: the terms are a page on the site, linking to the privacy and refund pages', terms.items === 9 && terms.privacy && terms.refunds, JSON.stringify(terms));
+  await h.goto(`${HOME}refunds/`);
+  check('refunds: the 30-day refund policy is a page on the site, linked in the footer', await h.evaluate(() => /30 days/.test(document.querySelector('.doc')?.textContent ?? '') && !!document.querySelector('footer a[href$="refunds/"]')));
   // A shared guide: everything is in the link after the #; the page shows it as text and offers the app.
   const share = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const data = share({ t: `Insérer un tableau ${XSS}`, s: ['Cliquez sur **Insert** (Insertion)', XSS] });
