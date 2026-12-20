@@ -55,8 +55,12 @@ section { padding: 5.5rem 0 1rem; }
 /* ---------- the star, extruded: stacked copies of the logo (built by site.js), turning like the app's
    "thinking" star ---------- */
 .star3d { position: relative; display: inline-block; width: 22px; height: 22px; flex: none; transform-style: preserve-3d; }
-.star3d svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--side, #6d7c93); stroke-width: 2.3; stroke-linejoin: round; transform: translateZ(var(--z)); }
-.star3d svg:last-child { stroke: var(--star, var(--text)); }
+.star3d svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--side, #8a8a8a); stroke-width: 2.3; stroke-linejoin: round; transform: translateZ(var(--z)); }
+.star3d svg:last-child { stroke: var(--star, #000); }
+/* The logo: the black star on a white tile, as on the app icon. (The tray and question-box stars are bare.) */
+.star3d:is(.small, .big, .huge), .dock .mg { --star: #000; --side: #8a8a8a; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.1); border-radius: 23%; }
+.star3d:is(.small, .big, .huge) svg { inset: 15%; width: 70%; height: 70%; }
+.star3d.small { width: 30px; height: 30px; }
 .star3d.tiny { width: 16px; height: 16px; }
 .star3d.big, .star3d.huge { display: block; margin: 0 auto 1.5rem; width: 92px; height: 92px; animation: sway 6s ease-in-out infinite; } /* no filter or blur here: either would flatten the 3D */
 .star3d.huge { width: 120px; height: 120px; }
@@ -100,7 +104,7 @@ section { padding: 5.5rem 0 1rem; }
 
 /* Inside the screen: a dark Mac desktop. Coordinates in px of the 800×500 screen. */
 .desk { isolation: isolate; /* its own layer, under the notch and glare */ position: absolute; left: 0; top: 0; width: 800px; height: 500px; transform-origin: 0 0; text-align: left; font: 12px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color: #ececee; overflow: hidden;
-  background: #3c5a66 url("ui/fonts/atlas.webp") center / cover; --accent: #9ccbea; --star: #9ccbea; --side: #5b7f99; --w: 800; }
+  background: #3c5a66 url("ui/fonts/atlas.webp") center / cover; --accent: #9ccbea; --star: #fff; --side: #9a9a9a; --w: 800; }
 .desk .glass { -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); background: rgba(40,42,41,.62); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .mbar { position: absolute; inset: 0 0 auto; height: 24px; display: flex; align-items: center; gap: 2px; padding: 0 10px; background: rgba(10,16,18,.42); box-shadow: 0 .5px 0 rgba(255,255,255,.08); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); font-size: 12px; z-index: 5; }
 .mbar .app-name { font-weight: 700; padding: 0 10px 0 6px; }
@@ -194,9 +198,8 @@ section { padding: 5.5rem 0 1rem; }
 .dock i { position: relative; width: 40px; height: 40px; display: grid; place-items: center; filter: drop-shadow(0 2px 3px rgba(0,0,0,.3)); }
 .dock i > svg { width: 40px; height: 40px; }
 .dock .run::after { content: ""; position: absolute; bottom: -5px; width: 3.5px; height: 3.5px; border-radius: 50%; background: rgba(255,255,255,.85); }
-.dock .mg { border-radius: 9px; background: linear-gradient(#22304a, #0b1220); }
 .dock .mg .star3d.tiny { width: 22px; height: 22px; }
-.dock .mg .star3d svg { stroke: #9ccbea; }
+.dock .mg .star3d svg { stroke: #000; }
 .dock .sep { width: 1px; height: 34px; margin: 0 3px; background: rgba(255,255,255,.3); }
 .dock .defs { position: absolute; width: 0; height: 0; }
 
@@ -341,7 +344,9 @@ footer a:hover { color: var(--text); }
   .input { left: 10px; right: 10px; bottom: 8px; height: 28px; } .send { width: 18px; height: 18px; }
   .dock { transform: translateX(-50%) scale(.66); transform-origin: 50% 100%; }
   .tabs { gap: .35rem; } .tabs button { font-size: .84rem; padding: .62rem .9rem; white-space: nowrap; }
-  .nav nav, .nav-cta .ghost { display: none; } .nav-cta { margin-left: auto; }
+  /* A phone can't run the Mac and Windows app: its one button opens the web app. */
+  .nav nav, .nav-cta .btn:not(.ghost) { display: none; } .nav-cta { margin-inline-start: auto; }
+  .nav-cta .ghost, .nav-cta .ghost:hover { color: #fff; background: var(--text); font-weight: 600; }
   .hero { min-height: 100svh; padding-bottom: 26vh; background-position: center, 62% bottom; }
   .grid, .grid.two { grid-template-columns: minmax(0, 1fr); }
   section { padding-top: 4rem; }

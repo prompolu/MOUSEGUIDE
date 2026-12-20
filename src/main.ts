@@ -447,9 +447,14 @@ async function setSetting(key: unknown, value: unknown): Promise<{ ok: boolean; 
 // ---------- tray ----------
 
 function buildTray() {
-  // The star drawn in code, so the tray needs no image file: near-black, premultiplied B,G,R,A.
-  const size = 32, bmp = Buffer.alloc(size * size * 4);
-  starMask(size).forEach((a, i) => bmp.set([0x20, 0x12, 0x0b].map((c) => Math.round((c * a) / 255)).concat(a), i * 4));
+  // The star drawn in code, so the tray needs no image file (premultiplied B,G,R,A). Black alone on a Mac, whose menu bar
+  // recolors it; on a white rounded tile on Windows, where a black star would vanish on the dark taskbar.
+  const size = 32, r = 7, bmp = Buffer.alloc(size * size * 4);
+  const past = (v: number) => Math.max(r - v - 0.5, v + 0.5 - (size - r), 0); // how far into a corner
+  starMask(size).forEach((a, i) => {
+    if (mac) bmp[i * 4 + 3] = a;
+    else if (Math.hypot(past(i % size), past(Math.floor(i / size))) <= r) bmp.set([255 - a, 255 - a, 255 - a, 255], i * 4);
+  });
   const icon = nativeImage.createFromBitmap(bmp, { width: size, height: size }).resize({ width: 16, height: 16 });
   if (mac) icon.setTemplateImage(true);
   tray = new Tray(icon);

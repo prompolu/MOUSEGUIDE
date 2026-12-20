@@ -1014,6 +1014,7 @@ function Onboarding({ state, open, refresh, startStep }) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState(''), [newPassword, setNewPassword] = useState('');
   const [msg, setMsg] = useState('');
   const [agree, setAgree] = useState(false), [missing, setMissing] = useState(false);
+  const [age, setAge] = useState(''), [parentOk, setParentOk] = useState(false); // checked here only: never sent or saved (PRIVACY.md, Children)
   const [perms, setPerms] = useState(state.perms);
   const awaitingOauth = useRef(false);
   // The new account's password, kept in memory while its code screen is open: the email may carry a link instead of a code.
@@ -1026,6 +1027,11 @@ function Onboarding({ state, open, refresh, startStep }) {
   // Back from a Google/Apple sign-in in the browser: the app refreshes this page once signed in.
   useEffect(() => { if (state.email && awaitingOauth.current) { awaitingOauth.current = false; setStage('finish'); } }, [state.email]);
   const agreed = () => {
+    if (!age || (age === 'under15' && !parentOk)) {
+      setMsg(age ? S.parentFirst : S.ageFirst);
+      document.getElementById(age ? 'parentOk' : 'age')?.focus();
+      return false;
+    }
     if (agree) return true;
     setMissing(true);
     setMsg(S.agreeFirst);
@@ -1085,7 +1091,7 @@ function Onboarding({ state, open, refresh, startStep }) {
   return (
     <Box id="onboarding" component="section" className={`${hide(open)} photo-${mode}`} sx={{ position: 'fixed', inset: 0, display: 'flex', zIndex: 1300, overflowY: 'auto' }}>
       <Box aria-hidden="true" sx={{ display: { xs: 'none', md: 'flex' }, flexDirection: 'column', width: '44%', flex: 'none', bgcolor: COLORS.light.panel, backdropFilter: 'blur(24px)', color: '#fff', m: 1.25, borderRadius: '24px', border: `1px solid ${COLORS.dark.edge}`, p: `${TOP + 28}px 56px 56px` }}>
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}><Logo size={28} color={COLORS.dark.secondary} /><Typography sx={{ fontWeight: 700, fontSize: 17, letterSpacing: '-0.01em' }}>Lemai</Typography></Stack>
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}><Logo size={28} /><Typography sx={{ fontWeight: 700, fontSize: 17, letterSpacing: '-0.01em' }}>Lemai</Typography></Stack>
         <Box sx={{ flex: 1 }} />
         <Typography variant="overline" sx={{ color: COLORS.dark.secondary, mb: 2 }}>{S.obEyebrow}</Typography>
         <Typography sx={{ fontWeight: 600, letterSpacing: '-0.02em', fontSize: { md: 30, lg: 34 }, lineHeight: 1.15, mb: 4 }}>{S.obHeadline}</Typography>
@@ -1131,6 +1137,16 @@ function Onboarding({ state, open, refresh, startStep }) {
         {logo}
         <Typography id="signInTitle" variant="h4" component="h1" align="center" sx={{ fontSize: 24 }}>{S.signInTitle}</Typography>
         <Typography id="signInSub" color="text.secondary" align="center" sx={{ mb: 2.5 }}>{S.signInSub}</Typography>
+        <TextField id="age" select label={S.ageLabel} fullWidth size="small" value={age} sx={{ mb: 1.5 }} slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
+          onChange={(e) => { setAge(e.target.value); setParentOk(false); if ([S.ageFirst, S.parentFirst].includes(msg)) setMsg(''); }}>
+          <option value="" /><option value="under15">{S.ageUnder15}</option><option value="15">{S.age15}</option><option value="18">{S.age18}</option>
+        </TextField>
+        {age === 'under15' && (
+          <Box component="label" sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, fontSize: 14, mb: 1.5, p: '4px 12px 8px 2px', border: 1, borderColor: 'divider', borderRadius: 2, cursor: 'pointer' }}>
+            <Checkbox id="parentOk" color="secondary" checked={parentOk} onChange={(e) => { setParentOk(e.target.checked); if (msg === S.parentFirst) setMsg(''); }} />
+            <Box sx={{ pt: 1.1 }}>{S.parentOk}</Box>
+          </Box>
+        )}
         <Box component="label" id="agreeRow" className={missing ? 'missing' : ''}
           sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, fontSize: 14, mb: 2, p: '4px 12px 8px 2px', border: 1, borderRadius: 2, cursor: 'pointer',
             borderColor: missing ? 'error.main' : 'divider', bgcolor: missing ? 'action.hover' : 'transparent', ...(missing ? { animation: `${motion.pop} 300ms` } : {}) }}>
@@ -1667,7 +1683,7 @@ function App() {
       }} onKeyDown={(e) => { if (e.key === 'Escape') setMenuOpen(false); }}>
         <Stack sx={{ width: { md: slim ? 64 : 264 }, flex: { xs: 1, md: 'none' }, minWidth: 0, pt: `${TOP + 10}px`, px: 1.5, pb: 1.5, transition: 'width .22s cubic-bezier(.2,.8,.2,1), padding .22s' }}>
           <Stack direction="row" sx={{ alignItems: 'center', justifyContent: slim ? 'center' : 'flex-start', gap: 1.25, pl: slim ? 0 : '12px', pb: 2, minHeight: 40 }}>
-            {!slim && <><Logo size={22} /><Typography sx={{ fontWeight: 700, fontSize: 15, letterSpacing: '-0.01em' }}>Lemai</Typography></>}
+            {!slim && <><Logo size={26} /><Typography sx={{ fontWeight: 700, fontSize: 15, letterSpacing: '-0.01em' }}>Lemai</Typography></>}
             {roomy && view !== 'settings' && (
               <Tooltip title={`${slim ? S.sidebarShow : S.sidebarHide} (${mg.platform === 'darwin' ? '⌘' : 'Ctrl+'}B)`} placement="right">
                 <IconButton id="sidebarToggle" aria-label={slim ? S.sidebarShow : S.sidebarHide} aria-expanded={!slim} onClick={() => fold(!folded)} sx={{ ml: slim ? 0 : 'auto', color: 'text.secondary' }}><PanelIcon sx={{ fontSize: 18 }} /></IconButton>
@@ -1709,7 +1725,7 @@ function App() {
           <Box id="thread" ref={(el) => edges(el)} onScroll={(e) => edges(e.currentTarget)} className={hide(chatting)} aria-live="polite" sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2.5, py: 2, px: 0.3, ...fadeSx }}>
             {thread?.agent && <AgentThread c={thread} planAside={planOn} />}
             {thread?.messages.map((m, i) => <Message key={`${thread.id}-${i}`} c={thread} m={m} i={i} inPanel={panel === 'guide' && i === guideAt} typeIt={i >= typeFrom} rate={i === rateAt} />)}
-            {thread?.pending && !thread.agent && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}><Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} /></Box><Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.thinkingChat}</Box></Box>}
+            {thread?.pending && !thread.agent && <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}><Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} color="currentColor" /></Box><Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{S.thinkingChat}</Box></Box>}
           </Box>
           {limit && limitSeen !== limitAt && <LimitCard kind={limit} state={state} close={() => setLimitSeen(limitAt)} />}
           <Typography id="chatError" className={hide(!!thread?.error && !limit)} role="alert" color="error" variant="body2" sx={{ mb: 1 }}>

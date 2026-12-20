@@ -224,6 +224,7 @@ const lastImage = (msg) => {
   await main.click('#ob2Next');
   await main.fill('#emailIn', 'test@example.com');
   await main.fill('#passwordIn', 'correct-horse-battery');
+  await main.selectOption('#age', '18');
   await main.check('#agree');
   await main.click('#signIn');
   // Once timed out on a Windows runner with no clue why: say what the sign-in screen showed.

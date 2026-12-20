@@ -146,6 +146,14 @@ async function mockServer(route) {
   await page.fill('#emailIn', 'web@example.com');
   await page.fill('#passwordIn', 'correct-horse-battery9');
   const before = sent.length;
+  const authCalls = () => sent.slice(before).filter((x) => /^\/auth\/v1\/(token|signup)/.test(x.path)).length;
+  await page.click('#create');
+  const noAge = await page.textContent('#authMsg');
+  await page.selectOption('#age', 'under15'); await page.check('#agree'); await page.click('#create');
+  const noParent = await page.textContent('#authMsg');
+  check('an account needs an age, and under 15 a parent who agrees', /choose your age/.test(noAge) && /parent or guardian/.test(noParent) && authCalls() === 0, `${noAge} | ${noParent}`);
+  await page.selectOption('#age', '18'); await page.uncheck('#agree');
+  check('the parent question is only for under 15', await page.locator('#parentOk').count() === 0);
   await page.click('#signIn');
   await page.click('#create');
   await page.click('#google').catch(() => {}); // hidden when Google sign-in is off; the check is the same
@@ -581,7 +589,7 @@ async function mockServer(route) {
   await other.goto(URL_);
   await other.click('#ob1Next'); await other.click('#ob2Next');
   await other.fill('#emailIn', 'web@example.com'); await other.fill('#passwordIn', 'correct-horse-battery9');
-  await other.check('#agree'); await other.click('#signIn');
+  await other.selectOption('#age', '18'); await other.check('#agree'); await other.click('#signIn');
   await other.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
   await ask(other, 'Made on device two');
   await page.click('#syncYes');
@@ -635,7 +643,7 @@ async function mockServer(route) {
   await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-welcome.png') });
   await p2.click('#ob1Next'); await p2.click('#ob2Next');
-  await p2.fill('#emailIn', 'web@example.com'); await p2.fill('#passwordIn', 'correct-horse-battery9'); await p2.check('#agree');
+  await p2.fill('#emailIn', 'web@example.com'); await p2.fill('#passwordIn', 'correct-horse-battery9'); await p2.selectOption('#age', '18'); await p2.check('#agree');
   await p2.click('#signIn');
   await p2.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden')).catch(async (e) => {
     await p2.screenshot({ path: path.join(OUT, 'web-phone-signin-stuck.png') });

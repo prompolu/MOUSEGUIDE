@@ -152,7 +152,7 @@ export function Working({ call }) {
   const [, verb, what] = call ? label(call) : [];
   return (
     <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}>
-      <Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} /></Box>
+      <Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} color="currentColor" /></Box>
       <Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{verb ? `${verb} ${short(String(what ?? ''))}` : S.agentWorking}</Box>
     </Box>
   );
