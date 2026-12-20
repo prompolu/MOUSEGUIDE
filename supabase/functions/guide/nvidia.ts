@@ -1,4 +1,5 @@
-// Coding conversations: NVIDIA Nemotron 3 Ultra, then DeepSeek V4 Pro, through their OpenAI-compatible APIs. They read
+// Coding conversations: NVIDIA Nemotron 3 Ultra, then Qwen 4 and Lightning (NVIDIA), then DeepSeek V4 Pro, through their
+// OpenAI-compatible APIs. They read
 // text only, so a message with a photo, PDF or screenshot stays with Gemini.
 import type { ChatMessage } from './chat.ts';
 import { deepseekCost, nemotronCost } from './costs.ts';
@@ -58,6 +59,10 @@ export const DEEPSEEK_MODEL = 'deepseek-v4-pro';
 // one step took 2-4 minutes and failed, whatever the prompt said about writing in parts. So Ultra answers a step
 // briefly, without thinking; a longer answer (usually a whole file) is written by Lightning, NVIDIA's fast model on
 // the same free key (that page: 349 lines in 15 s).
+// Qwen 4 (on the same key) now writes those answers: on 20 Dec 2026 it beat Lightning on the same coding tasks (a
+// Moroccan phone-number parser: 17/18 cases vs 9/18; a far better web page) but writes slower (a page in 55 s).
+// Lightning stays as its backup. Ultra was down ("DEGRADED") that day: then Qwen 4 answers everything.
+export const CODING_MODEL = 'qwen/qwen4-35b-a3b';
 export const NEMOTRON_FAST_MODEL = 'nvidia/nemotron-3.5-lightning-30b-a3b';
 export const AGENT_ULTRA_TOKENS = 1024;
 export const AGENT_MAX_TOKENS = 8192;
@@ -67,29 +72,28 @@ const AGENT_MS = 105_000;
 export async function postCoding(messages: unknown[], keys: { nvidia?: string; deepseek?: string }, tools?: unknown[]) {
   const start = Date.now();
   const budget = tools ? AGENT_MS : 140_000, left = () => budget - (Date.now() - start);
-  const nemotron = (model: string, max_tokens: number, ms: number) => post('nemotron', NEMOTRON_URL, {
+  const nemotron = (model: string, max_tokens: number, ms: number, think = false) => post('nemotron', NEMOTRON_URL, {
     model, max_tokens, temperature: 0.6, stream: false,
-    chat_template_kwargs: { enable_thinking: !tools }, // a chat answer reasons first; an agent step must be quick
+    chat_template_kwargs: { enable_thinking: think }, // only Ultra's chat answer reasons first; an agent step must be quick
     messages, ...(tools ? { tools } : {}),
-  }, keys.nvidia!, ms);
-  if (keys.nvidia && tools) {
+  }, keys.nvidia!, Math.max(1_000, ms));
+  if (keys.nvidia) {
     try {
-      const data = await nemotron(NEMOTRON_MODEL, AGENT_ULTRA_TOKENS, 35_000);
-      if (data?.choices?.[0]?.finish_reason !== 'length') return { provider: 'nemotron' as const, data };
-    } catch (e) { console.warn('nemotron ultra failed, using lightning:', (e as Error).message); }
+      const data = await nemotron(NEMOTRON_MODEL, tools ? AGENT_ULTRA_TOKENS : 16000, tools ? 35_000 : budget, !tools);
+      if (!tools || data?.choices?.[0]?.finish_reason !== 'length') return { provider: 'nemotron' as const, data };
+    } catch (e) { console.warn('nemotron ultra failed, using qwen:', (e as Error).message); }
+    // Ultra down, or its step too long for it: Qwen 4 writes the answer, leaving Lightning 20 s if it fails. A slow
+    // Ultra failure (a long, reasoned chat answer) leaves no time to try again.
+    const max = tools ? AGENT_MAX_TOKENS : 16000;
+    if (left() > 40_000) {
+      try {
+        return { provider: 'nemotron' as const, data: await nemotron(CODING_MODEL, max, left() - 20_000) };
+      } catch (e) { console.warn('qwen failed, using lightning:', (e as Error).message); }
+    }
     try {
-      return { provider: 'nemotron' as const, data: await nemotron(NEMOTRON_FAST_MODEL, AGENT_MAX_TOKENS, left()) };
+      return { provider: 'nemotron' as const, data: await nemotron(NEMOTRON_FAST_MODEL, max, left()) };
     } catch (e) {
       if (!keys.deepseek || left() < 30_000) throw e;
-      console.warn('nemotron failed, using deepseek:', (e as Error).message);
-    }
-  } else if (keys.nvidia) {
-    // Nemotron on NVIDIA's free credits first; DeepSeek V4 Pro (paid) once those run out, or when NVIDIA is busy or
-    // down. A long, reasoned answer can take a while, so a slow Nemotron failure isn't retried.
-    try {
-      return { provider: 'nemotron' as const, data: await nemotron(NEMOTRON_MODEL, 16000, budget) };
-    } catch (e) {
-      if (!keys.deepseek || Date.now() - start > 30_000) throw e;
       console.warn('nemotron failed, using deepseek:', (e as Error).message);
     }
   }

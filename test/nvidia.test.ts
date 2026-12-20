@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AGENT_MAX_TOKENS, AGENT_ULTRA_TOKENS, CodingBusy, codingMessages, codingReply, NEMOTRON_FAST_MODEL, NEMOTRON_MODEL, postCoding, textOnly } from '../supabase/functions/guide/nvidia.ts';
+import { AGENT_MAX_TOKENS, AGENT_ULTRA_TOKENS, CODING_MODEL, CodingBusy, codingMessages, codingReply, NEMOTRON_FAST_MODEL, NEMOTRON_MODEL, postCoding, textOnly } from '../supabase/functions/guide/nvidia.ts';
 
 const file = (name: string, mime: string, text: string) => ({ name, mime, data: Buffer.from(text).toString('base64') });
 
@@ -42,9 +42,11 @@ test('Coding uses Nemotron first and DeepSeek V4 Pro when NVIDIA refuses (credit
   for (nvidia of [403, 429, 500]) {
     calls.length = 0;
     assert.deepEqual(await postCoding(msgs, both), { provider: 'deepseek', data: { from: 'deepseek' } });
-    assert.equal(calls[1].body.model, 'deepseek-v4-pro');
-    assert.deepEqual(calls[1].body.messages, msgs);
-    assert.equal(calls[1].body.chat_template_kwargs, undefined);
+    assert.deepEqual(calls.map((c) => c.body.model), [NEMOTRON_MODEL, CODING_MODEL, NEMOTRON_FAST_MODEL, 'deepseek-v4-pro']);
+    assert.deepEqual(calls[3].body.messages, msgs);
+    assert.equal(calls[3].body.chat_template_kwargs, undefined);
+    // Only Ultra reasons first; Qwen 4 and Lightning answer at full length without it.
+    assert.deepEqual(calls.slice(0, 3).map((c) => [c.body.chat_template_kwargs.enable_thinking, c.body.max_tokens]), [[true, 16000], [false, 16000], [false, 16000]]);
   }
 
   nvidia = 429; // without a DeepSeek key the user is told to retry
@@ -58,25 +60,42 @@ test('Coding uses Nemotron first and DeepSeek V4 Pro when NVIDIA refuses (credit
   calls.length = 0;
   nvidia = 500;
   await postCoding(msgs, both, tools);
-  assert.deepEqual(calls.map((c) => c.body.model), [NEMOTRON_MODEL, NEMOTRON_FAST_MODEL, 'deepseek-v4-pro']);
-  assert.deepEqual(calls.map((c) => c.body.tools), [tools, tools, tools]);
-  assert.deepEqual(calls[2].body.thinking, { type: 'disabled' });
+  assert.deepEqual(calls.map((c) => c.body.model), [NEMOTRON_MODEL, CODING_MODEL, NEMOTRON_FAST_MODEL, 'deepseek-v4-pro']);
+  assert.deepEqual(calls.map((c) => c.body.tools), [tools, tools, tools, tools]);
+  assert.deepEqual(calls[3].body.thinking, { type: 'disabled' });
   assert.equal(calls[0].body.thinking, undefined);
   // An agent step must finish inside the function's time: no Nemotron thinking, and capped answers.
-  assert.deepEqual(calls.map((c) => c.body.chat_template_kwargs?.enable_thinking), [false, false, undefined]);
-  assert.deepEqual(calls.map((c) => c.body.max_tokens), [AGENT_ULTRA_TOKENS, AGENT_MAX_TOKENS, AGENT_MAX_TOKENS]);
+  assert.deepEqual(calls.map((c) => c.body.chat_template_kwargs?.enable_thinking), [false, false, false, undefined]);
+  assert.deepEqual(calls.map((c) => c.body.max_tokens), [AGENT_ULTRA_TOKENS, AGENT_MAX_TOKENS, AGENT_MAX_TOKENS, AGENT_MAX_TOKENS]);
   // A short step stays with Ultra.
   calls.length = 0;
   nvidia = 200;
   assert.deepEqual(await postCoding(msgs, both, tools), { provider: 'nemotron', data: { from: 'nemotron' } });
   assert.equal(calls.length, 1);
-  // Ultra cut off (a whole file is too long for it in time): Lightning writes the step instead.
+  // Ultra cut off (a whole file is too long for it in time): Qwen 4 writes the step instead.
   calls.length = 0;
   ultraCut = true;
   const fast = await postCoding(msgs, both, tools);
-  assert.deepEqual(calls.map((c) => c.body.model), [NEMOTRON_MODEL, NEMOTRON_FAST_MODEL]);
+  assert.deepEqual(calls.map((c) => c.body.model), [NEMOTRON_MODEL, CODING_MODEL]);
   assert.deepEqual(fast, { provider: 'nemotron', data: { from: 'nemotron' } });
   ultraCut = false;
+  // Ultra down (as on 20 Dec 2026), no DeepSeek key: Qwen 4 answers, and Lightning if Qwen fails too.
+  calls.length = 0;
+  t.mock.restoreAll();
+  let qwen = 200;
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    calls.push({ url, body });
+    const status = body.model === NEMOTRON_MODEL ? 400 : body.model === CODING_MODEL ? qwen : 200;
+    return new Response(JSON.stringify({ from: body.model }), { status });
+  });
+  for (const tl of [undefined, tools]) {
+    calls.length = 0; qwen = 200;
+    assert.deepEqual((await postCoding(msgs, { nvidia: 'n' }, tl)).data, { from: CODING_MODEL });
+    calls.length = 0; qwen = 503;
+    assert.deepEqual((await postCoding(msgs, { nvidia: 'n' }, tl)).data, { from: NEMOTRON_FAST_MODEL });
+    assert.deepEqual(calls.map((c) => c.body.model), [NEMOTRON_MODEL, CODING_MODEL, NEMOTRON_FAST_MODEL]);
+  }
   // A chat answer still reasons first, at full length.
   calls.length = 0;
   nvidia = 200;
