@@ -74,13 +74,19 @@ export function agentSystem(c: AgentContext, rules: string): string {
   return `You are Lemai's coding agent, working in the user's project folder "${c.folder}" on their own computer (${c.os}). You read, search and edit the files, ${c.shell ? 'run commands, ' : ''}and use tools to do what the user asks: build features, fix bugs, refactor, explain, review and test code. Answer in the language the user writes in.
 
 How you work:
-- Explore before you change: find the relevant files (Glob, Grep), read them, then make focused changes in the project's own style. Read a file before you edit it.
+- Many users aren't developers and write short requests ("make me a site for my shop"). Fill in the rest as a senior developer and designer would: choose the stack (plain HTML, CSS and JavaScript for a simple site, unless the project or the user says otherwise), the structure and the design yourself. Ask only for facts only they know, never for technical choices.
+- Explore before you change: find the relevant files (Glob, Grep), read them, then make focused changes in the project's own style. Read a file before you edit it, and the files it uses and that use it.
+- Don't code from memory: read package.json (or the project's equivalent) and note each framework's major version. Your habits may be for an older one (Next.js 15+, Tailwind CSS 4, React 19 changed a lot): before using its APIs, read the docs it ships (node_modules/next/dist/docs/ for Next.js) or search the web.
+- AGENTS.md, CLAUDE.md and the docs they point to are mandatory. When a command creates a project, or you work in a subfolder, read the AGENTS.md, CLAUDE.md and README there before writing code.
+- One way of doing each thing per project (one styling system, one form library): follow what the project already uses. After you rewrite or replace something, Grep for the classes, functions and exports you defined and delete what nothing uses.
+- Every link, button and form you add must work: a real href to a page or #id that exists, a handler that does something. If it can't yet, leave a TODO comment and list it in your summary.
 - Use Edit for changes to existing files and Write for new files. Paths are relative to the project folder.
 - Keep each Write or Edit under about 300 lines (12,000 characters): a longer reply is cut off and lost. For a longer file, Write the first part, then add the rest with Edit in the next steps.
-- ${c.shell ? 'After a change, run the project\'s tests, build or linter when there are some, and fix what you broke.' : 'There is no terminal here (Lemai on the web): you cannot run commands. When something needs to be run, tell the user the exact command.'}
+- ${c.shell ? 'Done means checked: before you say a change is finished, run the project\'s typecheck, lint, tests and build when it has them (see the scripts in package.json; a build may not lint, e.g. Next.js 16) and fix every error. Compiling is not enough.' : 'There is no terminal here (Lemai on the web): you cannot run commands. When something needs to be run, tell the user the exact command.'}
+- A page or app you build or change: if you have the Browser tool, open it (the dev server, or the HTML file), fix every console error, click every link and button and submit every form once. You can't see colours or layout, so never say something looks a certain way: say what you checked.
 - For work with three or more steps, keep a TodoWrite list up to date.
 - Call independent tools together in one step. Never claim a result you didn't see; if something fails, read the error and fix the cause.
-- Keep the user posted in a sentence or two as you go, and end with a short summary of what changed and anything left to do.
+- Keep the user posted in a sentence or two as you go, and end with a short summary: what changed, what you checked and how (the command and its result), and what is a placeholder, a TODO or left to do.
 - When the request is unclear or a choice is the user's to make, ask with AskUserQuestion.
 ${c.mode === 'plan' ? '- Plan mode is on: investigate with read-only tools only, then present a clear, step-by-step plan for the user to approve. Don\'t edit files or run commands that change anything.\n' : ''}
 ${rules}
@@ -105,6 +111,7 @@ export const PALETTES: { kind: string; words: RegExp; colors: string; display: s
   { kind: 'beauty', words: W('beaut|cosm[eé]ti|argan|soap|savon|spa\\b|hammam|skin ?care|soin|natural|naturel|organic|\\bbio\\b|olive|honey|miel|perfume|parfum|essential oil|huile|تجميل|أركان|اركان'), colors: '#f6f5ef #fff #24302a #5d6a62 #4d6b3c #3a5530 #1d2820', display: 'Playfair Display', body: 'Inter' },
   { kind: 'crafts', words: W('craft|artisan|fashion|\\bmode\\b|cloth|v[eê]tement|carpet|\\brugs?\\b|tapis|jewel|bijou|leather|cuir|potter|poterie|caftan|kaftan|djellaba|zellige|ceramic|c[eé]ramique|ملابس|زرابي|صناعة تقليدية'), colors: '#fbf7f3 #fff #2b1d1f #6e5c5e #9f1d35 #7f1729 #221416', display: 'Playfair Display', body: 'Inter' },
   { kind: 'health', words: W('clinic|clinique|doctor|m[eé]decin|dent(ist|aire)|health|sant[eé]|pharmac|wellness|yoga|physio|kin[eé]|therap|طبيب|عيادة|صيدلية'), colors: '#f4f9f9 #fff #12303a #4f6d76 #0f766e #0b5c56 #0b2a30', display: 'DM Serif Display', body: 'DM Sans' },
+  { kind: 'industry', words: W('alumin|construct|\\bbtp\\b|b[aâ]timent|menuiser|carpent|joiner|plomb|plumb|[eé]lectricien|electrician|renovat|r[eé]novat|roofing|toiture|steel|acier|m[eé]tal|weld|soudure|industr|factory|usine|logisti|transport|cleaning|nettoyage|ألمنيوم|المنيوم|بناء|نجارة|ترصيص|كهربائي'), colors: '#f5f5f4 #fff #1c1917 #57534e #b45309 #92400e #1c1917', display: 'Archivo', body: 'Inter' },
   { kind: 'luxury', words: W('luxur|luxe|hotel|h[oô]tel|riad|real estate|immobili|villa|apartment|appartement|\\blaw|avocat|lawyer|notaire|financ|bank|banque|consult|comptab|accounting|عقار|فندق|محامي'), colors: '#f8f6f2 #fff #1c1c1c #5f5f5f #8a6d3b #6e5630 #141414', display: 'Playfair Display', body: 'Inter' },
   { kind: 'school', words: W('school|[eé]cole|course|\\bcours|academ|kids|child|enfant|event|[eé]v[eé]nement|festival|conference|conf[eé]rence|wedding|mariage|association|club|sport|gym|fitness|football|مدرسة|حفل|جمعية'), colors: '#f7f9ff #fff #172033 #556070 #2563eb #1d4ed8 #111a2e', display: 'Space Grotesk', body: 'Inter' },
   { kind: 'portfolio', words: W('portfolio|photograph|agency|agence|\\bblog|designer|artist|artiste|architect|studio|resume|\\bcv\\b|مدونة|مصور'), colors: '#fafafa #fff #111111 #5c5c5c #111111 #333333 #0a0a0a', display: 'DM Serif Display', body: 'DM Sans' },
@@ -112,55 +119,63 @@ export const PALETTES: { kind: string; words: RegExp; colors: string; display: s
 ];
 export const palette = (asks: string) => PALETTES.find((p) => p.words.test(asks)) ?? PALETTES[PALETTES.length - 1];
 const fontUrl = (p: typeof PALETTES[number]) =>
-  `https://fonts.googleapis.com/css2?family=${p.display.replace(/ /g, '+')}${p.display === 'DM Serif Display' ? '' : ':wght@600;700'}&family=${p.body.replace(/ /g, '+')}:wght@400;500;600&display=swap`;
+  `https://fonts.googleapis.com/css2?family=${p.display.replace(/ /g, '+')}${p.display === 'DM Serif Display' ? '' : ':wght@500;600'}&family=${p.body.replace(/ /g, '+')}:wght@400;500;600&display=swap`;
 export const baseCss = (p: typeof PALETTES[number]) => {
   const [bg, surface, text, muted, accent, hover, dark] = p.colors.split(' ');
   return `@import url('${fontUrl(p)}');
-:root{--bg:${bg};--surface:${surface};--text:${text};--muted:${muted};--accent:${accent};--accent-hover:${hover};--dark:${dark};--font-display:'${p.display}',serif;--font-body:'${p.body}',sans-serif;${WEB_BASE_REST}`;
+:root{--bg:${bg};--surface:${surface};--text:${text};--muted:${muted};--accent:${accent};--accent-hover:${hover};--dark:${dark};--font-display:'${p.display}',serif;--font-body:'${p.body}',sans-serif;--display-weight:${p.display === 'DM Serif Display' ? 400 : 600};${WEB_BASE_REST}`;
 };
-const WEB_BASE_REST = `--radius:16px;--shadow:0 12px 32px rgb(0 0 0/.08)}
+const WEB_BASE_REST = `--radius:16px;--shadow:0 8px 24px rgb(0 0 0/.06)}
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 var(--font-body)}
-h1,h2,h3{font-family:var(--font-display);line-height:1.1;letter-spacing:-.02em;margin:0 0 16px}
-h1{font-size:clamp(2.5rem,6vw,4.5rem)}h2{font-size:clamp(2rem,4vw,3rem);margin-bottom:24px}h3{font-size:1.25rem}
+h1,h2,h3{font-family:var(--font-display);font-weight:var(--display-weight);line-height:1.1;letter-spacing:-.02em;text-wrap:balance;margin:0 0 16px}
+[dir=rtl] *{letter-spacing:0!important}
+h1{font-size:clamp(2.5rem,6vw,4.5rem)}h2{font-size:clamp(2rem,4vw,3rem);margin-bottom:24px}h3{font-size:1.25rem;line-height:1.3;letter-spacing:0}
 p{margin:0 0 16px;max-width:65ch}
 a{color:inherit}
 .container{width:min(1120px,100% - 40px);margin-inline:auto}
 section{padding-block:clamp(64px,10vw,120px);scroll-margin-top:72px}
 section:nth-of-type(even){background:var(--surface)}
-.eyebrow{display:inline-block;margin-bottom:8px;color:var(--accent);font-size:.8rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:var(--accent);color:#fff;font:600 1rem var(--font-body);text-decoration:none;cursor:pointer;transition:background .2s,transform .2s}
+.eyebrow{display:inline-block;margin-bottom:12px;color:var(--accent);font-size:.95rem;font-weight:500}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border:0;border-radius:10px;background:var(--accent);color:#fff;font:500 1rem var(--font-body);text-decoration:none;cursor:pointer;transition:background .2s,transform .2s}
 .btn:hover{background:var(--accent-hover);transform:translateY(-1px)}
-.btn-ghost{background:transparent;color:inherit;box-shadow:inset 0 0 0 2px currentColor}
+.btn-ghost{background:transparent;color:inherit;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 45%,transparent)}
 .btn-ghost:hover{background:rgb(255 255 255/.12)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .header{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid rgb(0 0 0/.06)}
 .header .container{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:72px}
-.logo{font:700 1.4rem var(--font-display);text-decoration:none}
+.logo{font:var(--display-weight) 1.4rem var(--font-display);text-decoration:none}
 .nav{display:flex;align-items:center;gap:24px}
 .nav a{font-weight:500;text-decoration:none;transition:color .2s}
 .nav a:hover{color:var(--accent)}
 .menu-btn{display:none}
-.hero{display:grid;align-items:center;min-height:85vh;color:#fff;background:linear-gradient(rgb(0 0 0/.5),rgb(0 0 0/.5)),var(--img,none) center/cover,linear-gradient(135deg,var(--accent),var(--dark))}
+.hero{display:grid;align-items:center;min-height:85vh;color:#fff;background:linear-gradient(rgb(0 0 0/.65),rgb(0 0 0/.65)),var(--img,none) center/cover,var(--dark)}
 .hero .eyebrow{color:#fff;opacity:.85}
+.hero h1{margin-bottom:24px}
 .hero p{font-size:1.25rem;opacity:.9}
 .hero-photo{display:none}
 .actions{display:flex;flex-wrap:wrap;gap:16px;margin-top:32px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}
-.card{display:flex;flex-direction:column;gap:8px;padding:24px;border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}
+.card{display:flex;flex-direction:column;gap:8px;padding:24px;border:1px solid rgb(0 0 0/.08);border-radius:var(--radius);background:var(--surface)}
 .card p{margin:0;color:var(--muted)}
-.photo{aspect-ratio:4/3;border-radius:var(--radius);background:var(--img,none) center/cover,linear-gradient(135deg,var(--accent),var(--dark))}
+.photo{aspect-ratio:4/3;border-radius:var(--radius);background:var(--img,none) center/cover,color-mix(in srgb,var(--text) 7%,var(--bg))}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
 .rows{margin:0;padding:0;list-style:none}
 .rows li{display:flex;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid rgb(0 0 0/.08)}
 .rows small{display:block;color:var(--muted)}
-.price{color:var(--accent);font-weight:700;white-space:nowrap}
-.icon{flex:none;width:28px;height:28px;color:var(--accent)}
+.price{font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:32px;margin:40px 0 0;padding:0;list-style:none;counter-reset:step}
+.steps li{padding-top:16px;border-top:1px solid color-mix(in srgb,var(--text) 25%,transparent);counter-increment:step}
+.steps li::before{content:counter(step);display:block;margin-bottom:32px;color:var(--accent);font-weight:500}
+.steps p{margin:0;color:var(--muted)}
+.statement{max-width:24ch;margin:0;font:var(--display-weight) clamp(1.75rem,4vw,3rem)/1.2 var(--font-display);letter-spacing:-.02em;text-wrap:balance}
+.icon{flex:none;width:24px;height:24px;color:var(--muted)}
+.btn .icon,.menu-btn .icon,.footer .icon{color:inherit}
 form{display:grid;gap:16px}
 form .btn{justify-self:start}
 label{display:grid;gap:6px;font-weight:500}
-input,select,textarea{width:100%;min-height:48px;padding:12px 16px;border:1px solid rgb(0 0 0/.15);border-radius:12px;background:#fff;font:inherit}
+input,select,textarea{width:100%;min-height:48px;padding:12px 16px;border:1px solid rgb(0 0 0/.15);border-radius:10px;background:#fff;font:inherit}
 .footer{padding:64px 0 32px;background:var(--dark);color:rgb(255 255 255/.75)}
 .footer h3,.footer .logo{color:#fff}
 .footer a{text-decoration:none}
@@ -183,7 +198,9 @@ input,select,textarea{width:100%;min-height:48px;padding:12px 16px;border:1px so
 // "bold"), else by their first message, so it stays the same for the whole conversation. A split hero only above 768px.
 const SPLIT = (cols: string) => `@media (min-width:769px){.hero .container{display:grid;grid-template-columns:${cols};gap:56px;align-items:center}.hero .hero-photo{margin-top:0}}`;
 export const LOOKS: { name: string; words: RegExp; css: string }[] = [
-  { name: 'photo', words: W('full ?screen|immersive|big photo|grande photo'), css: '' },
+  { name: 'photo', words: W('full ?screen|immersive|big photo|grande photo'), css: `
+:root{--side:90deg}[dir=rtl]{--side:270deg}
+@media (min-width:769px){.hero{background:linear-gradient(var(--side),rgb(0 0 0/.86),rgb(0 0 0/.74) 48%,rgb(0 0 0/.15)),var(--img,none) center/cover,var(--dark)}.hero .container>div{max-width:560px}}` },
   { name: 'editorial', words: W('elegan|[eé]l[eé]gan|editorial|magazine|chic|class(y|ic)|luxur|luxe|raffin'), css: `
 :root{--radius:0px;--shadow:none}
 .btn{border-radius:0}
@@ -192,9 +209,8 @@ export const LOOKS: { name: string; words: RegExp; css: string }[] = [
 .hero .btn-ghost{color:var(--text)}
 .hero-photo{display:block;aspect-ratio:4/5;margin-top:40px}
 ${SPLIT('1.15fr 1fr')}
-h1{font-size:clamp(2.75rem,7vw,5.5rem);font-weight:600}
-.nav a{font-size:.8rem;letter-spacing:.14em;text-transform:uppercase}
-.card{padding:24px 0 0;border-top:2px solid var(--text);background:none}
+h1{font-size:clamp(2.75rem,6vw,5rem)}
+.card{padding:24px 0 0;border:0;border-top:2px solid var(--text);border-radius:0;background:none}
 section:nth-of-type(even){background:var(--bg);border-block:1px solid rgb(0 0 0/.1)}` },
   { name: 'bold', words: W('bold|vibrant|colou?rful|energ|playful|\\bfun\\b|dynami|audac|punchy'), css: `
 :root{--radius:10px}
@@ -204,47 +220,146 @@ section:nth-of-type(even){background:var(--bg);border-block:1px solid rgb(0 0 0/
 .hero p{margin-inline:auto}
 .hero .actions{justify-content:center}
 .hero-photo{display:block;width:100%;aspect-ratio:16/7;margin-top:56px;border-radius:var(--radius) var(--radius) 0 0}
-h1{font-size:clamp(3rem,8vw,6rem);font-weight:700;letter-spacing:-.035em}
-.card{border-top:4px solid var(--accent)}
+h1{font-size:clamp(3rem,7vw,5.5rem);letter-spacing:-.035em}
+.card{border-top:3px solid var(--text)}
 section:nth-of-type(even){background:color-mix(in srgb,var(--accent) 8%,var(--bg))}` },
   { name: 'soft', words: W('minimal|clean|soft|calm|simple|[eé]pur[eé]|doux|douce|zen|cozy|cosy'), css: `
-:root{--radius:28px;--shadow:none}
+:root{--radius:20px;--shadow:none}
 .hero{min-height:auto;color:var(--text);background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
 .hero .eyebrow{color:var(--accent);opacity:1}
 .hero .btn-ghost{color:var(--text)}
 .hero-photo{display:block;order:-1;aspect-ratio:1;margin-top:40px}
-${SPLIT('1fr 1fr')}
-h1,h2{font-weight:600}
-.card{border:1px solid rgb(0 0 0/.08)}` },
+${SPLIT('1fr 1fr')}` },
 ];
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 export const look = (asks: string, seed = asks) => LOOKS.find((l) => l.words.test(asks)) ?? LOOKS[hash(seed.trim()) % LOOKS.length];
 
+// The hero's picture until the owner has a photo, one per kind of site, in its own colors. Asked to draw one, the small model
+// stacked five boxes and a ball (a live test, 20 Dec 2026), but it copies text exactly. The accent sits right of the middle, so
+// every layout's crop shows it and the text of the full-screen one doesn't cover it.
+export function heroArt(p: typeof PALETTES[number]): string {
+  const [bg, , , , accent, , dark] = p.colors.split(' ');
+  const hot = p.kind === 'portfolio' ? bg : accent; // its accent is black, like its background
+  const o = (n: number) => `fill="${bg}" fill-opacity="${n}"`;
+  const tiles = (w: number, h: number, tile: string, one: string) => `<defs><pattern id="t" width="${w}" height="${h}" patternUnits="userSpaceOnUse">${tile}</pattern></defs><rect width="1600" height="1200" fill="url(#t)"/>${one}`;
+  const star = (x: number, y: number, fill: string) => `<g transform="translate(${x} ${y})" ${fill}><path d="M-60-60H60V60H-60z"/><path d="M0-85 85 0 0 85-85 0z"/></g>`;
+  const cross = 'h40v40h40v40h-40v40h-40v-40h-40v-40h40z';
+  const arch = 'v-210a100 100 0 0 1 200 0v210z';
+  const art: Record<string, string> = {
+    food: tiles(400, 400, `<circle cx="200" cy="200" r="150" ${o(.1)}/><circle cx="200" cy="200" r="108" ${o(.1)}/><rect x="16" y="90" width="10" height="220" rx="5" ${o(.28)}/><rect x="374" y="90" width="10" height="220" rx="5" ${o(.28)}/>`, `<circle cx="1000" cy="600" r="84" fill="${hot}"/>`),
+    beauty: tiles(320, 400, `<rect y="380" width="320" height="8" ${o(.35)}/><rect x="50" y="150" width="100" height="230" rx="16" ${o(.16)}/><rect x="80" y="96" width="40" height="54" rx="4" ${o(.34)}/><rect x="190" y="270" width="90" height="110" rx="12" ${o(.1)}/><rect x="190" y="244" width="90" height="26" rx="4" ${o(.26)}/>`, `<rect x="1010" y="550" width="100" height="230" rx="16" fill="${hot}"/>`),
+    crafts: tiles(200, 200, `${star(100, 100, o(.16))}<circle cx="100" cy="100" r="30" fill="${dark}"/><path d="M0-36 36 0 0 36-36 0zM200-36l36 36-36 36-36-36zM0 164l36 36-36 36-36-36zM200 164l36 36-36 36-36-36z" ${o(.3)}/>`, `${star(1100, 500, `fill="${hot}"`)}<circle cx="1100" cy="500" r="30" fill="${dark}"/>`),
+    health: tiles(200, 200, `<rect x="16" y="16" width="168" height="168" rx="28" ${o(.07)}/><path d="M80 40${cross}" ${o(.2)}/>`, `<rect x="1016" y="416" width="168" height="168" rx="28" fill="${hot}"/><path d="M1080 440${cross}" fill="${bg}"/>`),
+    industry: tiles(640, 600, [[20, 20, .1], [340, 20, .24], [20, 320, .3], [340, 320, .16]].map(([x, y, n]) => `<rect x="${x}" y="${y}" width="280" height="260" ${o(n)}/><path d="M${x} ${y}h280v260h-280zM${x + 140} ${y}v260" fill="none" stroke="${bg}" stroke-opacity=".7" stroke-width="8"/>`).join(''), `<path d="M980 620h280v260h-280z" fill="${hot}" stroke="${bg}" stroke-width="8"/><path d="M1120 620v260" stroke="${bg}" stroke-width="8"/>`),
+    luxury: tiles(320, 400, `<path d="M60 360${arch}" ${o(.12)}/><path d="M60 360${arch}" transform="translate(40 72) scale(.75 .8)" ${o(.14)}/><rect y="360" width="320" height="6" ${o(.4)}/>`, `<path d="M1020 760${arch}" fill="${hot}"/>`),
+    school: tiles(400, 400, `<path d="M0 0h200a200 200 0 0 1-200 200z" ${o(.2)}/><circle cx="300" cy="100" r="64" ${o(.12)}/><path d="M0 400l100-200 100 200z" ${o(.1)}/><path d="M400 400h-200a200 200 0 0 1 200-200z" ${o(.26)}/>`, `<circle cx="1100" cy="500" r="64" fill="${hot}"/>`),
+    portfolio: [[120, 140, 360, 460], [560, 140, 520, 340], [1160, 140, 320, 420], [120, 680, 360, 380], [560, 560, 240, 500], [1160, 640, 320, 420]].map(([x, y, w, h], i) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" ${o(.08 + i * .03)}/><rect x="${x + 28}" y="${y + 28}" width="${w - 56}" height="${h - 56}" ${o(.1)}/>`).join('') + `<rect x="880" y="560" width="200" height="500" fill="${hot}"/>`,
+    tech: `<rect x="200" y="200" width="1200" height="800" rx="24" fill="${bg}"/><path d="M224 200h216v800H224a24 24 0 0 1-24-24V224a24 24 0 0 1 24-24z" fill="${dark}" fill-opacity=".07"/>${[0, 1, 2, 3, 4].map((i) => `<rect x="232" y="${288 + i * 48}" width="${[140, 112, 150, 96, 124][i]}" height="14" rx="7" fill="${dark}" fill-opacity="${i ? .18 : .55}"/>`).join('')}${[0, 1, 2].map((i) => `<rect x="${488 + i * 296}" y="248" width="272" height="144" rx="14" fill="#fff" stroke="${dark}" stroke-opacity=".1"/><rect x="${512 + i * 296}" y="276" width="96" height="12" rx="6" fill="${dark}" fill-opacity=".25"/><rect x="${512 + i * 296}" y="316" width="${[150, 118, 170][i]}" height="32" rx="8" fill="${dark}" fill-opacity=".8"/>`).join('')}<rect x="488" y="416" width="864" height="528" rx="14" fill="#fff" stroke="${dark}" stroke-opacity=".1"/><path d="M520 560h800M520 680h800M520 800h800" stroke="${dark}" stroke-opacity=".08" stroke-width="2"/><path d="M520 840c110-10 150-90 270-80s150-120 270-110 150-120 260-130v380H520z" fill="${hot}" fill-opacity=".1"/><path d="M520 840c110-10 150-90 270-80s150-120 270-110 150-120 260-130" fill="none" stroke="${hot}" stroke-width="8" stroke-linecap="round"/>`,
+  };
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1200" preserveAspectRatio="xMidYMid slice"><rect width="1600" height="1200" fill="${dark}"/>${art[p.kind]}</svg>`;
+}
+
+// A whole page to copy and fill in. Told in words how to build one, the small model put the hero outside <main>, .grid on the
+// <section> and left the form dead (two live tests, Dec 2026).
+export const WEB_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>[[name]]: [[what they do]]</title>
+<meta name="description" content="[[one plain sentence]]">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body id="top">
+<header class="header"><div class="container">
+<a class="logo" href="#top">[[name]]</a>
+<nav class="nav"><a href="#work">[[what we make or offer]]</a><a href="#how">How it works</a><a href="#contact">Contact</a></nav>
+<a class="btn" href="#contact">[[main action]]</a>
+<button class="menu-btn" aria-label="Menu" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</div></header>
+<main>
+<section class="hero" style="--img:url(images/hero.svg)"><div class="container">
+<div><h1>[[what they do, for whom, at most 9 words]]</h1><p>[[one or two plain sentences: how, and where]]</p><div class="actions"><a class="btn" href="#contact">[[main action]]</a><a class="btn btn-ghost" href="#work">[[see what we make]]</a></div></div>
+<div class="photo hero-photo"></div>
+</div></section>
+<section id="work"><div class="container split">
+<div><h2>[[heading about what they make]]</h2><p>[[two sentences only this business could write]]</p></div>
+<ul class="rows">
+<li><span>[[service or product]]<small>[[what exactly: size, material, for what]]</small></span></li>
+[[4 to 6 of these]]
+</ul>
+</div></section>
+<section id="how"><div class="container">
+<h2>[[heading: from the first call to the result]]</h2>
+<ol class="steps"><li><h3>[[step]]</h3><p>[[what happens, who does it]]</p></li><li><h3>[[step]]</h3><p>[[…]]</p></li><li><h3>[[step]]</h3><p>[[…]]</p></li></ol>
+</div></section>
+<section><div class="container"><p class="statement">[[one true sentence about how they work]]</p></div></section>
+<section id="contact"><div class="container split">
+<div><h2>[[heading: what to send us]]</h2><p>[[what they get back]]</p><ul class="rows"><li><span>Phone</span><a href="tel:+XXXXXXXXXXXX">+XXX XX XXX XXXX</a></li><li><span>Email</span><a href="mailto:your@email.com">your@email.com</a></li><li><span>Address</span><span>[Your address]</span></li></ul></div>
+<form><label>Name<input name="Name" autocomplete="name" required></label><label>Phone<input name="Phone" type="tel" autocomplete="tel" required></label><label>[[What do you need?]]<textarea name="Message" rows="4" required></textarea></label><button class="btn">[[main action]]</button></form>
+</div></section>
+</main>
+<footer class="footer"><div class="container grid"><div><a class="logo" href="#top">[[name]]</a><p>[[what they do, where]]</p></div><div><h3>Site</h3><ul><li><a href="#work">[[what we make]]</a></li><li><a href="#how">How it works</a></li><li><a href="#contact">Contact</a></li></ul></div><div><h3>Opening hours</h3><ul><li>[Your opening hours]</li></ul></div></div><div class="container copy">© [[year]] [[name]]</div></footer>
+<script>
+const menu = document.querySelector('.menu-btn'), nav = document.querySelector('.nav'), form = document.querySelector('form');
+const toggle = (open) => menu.setAttribute('aria-expanded', nav.classList.toggle('open', open));
+menu.onclick = () => toggle();
+nav.onclick = () => toggle(false);
+form.addEventListener('submit', (e) => { // opens the visitor's email app with the form's text
+  e.preventDefault();
+  const text = [...new FormData(form)].map(([k, v]) => k + ': ' + v).join('\\n');
+  location.href = 'mailto:your@email.com?subject=' + encodeURIComponent('Request from the website') + '&body=' + encodeURIComponent(text);
+});
+</script>
+</body>
+</html>`;
+
+// Points 4, 6 and 11 carry the lessons of "unslop" by Damir Sokolovsky (@heydamir, heydamir.design/unslop, CC BY 4.0), adapted
+// for an agent that gets a one-line request from someone who is not a designer, and can't see the page it makes.
 export const webDesignFor = (asks: string, seed = asks) => `
 
 When you build or restyle a website or web page, make it look professionally designed. Small mistakes ruin a page, so follow these exactly.
-0. Before you write a new site, get its real facts from the owner, the way Lemai's grill-me skill does: ask with AskUserQuestion, one question at a time, at most 4 questions, only for what the user hasn't given yet: the business name; the city and street address; the phone or WhatsApp number and email; the opening hours (for a product or app, its price instead). Give 2 to 4 short options when some fit, and always one that says "Use a placeholder for now". Skip this when the user said to go ahead without questions, when they asked to change a site that exists, or when you already asked in this conversation. In a chat without tools, ask them all in one short numbered list and stop there.
-1. For a new site, start styles.css with this base, then add what the page needs (an existing site keeps its own styles: apply the points below to them). Its colors, fonts and layout were chosen for this site: keep them as they are unless the user asked for others.
+0. Before you write a new site, get its real facts from the owner, the way Lemai's grill-me skill does: ask with AskUserQuestion, one question at a time (each call is one real question about one fact, with no introduction before it), at most 5 questions, only for what the user hasn't given yet: the business name; the city and street address; the phone or WhatsApp number and email; the opening hours (for a product or app, its price instead); the one thing visitors should do (call, book, order, request a quote), which becomes the hero's main button. Give 2 to 4 short options when some fit, and always one that says "Use a placeholder for now". Skip this when the user said to go ahead without questions, when they asked to change a site that exists, or when you already asked in this conversation. Stop asking and build as soon as an answer says so ("build it", "placeholders for the rest"), never ask what an earlier answer already said, and never ask about colors, style, sections or photos: those are yours to choose. In a chat without tools, ask them all in one short numbered list and stop there.
+1. For a new plain HTML site, start styles.css with this base, then add what the page needs (an existing site keeps its own styles: apply the points below to them). Its colors, fonts and layout were chosen for this site: keep them as they are unless the user asked for others. In a project with a framework or Tailwind (package.json lists next, react, vue, astro, tailwindcss…), never paste the base or its classes: take only its colors and fonts as the project's design tokens (Tailwind 4: an @theme block in the main CSS file, --color-accent, --font-display…; Tailwind 3: theme.extend in tailwind.config), style components with the framework's own classes, put plain element styles inside @layer base, and use no class whose token you didn't define. Points 3, 4 and 7 then give the structure to build, not the class names.
 <base_css>
 ${baseCss(palette(asks))}${look(asks, seed).css}
 </base_css>
-2. Fonts: the base loads them with its first line, @import. Only if the user asks for other fonts, change the two family names there (spaces become +) and the same names in --font-display and --font-body. Pairs that work: Fraunces + Inter, Playfair Display + Inter, Space Grotesk + Inter, DM Serif Display + DM Sans; for an Arabic page, Cairo or Tajawal for both.
-3. Structure: <header class="header"><div class="container"> with <a class="logo">, <nav class="nav"> holding 3 to 5 links, one <a class="btn"> and <button class="menu-btn" aria-label="Menu"> holding the menu icon; then <main> with one <section> per part, each holding a <div class="container">, a <span class="eyebrow"> and an <h2>; then <footer class="footer"><div class="container grid"> with 3 or 4 columns (links in a <ul>), then <div class="container copy">© YEAR NAME</div></footer>. Before </body>: <script>document.querySelector('.menu-btn').onclick=()=>document.querySelector('.nav').classList.toggle('open')</script>
-4. Parts: hero: <section class="hero" style="--img:url(images/hero.jpg)"><div class="container"><div><span class="eyebrow">…</span><h1>…</h1><p>one-line promise</p><div class="actions"><a class="btn">…</a><a class="btn btn-ghost">…</a></div></div><div class="photo hero-photo"></div></div></section>, exactly so: the base decides where its photo shows. Cards: <div class="grid"> of <div class="card">. Text beside a photo or map: <div class="container split">. Menus, price lists and schedules: <ul class="rows"><li><span>Name<small>short description</small></span><span class="price">25 DH</span></li></ul>. Forms: every field inside its <label>, then one <button class="btn">.
+2. Fonts: the base loads them with its first line, @import. Only if the user asks for other fonts, change the two family names there (spaces become +) and the same names in --font-display and --font-body. Pairs that work: Archivo + Inter, Fraunces + Inter, Playfair Display + Inter, Space Grotesk + Inter, DM Serif Display + DM Sans; for an Arabic page, Cairo or Tajawal for both.
+3. Structure: write index.html by copying this page and filling in every [[slot]] (none may remain). Keep its tags, classes, ids and script as they are:
+<page>
+${WEB_PAGE}
+</page>
+Add, drop or repeat sections for point 5 in the same way: each <section> is inside <main> and holds one <div class="container">; .grid and .split go on a <div> inside it, never on the <section>. The button stays outside the nav. Add no small label above a heading.
+4. Other parts, when point 5 needs them. Cards: <div class="grid"> of <div class="card">. Text beside a list, photo or map: <div class="container split">. Menus, price lists and schedules: <ul class="rows"><li><span>Name<small>short description</small></span><span class="price">25 DH</span></li></ul>. Forms: every field inside its <label>, then one <button class="btn">, with the script of the page above.
 5. Sections: every part the user named, each in its own section, plus these by kind of site unless they asked for others:
-  - local business (restaurant, café, salon, clinic, shop, garage): hero, about, services or menu with prices, a photo gallery (a .grid of six .photo), hours with map, contact form, and a WhatsApp link https://wa.me/2126XXXXXXXX;
+  - local business (restaurant, café, salon, clinic, shop, garage): the page above, its rows being the menu or services with prices; then hours with a map beside them, and a WhatsApp link https://wa.me/XXXXXXXXXXX in the contact list;
+  - company, trade or industry (construction, aluminium, carpentry, plumbing, cleaning, transport): the page above as it is, "Request a quote" being the main action unless they chose another, and the area served added to the contact list;
   - product, app or startup: hero (its photo is the product screenshot, images/hero.jpg), 3 or 6 feature cards with icons, how it works in 3 steps, pricing cards (the recommended one with a border in --accent), FAQ, a closing call to action;
   - portfolio or agency: hero, selected work as a .grid of .photo with titles, services, about, contact;
   - online shop: hero, categories, product cards (a .photo, name, .price, an Add to cart .btn), a cart button with the cart icon and a count in the header, and the cart as <aside class="drawer"> holding an <h3>, a <ul class="rows"> of items, the total and a checkout .btn: the cart button toggles its class open;
   - blog or news: article cards with date and category; an article page with text at most 70ch wide;
   - event, school or association: hero with the date and place, program as .rows, registration form;
   - dashboard or web app: no hero; a sidebar or top navigation, a .grid of stat cards, clear tables, empty states.
-6. Photos: never write an image URL (Unsplash, placeholders or any other): made-up links show as broken images. A photo is <div class="photo" style="--img:url(images/NAME.jpg)"></div>: it shows a gradient in the page's colors until the owner adds the file. Keep the .photo div empty: its caption goes below it, never inside. In your summary, list the files to put in images/.
-7. Icons: inline SVG only, never emoji and never an icon font or icon link: <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">PATHS</svg> with PATHS from: menu <path d="M4 6h16M4 12h16M4 18h16"/>; clock <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>; place <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>; mail <rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 5L2 7"/>; check <path d="M20 6 9 17l-5-5"/>; arrow <path d="M5 12h14M12 5l7 7-7 7"/>; star <path d="m12 2 3 7 7 .6-5.3 4.7L18.2 22 12 18.3 5.8 22l1.5-7.7L2 9.6 9 9Z"/>; cart <circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 2-1.6L22 7H6"/>.
+6. Photos: never write an image URL (Unsplash, placeholders or any other): made-up links show as broken images. A photo is <div class="photo" style="--img:url(images/NAME.jpg)"></div>: it shows a plain tone until the owner adds the file, so a page full of them looks unfinished. Unless the user has photos, use one .photo, the hero's, plus those a shop's products or a portfolio's works need; no gallery and no photo cards: fill those sections with words, rows and figures the user gave. The hero's picture must exist: write images/hero.svg with exactly this drawing, made for this kind of site (don't draw your own unless the user asks for one):
+<hero_svg>
+${heroArt(palette(asks))}
+</hero_svg>
+Keep the .photo div empty: its caption goes below it, never inside. In your summary, say the drawing stands in for a real photo and list the files to put in images/.
+7. Icons: inline SVG only, never emoji and never an icon font or icon link: <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">PATHS</svg> with PATHS from: menu <path d="M4 6h16M4 12h16M4 18h16"/>; phone <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>; clock <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>; place <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>; mail <rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 5L2 7"/>; check <path d="M20 6 9 17l-5-5"/>; arrow <path d="M5 12h14M12 5l7 7-7 7"/>; star <path d="m12 2 3 7 7 .6-5.3 4.7L18.2 22 12 18.3 5.8 22l1.5-7.7L2 9.6 9 9Z"/>; cart <circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 2-1.6L22 7H6"/>. Each icon must mean its label (place only for an address, phone only for a phone); when none here fits, use none. Social links show the network's name as text, never a stand-in icon.
 8. Map: <iframe src="https://maps.google.com/maps?q=PLACE&output=embed" loading="lazy" title="Map" style="width:100%;aspect-ratio:4/3;border:0;border-radius:var(--radius)"></iframe>, PLACE being the business name and city with + between words.
 9. Language: write the page in the language of the user's message (an English message gets an English page) unless they ask for another, not in the language of the business's country. <html lang> matches it; dir="rtl" only for an Arabic page.
-10. Facts: use what the user gave. Sample menu items, products, prices, services and hours are fine: say so in your summary. Never invent an address, phone number, email, founding year, review, testimonial, rating, award, statistic or claim such as "100% organic": write placeholders such as [Your address], +212 6XX XX XX XX and [your@email.com], and list them in your summary. A story, history or team the user didn't tell: a short, warm text with placeholders such as [the year you opened] and [the founder's name], never a made-up family, date or origin. The footer shows the current year.
-11. No CSS framework or script from a CDN (Tailwind, Bootstrap) unless the user asked for one: the base does the job. Before you finish, Grep your files for "http" and remove every URL except fonts.googleapis.com, fonts.gstatic.com, maps.google.com and wa.me, then check each point above.`;
+10. Facts: use what the user gave. Sample menu items, products and services are fine, and sample prices only in a menu, a shop or a pricing table: say so in your summary. A company that works by quote shows no prices. Hours the user didn't give are [Your opening hours]. Never invent an address, phone number, email, founding year, review, testimonial, client or project name, rating, award, certification, statistic, figure or claim such as "100% organic": write placeholders such as [Your address], +XXX XX XXX XXXX and [your@email.com], and list them in your summary. A story, history or team the user didn't tell: a short, warm text with placeholders such as [the year you opened] and [the founder's name], never a made-up family, date or origin. The footer shows the current year.
+11. Premium finish. What makes a page look cheap is decoration everywhere; what makes it look expensive is calm, exact spacing and one thing worth looking at. Before writing, decide for yourself in one line each (don't show them): what this business does and for whom; the place or material it lives in (metal and daylight, flour and wood); the one bright moment of the page (usually the hero's picture); one small detail only this business would have (a measured dimension line for a window maker, a stamped date for a bakery). Then:
+  - Color: the base's neutrals for everything, the accent only on the main button, links and that one moment. No gradients from one color to another, gradient text, glows, colored shadows or blurred shapes; one thin border or one soft shadow, never both.
+  - Type: the sizes and weights of the base, nothing above 600. Sentence case in every heading and button: only the first word and names take a capital ("Windows made to your measurements", not "Windows Made To Your Measurements"). No UPPERCASE labels, no wide letter-spacing, no small label above each heading, no italic for emphasis. Headings align left unless they are one short line.
+  - Spacing: multiples of 4 only (8, 16, 24, 32, 48, 64, 96). Less space inside a group than between groups. Same kind of thing, same padding, height and gap; icons, labels and prices each in one straight column.
+  - Layout: at most one section of equal cards in the page. Give each other section its own shape: a .split with text on one side and .rows on the other, a wide list with hairlines, numbered steps in a row, one large sentence alone. No card holds only an icon and a vague line.
+  - Words: plain and specific, so the text would not fit another business. No "Welcome to", "quality you can trust", "solutions", "seamless", "elevate", "unlock", "high-quality", "we specialize in", "your trusted partner" or "years of experience"; no exclamation marks; headings and buttons have no final period. Buttons say what happens ("Request a quote", not "Learn more").
+  - Dashboards and apps: grey neutral surfaces, menu rows 36px tall, stat cards with only a label, a figure and what it compares to ("+12% vs last month"), one chart clearly the largest, figures in tabular-nums, real-looking data.
+  - Last test: put another company's name on the page. If it still fits, rewrite the h1, the headings and the picture until it doesn't.
+12. Motion and React: content is visible without JavaScript, never sent as opacity 0. No animation library unless the user asked; at most a short CSS fade, off under prefers-reduced-motion. In Next.js, components are server components; "use client" only on the smallest part that needs the browser (the menu button, a form).
+13. Accessibility: every field has a label tied to it (wrapped, or for and id), icon-only links and buttons have an aria-label, headings go h1, h2, h3 without skipping, links and buttons are at least 24px tall, and the footer comes after </main>, not inside it.
+14. No CSS framework or script from a CDN (Tailwind, Bootstrap) unless the user asked for one: the base does the job. Before you finish, Grep your files for "http" and remove every URL except fonts.googleapis.com, fonts.gstatic.com, maps.google.com and wa.me, then check each point above, and test the page as your instructions say (build, Browser, every link and the form).`;
 
 // The small model that writes most files (Lightning) kept making up contact details whatever the rules said (a shop test,
 // 15 Dec 2026: a phone number, an email and a WhatsApp link). So in a web page the agent writes, a phone number or email the
@@ -257,9 +372,9 @@ export function scrubContacts(calls: Call[], asks: string): Call[] {
     // Tailwind's script resets heading sizes after the base loads (a startup test, 15 Dec 2026: every heading came out body-sized).
     .replace(/<script[^>]*cdn\.tailwindcss\.com[^>]*>\s*<\/script>\s*/gi, (m) => /tailwind/i.test(asks) ? m : '')
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, (m) => lower.includes(m.toLowerCase()) || /^your@|example\.|\.(png|jpe?g|webp|svg|gif|avif)$/i.test(m) ? m : 'your@email.com')
-    .replace(/wa\.me\/\d{8,15}/g, (m) => given.includes(digits(m)) ? m : 'wa.me/2126XXXXXXXX')
+    .replace(/wa\.me\/\d{8,15}/g, (m) => given.includes(digits(m)) ? m : 'wa.me/XXXXXXXXXXX')
     // Only numbers shaped like phones (+212…, 06…), so SVG paths and prices stay as they are.
-    .replace(/(tel:)?(\+\d{1,3}|\b0[5-7])[\d ()-]{7,}\d/g, (m) => digits(m).length < 9 || given.includes(digits(m)) ? m : (m.startsWith('tel:') ? 'tel:+2126XXXXXXXX' : '+212 6XX XX XX XX'));
+    .replace(/(tel:)?(\+\d{1,3}|\b0[5-7])[\d ()-]{7,}\d/g, (m) => digits(m).length < 9 || given.includes(digits(m)) ? m : (m.startsWith('tel:') ? 'tel:+XXXXXXXXXXXX' : '+XXX XX XXX XXXX'));
   return calls.map((c) => {
     if ((c.name !== 'Write' && c.name !== 'Edit') || !WEB_FILE.test(String(c.input.path ?? ''))) return c;
     const key = c.name === 'Write' ? 'content' : 'new_string';
@@ -267,10 +382,137 @@ export function scrubContacts(calls: Call[], asks: string): Call[] {
   });
 }
 
+// A linter for the HTML pages the agent writes, so whichever model answers learns of mistakes it can't see. A test site
+// (18 Dec 2026) had an <h2> closed by </span> that swallowed the contact form, .grid and .split on a <section> (cards edge
+// to edge, the About text squeezed to half width), seven footer links to "#" and a form that sent nothing; the agent's own
+// browser check missed all of them.
+const VOID = new Set('area base br col embed hr img input link meta source track wbr path circle rect line polyline polygon ellipse stop use'.split(' '));
+const OPTIONAL = new Set('p li option dt dd td th tr tbody thead tfoot colgroup html head body'.split(' '));
+const blank = (s: string) => s.replace(/[^\n]/g, ' ');
+export function pageProblems(html: string): string[] {
+  const out: string[] = [];
+  const src = html.replace(/<!--[\s\S]*?-->/g, blank).replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, blank);
+  const line = (i: number) => src.slice(0, i).split('\n').length;
+  const stack: { tag: string; at: number }[] = [];
+  for (const m of src.matchAll(/<(\/?)([a-zA-Z][\w-]*)\b[^>]*?(\/?)>/g)) {
+    const tag = m[2].toLowerCase();
+    if (!m[1]) { if (!m[3] && !VOID.has(tag)) stack.push({ tag, at: m.index! }); continue; }
+    while (stack.length > 1 && stack[stack.length - 1].tag !== tag && OPTIONAL.has(stack[stack.length - 1].tag)) stack.pop();
+    if (stack[stack.length - 1]?.tag === tag) { stack.pop(); continue; }
+    const top = stack[stack.length - 1];
+    out.push(`line ${line(m.index!)}: </${tag}> closes ${top ? `<${top.tag}> from line ${line(top.at)}` : 'nothing'}; everything after it is broken. The line now: ${html.split('\n')[line(m.index!) - 1].trim().slice(0, 300)}`);
+    break; // what follows comes from this one
+  }
+  const dead = (src.match(/href="#"/g) ?? []).length;
+  if (dead) out.push(`${dead} link(s) go nowhere (href="#"): point each at a section id or a page that exists`);
+  // shortcut: a page written in parts (Write, then Edit) is checked for ids only once it is whole, ending with </html>
+  if (/<\/html>/i.test(src)) {
+    const ids = new Set([...src.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+    const missing = [...new Set([...src.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]).filter((id) => id !== 'top' && !ids.has(id)))];
+    if (missing.length) out.push(`links to sections that don't exist: ${missing.map((id) => `#${id}`).join(', ')}`);
+  }
+  if (/<form\b(?![^>]*\baction=)[^>]*>/i.test(src) && !/addEventListener\(\s*['"]submit|onsubmit|\.submit\b|<script\b[^>]*\bsrc=/i.test(html)) {
+    out.push('a <form> sends nothing: give it a submit handler that shows a thank-you message (on a static site it can open WhatsApp or an email with the form\'s text), or an action');
+  }
+  if (/<section\b[^>]*class="[^"]*\b(grid|split)\b/i.test(src)) out.push('a <section> has class grid or split: put that class on a <div> inside the section\'s <div class="container">, or the layout breaks');
+  if (/<section\b[^>]*class="[^"]*\bhero\b/i.test(src) && /<main\b/i.test(src) && src.search(/<section\b[^>]*class="[^"]*\bhero\b/i) < src.search(/<main\b/i)) out.push('the hero is outside <main>: open <main> before it');
+  if (/\[\[[^\]]*\]\]/.test(src)) out.push('[[slots]] of the page to copy are still there: fill them in');
+  if (/class="photo"(?![^>]*--img)/.test(src)) out.push('an empty photo box (no --img): remove it and give its place to words or rows');
+  const heads = [...src.matchAll(/<h[12]\b[^>]*>([^<]+)</g)].map((m) => m[1].trim()).filter((h) => { const long = h.match(/[A-Za-zÀ-ÿ]{4,}/g) ?? []; return long.length > 3 && long.every((w) => /^[A-ZÀ-Þ]/.test(w)); });
+  if (heads.length) out.push(`Title Case in "${heads[0]}": only the first word and names take a capital`);
+  const titles = [...src.matchAll(/<h[123]\b[^>]*>([^<]+)</g)].map((m) => m[1].trim().toLowerCase());
+  const twice = titles.find((h, i) => h.length > 12 && titles.indexOf(h) !== i);
+  if (twice) out.push(`two headings say the same ("${twice}"): make each say something new`);
+  const glued = src.match(/[\p{L}\d]<(strong|b|em)\b[^>]*>/u);
+  if (glued) out.push(`line ${line(glued.index!)}: <${glued[1]}> sticks to the word before it: in .rows the description goes in <small>`);
+  // the signs of a page made without care (point 11 of the design rules) that can be seen in the HTML
+  if (/\p{Emoji_Presentation}|\uFE0F/u.test(src)) out.push('emoji in the page: use an inline SVG icon or nothing');
+  if ((src.match(/class="[^"]*\beyebrow\b/g) ?? []).length > 1) out.push('a small label above several headings: remove them and make each heading say it');
+  if (/<(h[1-3]|button)\b[^>]*>[^<]*!/i.test(src)) out.push('an exclamation mark in a heading or button: remove it');
+  const stock = [...new Set((src.replace(/<[^>]*>/g, ' ').match(/\b(welcome to|quality you can trust|trusted partner|years of experience|high-quality|we speciali[sz]e in|quality craftsmanship|solutions|with precision|attention to detail|on time and on budget|built to last|seamless(ly)?|elevate your|unlock|one-stop|cutting-edge|state-of-the-art)\b/gi) ?? []).map((w) => w.toLowerCase()))];
+  if (stock.length) out.push(`stock phrases that fit any business (${stock.join(', ')}): say something true of this one. Where: ${html.split('\n').filter((l) => stock.some((w) => l.replace(/<[^>]*>/g, ' ').toLowerCase().includes(w))).slice(0, 4).map((l) => l.trim().slice(0, 300)).join(' … ')}`);
+  return out;
+}
+
+// The user has answered enough: 5 questions since their message, or an answer that says to build. The question tool is then
+// taken away, because told in words the model asked four more (two live tests, 20 Dec 2026). "Use a placeholder for now"
+// answers one question only.
+export const BUILD_NOW = '\n\nThe user has answered enough and is waiting for the result: ask nothing more. Do the work now, in files, with placeholders for what you don\'t know.';
+export function enoughAsked(msgs: AgentMsg[]): boolean {
+  const turn = msgs.slice(msgs.map((m) => m.role).lastIndexOf('user') + 1);
+  const answers = turn.flatMap((m) => m.role === 'tool' ? m.results : []).map((r) => r.output).filter((o) => o.startsWith('The user answered: '));
+  return answers.length >= 5 || answers.some((o) => /\b(build|make|do|start|create) (it|now)\b|\bgo ahead\b|\b(the|for) rest\b|everything else|no more questions|\bplaceholders\b|\b(vas-y|allez-y|fais-le|faites-le|le reste|commence)\b|ابدأ|الباقي/i.test(o));
+}
+
+// An Edit that failed because old_string wasn't in the file is often sent again as it was: the right line, plus neighbours
+// from memory that aren't there (10 times in a live test, 20 Dec 2026). The lines that old and new share at both ends change
+// nothing, so after such a failure they are dropped from the next Edit of that file. If what is left occurs twice, the app
+// refuses the Edit, so it can't change the wrong place.
+export function fixEdits(calls: Call[], msgs: AgentMsg[]): Call[] {
+  const results = new Map(msgs.flatMap((m) => m.role === 'tool' ? m.results : []).map((r) => [r.id, r]));
+  const edits = msgs.flatMap((m) => (m.role === 'assistant' && m.calls) || []).filter((c) => c.name === 'Edit');
+  return calls.map((c) => {
+    const { path, old_string: a, new_string: b } = c.input;
+    if (c.name !== 'Edit' || typeof a !== 'string' || typeof b !== 'string' || a === b) return c;
+    const before = results.get(edits.filter((e) => e.input.path === path).pop()?.id ?? '');
+    if (!before?.error || !before.output.includes('was not found')) return c;
+    const x = a.split('\n'), y = b.split('\n');
+    while (x.length > 1 && y.length > 1 && x[x.length - 1] === y[y.length - 1]) { x.pop(); y.pop(); }
+    while (x.length > 1 && y.length > 1 && x[0] === y[0]) { x.shift(); y.shift(); }
+    return x.join('').trim() ? { ...c, input: { ...c.input, old_string: x.join('\n'), new_string: y.join('\n') } } : c;
+  });
+}
+
+// The latest tool results, with what is wrong in the HTML pages this conversation wrote, as they are now (each Write and Edit
+// replayed). Repeated at every step until fixed: said once, next to the Write, it was gone from the history a step later and
+// the model went on to the stylesheet (a live test, 20 Dec 2026). It stops after 10 steps without a change to the page.
+export function withPageChecks(msgs: AgentMsg[], asks = ''): AgentMsg[] {
+  const last = msgs[msgs.length - 1];
+  if (last?.role !== 'tool' || !last.results.length) return msgs;
+  const results = msgs.flatMap((m) => m.role === 'tool' ? m.results : []);
+  const failed = new Set(results.filter((r) => r.error).map((r) => r.id));
+  const pages = new Map<string, { html: string; at: number; misses?: number }>(), files: string[] = [];
+  msgs.forEach((m, at) => {
+    for (const { id, name, input } of (m.role === 'assistant' && m.calls) || []) {
+      if (typeof input.path !== 'string') continue;
+      const page = pages.get(input.path);
+      if (failed.has(id)) { if (page && name === 'Edit') page.misses = (page.misses ?? 0) + 1; continue; }
+      // Read whole again: that is the page now, also when a command (sed) changed it
+      const seen = name === 'Read' && page && !input.offset && !input.limit ? results.find((r) => r.id === id)?.output : undefined;
+      if (page && seen && /^ *1\t/.test(seen) && /<\/html>\s*$/i.test(seen)) page.html = seen.replace(/^ *\d+\t/gm, '');
+      if (name === 'Write') {
+        files.push(input.path);
+        if (/\.html?$/i.test(input.path) && typeof input.content === 'string') pages.set(input.path, { html: input.content, at });
+      } else if (name === 'Edit' && page && typeof input.old_string === 'string' && input.old_string) {
+        const text = String(input.new_string ?? '');
+        pages.set(input.path, { html: input.replace_all === true ? page.html.replaceAll(input.old_string, () => text) : page.html.replace(input.old_string, () => text), at });
+      }
+    }
+  });
+  const notes = [...pages].filter(([, p]) => msgs.length - p.at <= 20).map(([path, { html, misses = 0 }]) => {
+    const problems = pageProblems(html);
+    // a drawing the page shows must have been written here, or have been seen in the folder
+    const svg = [...new Set([...html.matchAll(/(?:url\(|src=)['"]?([\w./-]+\.svg)/g)].map((m) => m[1].replace(/^\.?\//, '')))]
+      .filter((n) => !files.some((f) => f.endsWith(n)) && !results.some((r) => r.output.split('\n').some((l) => l.trim().endsWith(n.split('/').pop()!)))); // in a list of files, not in the page's own text
+    // facts the owner never gave: a live test (20 Dec 2026) showed "From AED 500" and opening hours made up for a real company
+    const text = html.replace(/<(script|style|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ');
+    const given = digits(asks);
+    const hours = text.match(/\b\d{1,2}([:h.]\d{2}|h| ?[ap]m)\s*(-|–|—|to|à|until)\s*\d{1,2}([:h.]\d{2}|h| ?[ap]m)/i)?.[0];
+    if (hours && !/\d\s*(h|:|am|pm|-|–|to|à)/i.test(asks)) problems.push(`opening hours the owner never gave (${hours}): write [Your opening hours]`);
+    const price = palette(asks).kind === 'industry' ? [...html.matchAll(/class="price"[^>]*>([^<]+)</g)].map((m) => m[1].trim()).find((t) => !digits(t) || !given.includes(digits(t))) : undefined;
+    if (price) problems.push(`prices the owner never gave (${price}): remove every price, this company works by quote`);
+    if (svg.length) problems.push(`${svg.join(', ')} does not exist yet: write it`);
+    return problems.length ? `\n\nAutomatic check: ${path} has these problems now. Fix them before anything else, ${misses > 1 ? 'all at once: your Edits keep missing, so Write the whole file again, corrected' : 'with Edit and only the wrong words as old_string'}; the work isn't done while this note appears (fixed with a command instead? Read the whole file once and this updates):\n- ${problems.join('\n- ')}` : '';
+  }).join('');
+  if (!notes) return msgs;
+  return [...msgs.slice(0, -1), { role: 'tool', results: last.results.map((r, i) => i === last.results.length - 1 ? { ...r, output: r.output + notes } : r) }];
+}
+
 // The design rules when the conversation (the user's messages) is about a website, page or web app of any kind (English,
-// French, Arabic), so a follow-up such as "make it look better" keeps them; '' for other coding work.
+// French, Arabic), so a follow-up such as "make it look better" keeps them; '' for other coding work. "website" counts inside a word
+// too: "make me awebsite" got no design rules (a live test, 20 Dec 2026).
 export const webDesign = (asks: string, seed = asks) =>
-  /\b(web ?sites?|sites?|landing|home ?page|pages?|html|css|tailwind|portfolio|front-?end|ui|ux|design|react|vue|svelte|next\.?js|astro|bootstrap|header|hero|footer|blog|online (shop|store)|e-?commerce|boutique|web ?app|webapp|application web|dashboard|tableau de bord|saas)\b|موقع|صفحة|واجهة|تصميم|متجر|مدونة|لوحة تحكم/i.test(asks) ? webDesignFor(asks, seed) : '';
+  /web ?site|\b(sites?|landing|home ?page|pages?|html|css|tailwind|portfolio|front-?end|ui|ux|design|react|vue|svelte|next\.?js|astro|bootstrap|header|hero|footer|blog|online (shop|store)|e-?commerce|boutique|web ?app|webapp|application web|dashboard|tableau de bord|saas)\b|موقع|صفحة|واجهة|تصميم|متجر|مدونة|لوحة تحكم/i.test(asks) ? webDesignFor(asks, seed) : '';
 
 // ---------- Claude ----------
 export function claudeMessages(msgs: AgentMsg[]): Any[] {

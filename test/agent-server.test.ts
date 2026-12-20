@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, htmlToText, openaiAgentMessages, openaiReply, openaiTools, privateIp, rssSearch, TOO_LONG,
-  knownUrl, searchResult, serverTools, scrubContacts, webDesign, baseCss, palette, PALETTES, look, LOOKS, webFetch, parseAnswer, readPage,
+  knownUrl, searchResult, serverTools, scrubContacts, pageProblems, withPageChecks, fixEdits, enoughAsked, webDesign, WEB_PAGE, heroArt, baseCss, palette, PALETTES, look, LOOKS, webFetch, parseAnswer, readPage,
 } from '../supabase/functions/guide/agent.ts';
 import type { Conn, Page, PinnedFetch } from '../supabase/functions/guide/agent.ts';
 
@@ -34,26 +34,29 @@ test('the instructions say where, what mode, what the project asks, and the skil
   assert.match(s, /- pdf: PDFs/);
   assert.match(s, /MCP servers .*github/);
   assert.doesNotMatch(agentSystem(ctx as never, AGENT_RULES), /Plan mode|project_instructions|Skills:/);
+  // the lessons of a Next.js build that compiled but didn't work (review, 17 Dec 2026)
+  assert.match(agentSystem(ctx as never, AGENT_RULES), /Done means checked[^]*read package\.json|read package\.json[^]*Done means checked/);
 });
 
 test('website requests get the design rules, other coding work does not', () => {
-  for (const ask of ['Code me a website for my café in Marrakech', 'fais-moi un site vitrine', 'Make the hero bigger', 'اصنع لي موقع لمطعمي', 'a landing page in React', 'build an online store for my argan oil', 'a blog about Moroccan recipes', 'make an admin dashboard for my gym', 'une boutique en ligne pour mes tapis', 'a portfolio for my photography', 'متجر إلكتروني للملابس']) {
+  for (const ask of ['Code me a website for my café in Marrakech', 'Make. me awebsite for. my aluminiumcompany', 'fais-moi un site vitrine', 'Make the hero bigger', 'اصنع لي موقع لمطعمي', 'a landing page in React', 'build an online store for my argan oil', 'a blog about Moroccan recipes', 'make an admin dashboard for my gym', 'une boutique en ligne pour mes tapis', 'a portfolio for my photography', 'متجر إلكتروني للملابس']) {
     assert.match(webDesign(ask), /never write an image URL/, ask);
   }
   for (const ask of ['fix the failing test in parser.py', 'write a SQL query for monthly sales', 'explain this regex']) assert.equal(webDesign(ask), '', ask);
+  assert.match(webDesign('a Next.js site'), /never paste the base or its classes[^]*@theme/); // a framework project gets tokens, not a second stylesheet
   // the server picks the colors and fonts for the kind of site, and puts them in the base stylesheet
   const kinds: [string, string][] = [['Code me a website for my café in Marrakech', 'food'], ['an online shop for my argan oil brand', 'beauty'],
     ['une boutique en ligne pour mes tapis', 'crafts'], ['a landing page for my SaaS startup', 'tech'], ['a portfolio for my photography', 'portfolio'],
-    ['site pour mon cabinet dentaire', 'health'], ['a website for our riad in Fes', 'luxury'], ['a page for our school festival', 'school'], ['make me a website', 'tech'],
+    ['site pour mon cabinet dentaire', 'health'], ['a website for our riad in Fes', 'luxury'], ['a page for our school festival', 'school'], ['make me a website', 'tech'], ['a website for my aluminium company', 'industry'], ['site pour mon entreprise de rénovation', 'industry'],
     ["j'ai besoin d'un site pour mon restaurant", 'food']];
   for (const [ask, kind] of kinds) assert.equal(palette(ask).kind, kind, ask);
   const shop = webDesign('an online shop for my argan oil brand');
   assert.ok(shop.includes(baseCss(palette('argan'))));
   assert.match(shop, /--accent:#4d6b3c;.*--font-display:'Playfair Display'/);
-  assert.match(shop, /family=Playfair\+Display:wght@600;700&family=Inter/);
+  assert.match(shop, /family=Playfair\+Display:wght@500;600&family=Inter/);
   for (const p of PALETTES) {
     const css = baseCss(p);
-    assert.match(css, /\.photo\{[^}]*var\(--img,none\)[^}]*linear-gradient/);
+    assert.match(css, /\.photo\{[^}]*var\(--img,none\)[^}]*color-mix/); // a plain tone until the owner adds the photo, no gradient
     // its only link is the fonts, so a page that leaves out the font link still gets them
     assert.deepEqual(css.match(/https?:\/\/[^/']+/g), ['https://fonts.googleapis.com']);
   }
@@ -67,7 +70,11 @@ test('website requests get the design rules, other coding work does not', () => 
   assert.equal(look('an elegant site for my riad').name, 'editorial');
   assert.equal(look('a bold, colourful page for my gym').name, 'bold');
   assert.equal(look('a minimal site for my yoga studio').name, 'soft');
-  for (const l of LOOKS) assert.doesNotMatch(l.css, /https?:/);
+  for (const l of LOOKS) {
+    assert.doesNotMatch(l.css, /https?:/);
+    assert.doesNotMatch(baseCss(PALETTES[0]) + l.css, /uppercase|999px|font(-weight)?:\s*[789]00|box-shadow:0 0/, l.name); // the signs of a generated page
+  }
+  assert.match(shop, /Premium finish[^]*put another company's name on the page/);
   assert.ok(webDesign('an elegant website', 'x').includes(LOOKS.find((l) => l.name === 'editorial')!.css));
   assert.match(webDesign('a website for my salon'), /AskUserQuestion[^]*Use a placeholder for now/); // asks for real facts before inventing them
 });
@@ -81,12 +88,99 @@ test('made-up phone numbers and emails in a web page become placeholders; given 
     { id: 'c', name: 'Write', input: { path: 'notes.py', content: 'owner@shop.ma' } },
     { id: 'd', name: 'Write', input: { path: 'index.html', content: '<script src="https://cdn.tailwindcss.com"></script>\n<h1>Hi</h1>' } },
   ], asks);
-  assert.equal(w.input.content, '<a href="tel:+2126XXXXXXXX">+212 6XX XX XX XX</a> your@email.com wa.me/2126XXXXXXXX 0661 23 45 67 [your@email.com] logo@2x.png <path d="M12 2 3 7 7 .6-5.3 4.7"/> 1 200 DH');
+  assert.equal(w.input.content, '<a href="tel:+XXXXXXXXXXXX">+XXX XX XXX XXXX</a> your@email.com wa.me/XXXXXXXXXXX 0661 23 45 67 [your@email.com] logo@2x.png <path d="M12 2 3 7 7 .6-5.3 4.7"/> 1 200 DH');
   assert.equal(e.input.new_string, 'mail me: your@email.com');
   assert.equal(py.input.content, 'owner@shop.ma');
   assert.equal(tw.input.content, '<h1>Hi</h1>');
   assert.match(scrubContacts([tw], 'a site with Tailwind')[0].input.content as string, /<h1>/);
   assert.match(scrubContacts([{ ...tw, input: { path: 'index.html', content: '<script src="https://cdn.tailwindcss.com"></script>' } }], 'use tailwind')[0].input.content as string, /tailwindcss/);
+});
+
+test('a page the agent writes is checked for the mistakes it cannot see', () => {
+  const good = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fesal</title></head><body><header><a href="#top">Fesal</a><a href="#quote">Quote</a></header><main><section class="hero"><h1>Windows made to measure</h1><img src="a.png" alt=""><svg><path d="M0 0"/></svg></section><section id="quote"><div class="container split"><ul><li>One<li>Two</ul><form><label>Name<input></label><button>Send</button></form></div></section></main><footer>© 2026</footer><script>document.querySelector("form").addEventListener("submit", (e) => { if (1 < 2) e.preventDefault(); })</script></body></html>';
+  assert.deepEqual(pageProblems(good), []);
+  const has = (html: string, re: RegExp) => assert.match(pageProblems(html).join('\n'), re);
+  has('<main>\n<h2>Get in touch</span>\n<form action="/x"></form></main>', /line 2: <\/span> closes <h2> from line 2/);
+  has('<a href="#">Facebook</a>', /1 link\(s\) go nowhere/);
+  has(good.replace('id="quote"', ''), /#quote/);
+  has('<form><button>Send</button></form>', /sends nothing/);
+  assert.deepEqual(pageProblems('<form><button>Send</button></form><script src="app.js"></script>'), []); // its handler may be in the file
+  has('<section class="grid"></section>', /grid or split/);
+  has('<section class="hero"></section><main></main>', /outside <main>/);
+  has('<h3>🚚 Delivery</h3>', /emoji/);
+  has('<span class="eyebrow">A</span><span class="eyebrow">B</span>', /small label/);
+  has('<h2>Call us today!</h2>', /exclamation/);
+  has('<h2>Hi</h2>\n<p>Seamless <b>service</b> with years of experience</p>', /seamless, years of experience[^]*Where: <p>Seamless <b>service/);
+  has('<h1>Aluminium Windows and Doors Made to Your Measurements</h1>', /Title Case/);
+  assert.deepEqual(pageProblems('<h1>Windows for Fesal Aluminium homes</h1>'), []);
+  has('<div class="photo"></div>', /empty photo box/);
+  // the page to copy has nothing to fix once its slots are filled
+  has(WEB_PAGE, /\[\[slots\]\]/);
+  assert.deepEqual(pageProblems(WEB_PAGE.replace(/\[\[[^\]]*\]\]/g, 'text')), []);
+  assert.ok(webDesign('a site').includes(WEB_PAGE));
+  for (const p of PALETTES) {
+    assert.deepEqual(pageProblems(heroArt(p)), [], p.kind);
+    assert.doesNotMatch(heroArt(p), /undefined|NaN/, p.kind);
+  }
+  // the findings reach the model with the result of its Write, and only there
+  const call = (content: string) => [{ role: 'user', text: 'a site' }, { role: 'assistant', text: '', calls: [{ id: 'w', name: 'Write', input: { path: 'index.html', content } }] }, { role: 'tool', results: [{ id: 'w', output: 'Saved' }] }] as Parameters<typeof withPageChecks>[0];
+  const out = withPageChecks(call('<a href="#">x</a>'));
+  assert.match((out[2] as { results: { output: string }[] }).results[0].output, /^Saved\n\nAutomatic check: index\.html has these problems now/);
+  // it stays until the page is fixed, whether by Edit or a new Write; a failed Edit fixes nothing
+  type Msgs = Parameters<typeof withPageChecks>[0];
+  const step = (name: string, input: Record<string, unknown>, error?: boolean) => [{ role: 'assistant', text: '', calls: [{ id: JSON.stringify(input), name, input }] }, { role: 'tool', results: [{ id: JSON.stringify(input), output: 'ok', error }] }] as Msgs;
+  const note = (m: Msgs) => (withPageChecks(m).at(-1) as { results: { output: string }[] }).results[0].output;
+  const css = [...call('<a href="#">x</a>'), ...step('Write', { path: 'styles.css', content: 'a{}' })];
+  assert.match(note(css), /go nowhere/);
+  const fix = { path: 'index.html', old_string: '"#"', new_string: '"#top"' };
+  assert.match(note([...css, ...step('Edit', fix, true)]), /go nowhere/);
+  assert.equal(note([...css, ...step('Edit', fix)]), 'ok');
+  assert.match(note([...css, ...step('Edit', fix, true)]), /only the wrong words/);
+  assert.match(note([...css, ...step('Edit', fix, true), ...step('Edit', { ...fix, old_string: 'y' }, true)]), /Write the whole file again/);
+  // a drawing the page shows must exist
+  const art = call('<section style="--img:url(images/hero.svg)"></section>');
+  assert.match(note(art), /images\/hero\.svg does not exist yet/);
+  assert.equal(note([...art, ...step('Write', { path: 'images/hero.svg', content: '<svg/>' })]), 'ok');
+  assert.match(note([...art, ...step('Read', { path: 'index.html' })]), /does not exist yet/);
+  const listed = [...art, { role: 'assistant', text: '', calls: [{ id: 'g', name: 'Glob', input: { pattern: '**/*' } }] }, { role: 'tool', results: [{ id: 'g', output: 'index.html\nimages/hero.svg' }] }] as Msgs;
+  assert.equal(note(listed), 'index.html\nimages/hero.svg');
+  // a page read back names its picture but doesn't prove it exists; what it says replaces the replayed page
+  const read = (html: string) => [...art, { role: 'assistant', text: '', calls: [{ id: 'r', name: 'Read', input: { path: 'index.html' } }] }, { role: 'tool', results: [{ id: 'r', output: html.split('\n').map((l, i) => `${String(i + 1).padStart(6)}\t${l}`).join('\n') }] }] as Msgs;
+  assert.match(note(read('<section style="--img:url(images/hero.svg)"></section>\n</html>')), /does not exist yet/);
+  assert.doesNotMatch(note(read('<html>\n<p>no picture</p>\n</html>')), /Automatic check/);
+  // facts the owner never gave
+  const facts = call('<p>Open 8:00 - 17:00</p><span class="price">From AED 500</span>');
+  const said = (asks: string) => (withPageChecks(facts, asks).at(-1) as { results: { output: string }[] }).results[0].output;
+  assert.match(said('aluminium company'), /hours the owner never gave \(8:00 - 17:00\)[^]*prices the owner never gave \(From AED 500\)/);
+  assert.equal(said('aluminium company, open 8:00 - 17:00, from 500 AED'), 'Saved');
+  assert.doesNotMatch(said('my café'), /prices/);
+  assert.match((withPageChecks(call('<span class="price">From [price]</span>'), 'aluminium company').at(-1) as { results: { output: string }[] }).results[0].output, /From \[price\]/);
+  has('<h1>Aluminium windows</h1><h2>Aluminium windows</h2>', /say the same/);
+  has('<li><span>Doors<strong>Secure</strong></span></li>', /sticks to the word/);
+  const clean = call(good);
+  assert.equal(withPageChecks(clean), clean);
+});
+
+test('questions stop once the user says to build, or after five', () => {
+  const said = (...answers: string[]) => enoughAsked([{ role: 'user', text: 'a site' }, ...answers.flatMap((a, i) => [
+    { role: 'assistant', text: '', calls: [{ id: `q${i}`, name: 'AskUserQuestion', input: {} }] }, { role: 'tool', results: [{ id: `q${i}`, output: `The user answered: ${a}` }] }])] as Parameters<typeof enoughAsked>[0]);
+  for (const a of ['Abu Dhabi. Placeholders for the rest, build it', 'go ahead', 'vas-y', 'Use placeholders for everything else']) assert.ok(said('Windows', a), a);
+  assert.equal(said('Windows', 'Abu Dhabi', 'Use a placeholder for now', 'Request a quote'), false);
+  assert.ok(said('1', '2', '3', '4', '5'));
+  assert.equal(enoughAsked([{ role: 'user', text: 'build it' }]), false); // the first message may still need questions
+});
+
+test('an Edit sent again after "not found" loses the neighbouring lines it does not change', () => {
+  type Msgs = Parameters<typeof fixEdits>[1];
+  const edit = (old_string: string, new_string: string, path = 'a.html') => ({ id: 'n', name: 'Edit', input: { path, old_string, new_string } });
+  const after = (output: string) => [{ role: 'assistant', text: '', calls: [{ ...edit('x', 'y'), id: 'e' }] }, { role: 'tool', results: [{ id: 'e', output, error: true }] }] as Msgs;
+  const lost = after('old_string was not found in the file.');
+  const c = edit('<ul>\n<li>a<b x></li>\n</ul>\n</main>', '<ul>\n<li>a</li>\n</ul>\n</main>');
+  assert.deepEqual(fixEdits([c], lost)[0].input, { path: 'a.html', old_string: '<li>a<b x></li>', new_string: '<li>a</li>' });
+  assert.equal(fixEdits([c], [])[0], c); // a first try is sent as it is
+  assert.equal(fixEdits([c], after('old_string occurs 2 times.'))[0], c); // here the neighbours are needed
+  assert.equal(fixEdits([{ ...c, input: { ...c.input, path: 'b.html' } }], lost)[0].input.old_string, c.input.old_string);
+  assert.equal(fixEdits([edit('a\nb', 'a\nnew\nb')], lost)[0].input.old_string, 'a'); // an insertion keeps its anchor
 });
 
 test('server tools: the web always (search needs Gemini), Google when connected', () => {
