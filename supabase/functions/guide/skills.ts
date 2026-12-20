@@ -45,7 +45,8 @@ export function ranker(index: SkillEntry[]) {
   };
 }
 
-// The model's choice: names from the candidates only, at most `max`. Anything else in its answer is ignored.
+// The model's choice: names from the candidates only, at most `max`, from the first line of its answer only (Qwen 4
+// explains its choice below it, and the explanation can name skills it didn't choose). Anything else is ignored.
 export async function choose(text: string, candidates: SkillEntry[], ask: Ask, max: number): Promise<SkillEntry[]> {
   if (!candidates.length || max < 1) return [];
   const answer = await ask(`A user asked an AI coding assistant:
@@ -57,7 +58,8 @@ Which of these skills would clearly help with this exact request? A skill fits o
 ${candidates.map((s) => `- ${s.name}: ${s.description.slice(0, 300)}`).join('\n')}
 
 Answer with the names of at most ${max} skills, separated by commas, or with "none".`);
-  const said = new Set(answer.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? []);
+  const first = answer.trim().split('\n')[0];
+  const said = new Set(first.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? []);
   return candidates.filter((s) => said.has(s.name)).slice(0, max);
 }
 

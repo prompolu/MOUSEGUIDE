@@ -26,6 +26,9 @@ test('the model can only choose among the candidates, at most max', async () => 
   const c = index.slice(0, 2);
   assert.deepEqual((await choose('x', c, async () => 'cold-email, grill-me, ads', 1)).map((s) => s.name), ['cold-email']);
   assert.deepEqual(await choose('x', c, async () => 'none', 2), []);
+  // Only the first line counts: an explanation below it can name skills that weren't chosen.
+  assert.deepEqual((await choose('x', c, async () => '**cold-email**\n\nNot ads: this is outreach, not paid campaigns.', 2)).map((s) => s.name), ['cold-email']);
+  assert.deepEqual(await choose('x', c, async () => '**none**\n\nNeither cold-email nor ads fits a bug fix.', 2), []);
   let asked = false;
   assert.deepEqual(await choose('x', [], async () => { asked = true; return 'ads'; }, 2), []);
   assert.equal(asked, false); // no candidates: no question

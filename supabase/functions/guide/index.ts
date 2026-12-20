@@ -9,7 +9,7 @@ import { withCors } from '../_shared/cors.ts';
 import { json, secret } from '../_shared/http.ts';
 import { aboutUser, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, checkChat, CLAUDE_MAKE_PDF, CLAUDE_OFFER_GUIDE, forApp, geminiChatRequest, howto, pdfReply, openaiChatTools, replyLanguage, Skill, WEB_SEARCH } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
-import { callCoding, codingMessages, CODING_SYSTEM, CodingBusy, codingCost, FastProvider, NEMOTRON_FAST_MODEL, NEMOTRON_MODEL, NEMOTRON_URL, post, postCoding, postFast, textOnly } from './nvidia.ts';
+import { callCoding, codingMessages, CODING_MODEL, CODING_SYSTEM, CodingBusy, codingCost, FastProvider, NEMOTRON_FAST_MODEL, NEMOTRON_MODEL, NEMOTRON_URL, post, postCoding, postFast, textOnly } from './nvidia.ts';
 import { Ask, codingSkills } from './skills.ts';
 import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens, nemotronCost } from './costs.ts';
 import {
@@ -69,9 +69,19 @@ const FAST: FastProvider[] = [
 // Chooses the built-in Coding skills for a request (skills.ts). Tested on 20 requests (7 Dec 2026), Nemotron Ultra chose
 // well, also "none" for ordinary coding; Lightning chose wrong skills, and Groq's 8000 tokens a minute is too few. Free,
 // so not counted. It usually answers in 1-6 s but once took 35 s: after 10 s, only the skills the user named are used.
-const askSkills: Ask | null = NVIDIA_KEY ? async (prompt) => (await post('skill-choice', NEMOTRON_URL, {
-  model: NEMOTRON_MODEL, max_tokens: 200, temperature: 0.2, stream: false, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'user', content: prompt }],
-}, NVIDIA_KEY, 10_000))?.choices?.[0]?.message?.content ?? '' : null;
+// When Ultra fails (it was "DEGRADED" on 20 Dec 2026), Qwen 4 chooses, in the time left: it chose well on 8 requests
+// that day (0.4-2 s), "none" for plain coding included, where Lightning added unrelated security skills to 3 of them.
+const skillChoice = async (model: string, prompt: string, ms: number) => (await post('skill-choice', NEMOTRON_URL, {
+  model, max_tokens: 200, temperature: 0.2, stream: false, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'user', content: prompt }],
+}, NVIDIA_KEY!, ms))?.choices?.[0]?.message?.content ?? '';
+const askSkills: Ask | null = NVIDIA_KEY ? async (prompt) => {
+  const until = Date.now() + 10_000;
+  try { return await skillChoice(NEMOTRON_MODEL, prompt, 10_000); } catch (e) {
+    if (until - Date.now() < 2_000) throw e;
+    console.warn('ultra skill choice failed, using qwen:', (e as Error).message.slice(0, 120));
+    return skillChoice(CODING_MODEL, prompt, until - Date.now());
+  }
+} : null;
 // The user's latest message: what the skills are chosen for.
 const lastAsk = (messages: { role: string; text?: string }[]) => [...messages].reverse().find((m) => m.role === 'user')?.text ?? '';
 // The user's own words: their messages and their answers to AskUserQuestion (so a phone number they answered isn't scrubbed).
