@@ -140,7 +140,9 @@ test('postFast: a provider slower than its own time limit makes way for the next
     return Promise.resolve(new Response(JSON.stringify({ from: url }), { status: 200 }));
   });
   const started = Date.now();
+  const alive = setTimeout(() => {}, 5_000); // AbortSignal.timeout's timer doesn't keep Node running on its own
   const out = await postFast([{ name: 'slow', url: 'https://slow/x', key: 's', model: 'a', ms: 50 }, { name: 'next', url: 'https://next/x', key: 'n', model: 'b' }], [], [], Date.now() + 60_000);
+  clearTimeout(alive);
   assert.deepEqual(out, { from: 'https://next/x' });
   assert.deepEqual(seen, ['https://slow/x', 'https://next/x']);
   assert.ok(Date.now() - started < 5_000);
