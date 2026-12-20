@@ -36,4 +36,4 @@ Free plan; Mac + Windows + web; you make every click; screenshots aren't kept; p
 Plain, calm, short sentences, everyday words. In the app: professional and to the point ("Describe your task or ask a question"). No "ask me anything", no "in your own language", and the app never says "I" or "me" (the owner's choice, 14 December 2026). Say what it does, not how clever it is. No hype, no fake urgency.
 
 ## Channels
-Website https://prompolu.github.io/MOUSEGUIDE/ (no own domain yet), web app `/app/`, downloads on `/download/`. No analytics on the site (privacy), no ad budget.
+Website https://prompolu.github.io/lemai/ (no own domain yet), web app `/app/`, downloads on `/download/`. No analytics on the site (privacy), no ad budget.

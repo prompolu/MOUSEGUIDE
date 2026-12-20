@@ -40,7 +40,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}app`, { recursive: true });
 writeFileSync(`${out}app/index.html`, html);
 // The home and download pages around it.
-const SITE = 'https://prompolu.github.io/MOUSEGUIDE/';
+const SITE = 'https://prompolu.github.io/lemai/';
 const version = JSON.parse(read('package.json')).version;
 for (const f of ['site.css', 'site.js', 'social.jpg']) copyFileSync(`${root}web/home/${f}`, out + f);
 // Structured data for search and AI engines, built from what the page shows (its plans and FAQ), so the two can't disagree.
@@ -53,7 +53,7 @@ const ld = {
   '@context': 'https://schema.org',
   '@graph': [
     { '@type': 'WebSite', '@id': `${SITE}#site`, name: 'Lemai', url: SITE, inLanguage: ['fr', 'ar', 'en'], publisher: { '@id': `${SITE}#org` } },
-    { '@type': 'Organization', '@id': `${SITE}#org`, name: 'Lemai', alternateName: 'MouseGuide', disambiguatingDescription: 'A Moroccan AI assistant. Not connected with LEMAI CRM or AiLEM+.', areaServed: { '@type': 'Country', name: 'Morocco' }, knowsLanguage: ['ary', 'fr', 'ar', 'en'], url: SITE, logo: `${SITE}apple-touch-icon.png`, slogan: 'L’assistant IA marocain pour étudier, travailler et créer', sameAs: ['https://github.com/prompolu/MOUSEGUIDE'] },
+    { '@type': 'Organization', '@id': `${SITE}#org`, name: 'Lemai', alternateName: 'MouseGuide', disambiguatingDescription: 'A Moroccan AI assistant. Not connected with LEMAI CRM or AiLEM+.', areaServed: { '@type': 'Country', name: 'Morocco' }, knowsLanguage: ['ary', 'fr', 'ar', 'en'], url: SITE, logo: `${SITE}apple-touch-icon.png`, slogan: 'L’assistant IA marocain pour étudier, travailler et créer', sameAs: ['https://github.com/prompolu/lemai'] },
     {
       '@type': 'SoftwareApplication', name: 'Lemai', url: SITE, applicationCategory: 'ProductivityApplication', inLanguage: ['fr', 'en'], countriesSupported: 'MA',
       operatingSystem: 'Windows 10, Windows 11, macOS 12 or later, web browser', softwareVersion: version,

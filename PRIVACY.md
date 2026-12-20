@@ -47,7 +47,7 @@ A private dashboard, open only to Lemai's owner after a password plus Face ID or
 
 ## The website version
 
-Lemai also runs in a web browser at https://prompolu.github.io/MOUSEGUIDE/ (chat and written steps; no live guide). There:
+Lemai also runs in a web browser at https://prompolu.github.io/lemai/ (chat and written steps; no live guide). There:
 - Your **conversations, your sign-in session and your own Gemini key** (if you add one) are kept in that browser's storage on your device (your conversations also on our server, only if you turn that on). They're not encrypted by your operating system the way the desktop app does it, so don't use the website on a shared computer you don't trust. *Settings → Clear history* removes the conversations; deleting your account removes everything.
 - A **screenshot** is sent only when you pick one (a screen, window or tab in your browser's sharing dialog, or a photo on a phone). It isn't stored: it disappears when you close the page. Photos are re-encoded first, which removes their metadata (such as location).
 - The website has no password-field detection or private zones: only share what you'd want Google to see.
@@ -93,11 +93,11 @@ These checks happen on your computer. If Lemai can't run them (for example becau
 
 ## Your rights
 
-You can **delete your account** at any time in *Settings → Account → Delete my account*. This removes your account, plan, profile, photo, usage and any conversations kept on our server, cancels any subscription, and erases Lemai's data on that computer. You can also ask us for a copy of your data, or to correct it, by opening an issue at https://github.com/prompolu/MOUSEGUIDE/issues. If you think we've misused your data, you can complain to your data protection authority (in France: the CNIL).
+You can **delete your account** at any time in *Settings → Account → Delete my account*. This removes your account, plan, profile, photo, usage and any conversations kept on our server, cancels any subscription, and erases Lemai's data on that computer. You can also ask us for a copy of your data, or to correct it, by opening an issue at https://github.com/prompolu/lemai/issues. If you think we've misused your data, you can complain to your data protection authority (in France: the CNIL).
 
 ## Age
 
-Lemai is only for people aged 18 and over. The sign-in page asks your age group and refuses under 18. Your answer is only checked on that page: it isn't sent to us or kept. If you believe someone under 18 has an account, tell us at https://github.com/prompolu/MOUSEGUIDE/issues (without personal details, as that page is public) and we'll delete it.
+Lemai is only for people aged 18 and over. The sign-in page asks your age group and refuses under 18. Your answer is only checked on that page: it isn't sent to us or kept. If you believe someone under 18 has an account, tell us at https://github.com/prompolu/lemai/issues (without personal details, as that page is public) and we'll delete it.
 
 ## Changes
 

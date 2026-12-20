@@ -16,7 +16,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const site = http.createServer((req, res) => {
-  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/MOUSEGUIDE/, '');
+  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/lemai/, '');
   if (p.endsWith('/')) p += 'index.html';
   const file = path.join(SITE, p);
   if (!file.startsWith(SITE) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
@@ -83,7 +83,7 @@ async function mockGithub(route) {
 
 (async () => {
   await new Promise((r) => site.listen(0, '127.0.0.1', r));
-  const URL_ = `http://127.0.0.1:${site.address().port}/MOUSEGUIDE/dashboard/`;
+  const URL_ = `http://127.0.0.1:${site.address().port}/lemai/dashboard/`;
   const browser = await chromium.launch();
   const newCtx = async (opts = { viewport: { width: 1280, height: 900 } }) => {
     const ctx = await browser.newContext(opts);

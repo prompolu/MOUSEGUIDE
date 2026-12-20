@@ -13,7 +13,7 @@ const draw = keyframes`from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0;
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Lemai refuses to run in a frame'); }
 
 const { url, key } = window.MG_CONFIG;
-const REPO = 'prompolu/MOUSEGUIDE';
+const REPO = 'prompolu/lemai';
 const fmt = (n) => new Intl.NumberFormat('en', { notation: n >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(n);
 const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const when = (t) => (t ? new Date(t).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');

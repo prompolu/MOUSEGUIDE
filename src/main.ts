@@ -736,7 +736,7 @@ let updateExe: ReturnType<typeof winUpdateExe> = null;
 let installing = false;
 async function checkForUpdate() {
   try {
-    const res = await fetch('https://api.github.com/repos/prompolu/MOUSEGUIDE/releases/latest', {
+    const res = await fetch('https://api.github.com/repos/prompolu/lemai/releases/latest', {
       headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return;

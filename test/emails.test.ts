@@ -7,7 +7,7 @@ for (const name of ['confirmation', 'recovery']) {
   test(`the ${name} email has the code, and its picture is one the website publishes`, () => {
     const html = readFileSync(new URL(`supabase/templates/${name}.html`, root), 'utf8');
     assert.equal(html.match(/{{ \.Token }}/g)?.length, 1);
-    const pictures = [...html.matchAll(/src="https:\/\/prompolu\.github\.io\/MOUSEGUIDE\/([^"]+)"/g)].map((m) => m[1]);
+    const pictures = [...html.matchAll(/src="https:\/\/prompolu\.github\.io\/lemai\/([^"]+)"/g)].map((m) => m[1]);
     assert.ok(pictures.length);
     for (const p of pictures) {
       assert.ok(existsSync(new URL(`web/${p}`, root)), p);

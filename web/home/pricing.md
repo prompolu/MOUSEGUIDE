@@ -22,4 +22,4 @@ All prices in US dollars. Amounts in dirhams follow the rate of 14 December 2026
 - Limits: 4 times Pro's usage
 - Features: everything in Pro; for all-day coding
 
-Details: https://prompolu.github.io/MOUSEGUIDE/#plans
+Details: https://prompolu.github.io/lemai/#plans

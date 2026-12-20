@@ -12,7 +12,7 @@ const api = key ? paddleApi(key, sandbox) : null; // null until the Paddle secre
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const PRICES: Record<string, string | undefined> = { plus: Deno.env.get('PADDLE_PRICE_PLUS')?.trim(), pro: Deno.env.get('PADDLE_PRICE_PRO')?.trim(), max: Deno.env.get('PADDLE_PRICE_MAX')?.trim() };
 // Paddle opens checkout on this page of the website (its domain must be approved in Paddle). Paddle adds ?_ptxn=.
-const PAY_PAGE = 'https://prompolu.github.io/MOUSEGUIDE/pay.html';
+const PAY_PAGE = 'https://prompolu.github.io/lemai/pay.html';
 
 // withCors: the website opens checkout too.
 Deno.serve(withCors(async (req) => {

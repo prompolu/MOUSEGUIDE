@@ -17,10 +17,10 @@ const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'mouseguide.config.json')
 const results = [];
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); };
 
-// The site, served under /MOUSEGUIDE/ like GitHub Pages.
+// The site, served under /lemai/ like GitHub Pages.
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const site = http.createServer((req, res) => {
-  const p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/MOUSEGUIDE\/?/, '/');
+  const p = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/lemai\/?/, '/');
   const file = path.join(SITE, p.endsWith('/') ? `${p}index.html` : p);
   if (!file.startsWith(SITE) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream' });
@@ -70,7 +70,7 @@ async function mockServer(route) {
   if (u.pathname === '/functions/v1/account') return json(200, { ok: true });
   if (u.pathname === '/functions/v1/billing') {
     const b = JSON.parse(req.postData() || '{}');
-    return json(200, b.action === 'status' ? { enabled: true } : { url: `https://prompolu.github.io/MOUSEGUIDE/pay.html?_ptxn=txn_${b.action}_${b.plan}` });
+    return json(200, b.action === 'status' ? { enabled: true } : { url: `https://prompolu.github.io/lemai/pay.html?_ptxn=txn_${b.action}_${b.plan}` });
   }
   if (u.pathname === '/functions/v1/connectors') {
     const b = JSON.parse(req.postData() || '{}');
@@ -101,7 +101,7 @@ async function mockServer(route) {
 
 (async () => {
   await new Promise((r) => site.listen(0, '127.0.0.1', r));
-  const HOME = `http://127.0.0.1:${site.address().port}/MOUSEGUIDE/`;
+  const HOME = `http://127.0.0.1:${site.address().port}/lemai/`;
   const URL_ = `${HOME}app/`; // the web app; the home and download pages are checked at the end
   const browser = await chromium.launch();
 
@@ -291,7 +291,7 @@ async function mockServer(route) {
   await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
   await page.click('#shareGuide');
   const copied = await page.evaluate(() => window.__copied);
-  check('"Copy a link to share" copies a link to the site\'s guide page', /^https:\/\/prompolu\.github\.io\/MOUSEGUIDE\/g\/#[A-Za-z0-9_-]+$/.test(copied ?? '') && /Link copied/.test(await page.textContent('#guidePanel')), copied);
+  check('"Copy a link to share" copies a link to the site\'s guide page', /^https:\/\/prompolu\.github\.io\/lemai\/g\/#[A-Za-z0-9_-]+$/.test(copied ?? '') && /Link copied/.test(await page.textContent('#guidePanel')), copied);
   check('the guide panel keeps the steps in view as a checklist', (await page.locator('#checklist li').count()) === 2);
   await page.click('#checklist li:first-child input[type=checkbox]');
   check('ticking a step moves the progress on', /1 of 2 done/.test(await page.textContent('#guidePanel')));
@@ -407,7 +407,7 @@ async function mockServer(route) {
   await page.screenshot({ path: path.join(OUT, 'web-limit-card.png') });
   await page.click('#limitUpgrade');
   await page.waitForFunction(() => window.__opened.some((u) => u.startsWith('https://')));
-  check('"Get Plus" opens the Plus checkout page', (await page.evaluate(() => window.__opened.splice(0))).includes('https://prompolu.github.io/MOUSEGUIDE/pay.html?_ptxn=txn_checkout_plus'));
+  check('"Get Plus" opens the Plus checkout page', (await page.evaluate(() => window.__opened.splice(0))).includes('https://prompolu.github.io/lemai/pay.html?_ptxn=txn_checkout_plus'));
   await page.click('#limitLater');
   check('"Not now" puts the card away', !(await page.$('#limitCard')));
   await page.fill('#question', '');
@@ -721,7 +721,7 @@ async function mockServer(route) {
   evil.close();
 
   // ---------- the home and download pages ----------
-  const LATEST = 'https://github.com/prompolu/MOUSEGUIDE/releases/latest/download/';
+  const LATEST = 'https://github.com/prompolu/lemai/releases/latest/download/';
   const homeErrors = [];
   const hctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/150 Safari/537.36' });
   await hctx.route((u) => !u.href.startsWith(HOME), (r) => r.abort()); // nothing leaves the test
@@ -739,7 +739,7 @@ async function mockServer(route) {
   const wrong = [];
   for (const l of written) {
     await h.goto(l);
-    const pg = await h.evaluate(() => ({ links: [...document.querySelectorAll('a[href]')].map((a) => a.href.split('#')[0]).filter((u) => u.startsWith(location.origin)), ld: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)['@graph'].map((x) => x['@type']), faq: document.querySelectorAll('.doc h3').length, md: document.querySelector('link[type="text/markdown"]').href.split('/MOUSEGUIDE/')[1], raw: /\*\*|\]\(|\{\{/.test(document.body.innerText), title: document.title }));
+    const pg = await h.evaluate(() => ({ links: [...document.querySelectorAll('a[href]')].map((a) => a.href.split('#')[0]).filter((u) => u.startsWith(location.origin)), ld: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)['@graph'].map((x) => x['@type']), faq: document.querySelectorAll('.doc h3').length, md: document.querySelector('link[type="text/markdown"]').href.split('/lemai/')[1], raw: /\*\*|\]\(|\{\{/.test(document.body.innerText), title: document.title }));
     const codes = await Promise.all([...new Set(pg.links), HOME + pg.md].map((u) => h.request.get(u).then((r) => r.status())));
     if (codes.some((c) => c !== 200) || pg.raw || !pg.title || pg.ld.includes('FAQPage') !== pg.faq > 0) wrong.push(`${l} ${codes} ${JSON.stringify(pg)}`);
   }
@@ -750,7 +750,7 @@ async function mockServer(route) {
     await h.goto(HOME + u);
     const v = await h.evaluate(() => ({ lang: document.documentElement.lang, dir: getComputedStyle(document.body).direction, alt: document.querySelectorAll('link[rel="alternate"][hreflang]').length, canonical: document.querySelector('link[rel="canonical"]').href, raw: /\{\{/.test(document.documentElement.outerHTML), links: [...document.querySelectorAll('a[href]')].map((a) => a.href.split('#')[0]).filter((x) => x.startsWith(location.origin)) }));
     const codes = await Promise.all([...new Set(v.links)].map((x) => h.request.get(x).then((r) => r.status())));
-    if (v.lang !== lang || v.dir !== dir || v.alt !== 4 || !v.canonical.endsWith(`/MOUSEGUIDE/${u}`) || v.raw || codes.some((c) => c !== 200)) seen.push(`${u} ${JSON.stringify(v)} ${codes}`);
+    if (v.lang !== lang || v.dir !== dir || v.alt !== 4 || !v.canonical.endsWith(`/lemai/${u}`) || v.raw || codes.some((c) => c !== 200)) seen.push(`${u} ${JSON.stringify(v)} ${codes}`);
   }
   check('home and download exist in French, Arabic (right to left) and English', !seen.length, seen.join(' | '));
   await h.goto(HOME);
@@ -768,7 +768,7 @@ async function mockServer(route) {
   await hctx.route(`${LATEST}**`, (r) => r.fulfill({ status: 200, headers: { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="MouseGuide-Windows.exe"' }, body: 'MZ' }));
   const [file] = await Promise.all([h.waitForEvent('download'), h.click('#dl-windows')]);
   check('download: the button downloads the file without leaving the page', file.suggestedFilename() === 'MouseGuide-Windows.exe' && h.url() === `${HOME}download/` && await h.isVisible('[data-os="windows"] .started'), `${file.suggestedFilename()} ${h.url()}`);
-  check('download: the page shows the app version, not a GitHub link', /Version \d+\.\d+\.\d+ · Gratuit/.test(await h.textContent('main')) && !(await h.$('main a[href*="github.com/prompolu/MOUSEGUIDE/releases"]:not([href*="/download/"])')));
+  check('download: the page shows the app version, not a GitHub link', /Version \d+\.\d+\.\d+ · Gratuit/.test(await h.textContent('main')) && !(await h.$('main a[href*="github.com/prompolu/lemai/releases"]:not([href*="/download/"])')));
   // Privacy and terms are pages on the site, built from PRIVACY.md and TERMS.md.
   await h.goto(`${HOME}privacy/`);
   const priv = await h.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, rows: document.querySelectorAll('.doc tbody tr').length, star: document.querySelector('.doc strong')?.textContent, raw: /\*\*|\]\(/.test(document.querySelector('main').textContent) }));
@@ -789,7 +789,7 @@ async function mockServer(route) {
   await h.reload();
   check('shared guide: a broken link says so', await h.isVisible('#bad') && !(await h.isVisible('#guide')));
   await h.goto(`${HOME}?code=abc`);
-  await h.waitForURL(/\/MOUSEGUIDE\/app\/\?code=abc/, { timeout: 5000 }).catch(() => {});
+  await h.waitForURL(/\/lemai\/app\/\?code=abc/, { timeout: 5000 }).catch(() => {});
   check('home: a sign-in that lands on the home page is passed on to the web app', /\/app\/\?code=abc/.test(h.url()), h.url());
   check('home and download: no errors in the page', homeErrors.filter((e) => !/ERR_FAILED|net::/.test(e)).length === 0, homeErrors.join(' | '));
   const hp = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

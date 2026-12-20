@@ -35,9 +35,9 @@ If a message fails (no network, AI busy), it goes back in the box with a **Try a
 
 ## Website
 
-**https://prompolu.github.io/MOUSEGUIDE/** is Lemai's website (`web/home/`): the home page, with a 3D scene of the guide cursor at work and the Guide Star turning in 3D (plain CSS, no libraries), and a **Download** page (`/download/`) with the Windows and Mac installers of the latest release, the one for the visitor's computer pointed out. Sign-in links that land on the home page are passed on to the web app.
+**https://prompolu.github.io/lemai/** is Lemai's website (`web/home/`): the home page, with a 3D scene of the guide cursor at work and the Guide Star turning in 3D (plain CSS, no libraries), and a **Download** page (`/download/`) with the Windows and Mac installers of the latest release, the one for the visitor's computer pointed out. Sign-in links that land on the home page are passed on to the web app.
 
-The same chat runs in the browser at **https://prompolu.github.io/MOUSEGUIDE/app/**, on computers and phones (no install). It's the desktop app's own chat window (`ui/main.jsx`): `web/bridge.js` plays the app's part, signing in with Supabase directly and keeping conversations in the browser. What differs:
+The same chat runs in the browser at **https://prompolu.github.io/lemai/app/**, on computers and phones (no install). It's the desktop app's own chat window (`ui/main.jsx`): `web/bridge.js` plays the app's part, signing in with Supabase directly and keeping conversations in the browser. What differs:
 - **No live guide:** a browser can't draw over other apps or see clicks outside its tab. "Live guide" offers the desktop app download instead; written steps work as usual.
 - **Share a screenshot:** the browser's own picker (screen, window or tab), or a photo on phones. Under a how-to answer, the screenshot appears with the **first click circled**.
 - **Settings:** account, history, own Gemini key, language. No private zones, shortcut or start at login.
@@ -45,7 +45,7 @@ The same chat runs in the browser at **https://prompolu.github.io/MOUSEGUIDE/app
 
 Security: everything is served from the site (no third-party scripts) with a strict CSP (connections only to the Supabase project and the breach check), it refuses to run inside another site's frame, and the server functions answer CORS requests from `https://prompolu.github.io` only (`supabase/functions/_shared/cors.ts`; `WEB_ORIGINS` overrides).
 
-`.github/workflows/pages.yml` builds it (`node web/build.mjs` → `site/`), tests it in a real browser on computer and phone sizes (`test/web/web.cjs`), and publishes it to GitHub Pages. For Google or Apple sign-in on the website, also add `https://prompolu.github.io/MOUSEGUIDE/app/` under Supabase → Authentication → URL Configuration → Redirect URLs.
+`.github/workflows/pages.yml` builds it (`node web/build.mjs` → `site/`), tests it in a real browser on computer and phone sizes (`test/web/web.cjs`), and publishes it to GitHub Pages. For Google or Apple sign-in on the website, also add `https://prompolu.github.io/lemai/app/` under Supabase → Authentication → URL Configuration → Redirect URLs.
 
 ## Attachments, skills, plugins and connectors
 
@@ -89,7 +89,7 @@ The server runs `WebSearch` (Gemini with Google Search), `WebFetch` (public addr
 
 ## Owner dashboard
 
-**https://prompolu.github.io/MOUSEGUIDE/dashboard/**: live totals and graphs for the last 7, 30 or 90 days.
+**https://prompolu.github.io/lemai/dashboard/**: live totals and graphs for the last 7, 30 or 90 days.
 - **Health:** server, AI key, website, last build, last website publish, latest release.
 - **Users and plans:** totals, Free/Pro/Max, new sign-ups and active users per day, the 50 latest accounts.
 - **Usage:** chat messages, live guides, AI tokens used and what they cost, people who reached a usage limit, people using their own Gemini key.
@@ -165,7 +165,7 @@ The guide follows you to whichever screen your mouse is on. Interface text is in
 
 **Plans:** see Plans and limits above. *Get Plus*, *Get Pro* and *Get Max* appear only once Paddle is set up on the server with all three prices (the `billing` function's `status` action says so).
 
-**Updates and error reports:** once a day the app checks the latest [GitHub release](https://github.com/prompolu/MOUSEGUIDE/releases) and shows *A new version is available* with a download link. Crashes and errors of signed-in users (message, version, OS; no screenshots or chat) go to the `app_errors` table through the `report` function, at most 50 a day per user. Read them in Supabase → Table Editor.
+**Updates and error reports:** once a day the app checks the latest [GitHub release](https://github.com/prompolu/lemai/releases) and shows *A new version is available* with a download link. Crashes and errors of signed-in users (message, version, OS; no screenshots or chat) go to the `app_errors` table through the `report` function, at most 50 a day per user. Read them in Supabase → Table Editor.
 
 **Privacy policy and terms:** [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md), published on the website (`/privacy/`, `/terms/`) and linked from Settings and sign-in.
 
@@ -267,7 +267,7 @@ Stripe doesn't take businesses based in Morocco; Paddle does, and as merchant of
 
 1. **Sandbox first** (sandbox-vendors.paddle.com: test cards, no real money), then repeat in live. Set `PADDLE_ENV=sandbox` while testing; remove it for live.
 2. **Products:** three products with a monthly price each, in US dollars: Plus at $6.90 (`PADDLE_PRICE_PLUS`), Pro at $18 (`PADDLE_PRICE_PRO`), Max at $70 (`PADDLE_PRICE_MAX`). The ids start with `pri_`.
-3. **Checkout page:** in live, add `prompolu.github.io` under *Paddle → Checkout → Website approval*. Set *Checkout settings → Default payment link* to `https://prompolu.github.io/MOUSEGUIDE/pay.html`. Checkout opens there (`web/pay.html`).
+3. **Checkout page:** in live, add `prompolu.github.io` under *Paddle → Checkout → Website approval*. Set *Checkout settings → Default payment link* to `https://prompolu.github.io/lemai/pay.html`. Checkout opens there (`web/pay.html`).
 4. **Keys:** *Developer tools → Authentication*: an API key (`PADDLE_API_KEY`) with only Customers *write*, Transactions *write*, Subscriptions *write* and Customer portal sessions *write*; and a client-side token (`PADDLE_CLIENT_TOKEN`, public by design).
 5. **Webhook:** *Developer tools → Notifications → New destination*: URL `https://YOUR_PROJECT_REF.supabase.co/functions/v1/paddle-webhook`, events `subscription.created`, `subscription.updated`, `subscription.canceled`, `subscription.past_due`, `subscription.paused`, `subscription.resumed`. Its secret key (`pdl_ntfset_...`) is `PADDLE_WEBHOOK_SECRET`.
 6. **Customer portal:** subscribers switch plans or cancel there; *Get Pro* for someone who already pays opens it instead of a second checkout.
@@ -312,7 +312,7 @@ Every push runs `.github/workflows/build.yml`. It runs the tests and the end-to-
 - **Windows:** an `.exe` installer for x64 and Arm;
 - **macOS:** a universal `.dmg` for Intel and Apple silicon.
 
-Download them from the run's **Artifacts**. Pushing a version tag (`v0.2.0`) also publishes both installers as a permanent [GitHub release](https://github.com/prompolu/MOUSEGUIDE/releases), which is what the app's update notice points to.
+Download them from the run's **Artifacts**. Pushing a version tag (`v0.2.0`) also publishes both installers as a permanent [GitHub release](https://github.com/prompolu/lemai/releases), which is what the app's update notice points to.
 
 Each release also carries fixed-name copies, `MouseGuide-Windows.exe` and `MouseGuide-Mac.dmg`, so the website's desktop-app link starts the right download straight away (`/releases/latest/download/...`).
 

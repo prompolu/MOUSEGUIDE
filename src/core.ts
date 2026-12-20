@@ -371,7 +371,7 @@ export const practiceNote = (times: number) => `\n\n[From the Lemai app: the use
 // A task guided this many times is worth automating: its finished guide offers the coding agent ("make it one click").
 // Shared guides travel inside the link, after the #, which browsers never send to a server: nothing is stored and
 // no account is needed to read one. The web page and the app both check what they read with readShare.
-export const SITE = 'https://prompolu.github.io/MOUSEGUIDE/';
+export const SITE = 'https://prompolu.github.io/lemai/';
 export interface SharedGuide { task: string; steps: string[] }
 export function shareLink(g: SharedGuide): string {
   const bytes = new TextEncoder().encode(JSON.stringify({ t: g.task.trim().slice(0, 300), s: g.steps.slice(0, 30).map((x) => x.slice(0, 500)) }));

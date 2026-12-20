@@ -14,4 +14,4 @@ By using Lemai you agree to these terms. **You must be 18 or older to use Lemai.
 8. **No warranty.** Lemai is provided as is, without any guarantee that it will be available, accurate or fit for a particular purpose. As far as the law allows, we're not liable for any loss caused by using it.
 9. **Changes.** We may update Lemai and these terms. The current version is always published here.
 
-Questions: https://github.com/prompolu/MOUSEGUIDE/issues
+Questions: https://github.com/prompolu/lemai/issues

@@ -22,7 +22,7 @@ const mg = window.mg;
 const S = mg.strings;
 const web = mg.platform === 'web';
 document.documentElement.lang = S.lang;
-const DOCS = 'https://prompolu.github.io/MOUSEGUIDE/';
+const DOCS = 'https://prompolu.github.io/lemai/';
 const hide = (on) => (on ? '' : 'hidden');
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? S.greetMorning : h < 18 ? S.greetAfternoon : S.greetEvening; };
 const num = (n) => Math.round(n).toLocaleString();
