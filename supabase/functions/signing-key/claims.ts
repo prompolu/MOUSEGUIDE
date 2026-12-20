@@ -5,20 +5,20 @@
 
 export const OIDC_ISSUER = 'https://token.actions.githubusercontent.com';
 export const OIDC_AUDIENCE = 'mouseguide-signing';
-const REPO = 'prompolu/MOUSEGUIDE';
+const REPOS = ['prompolu/MOUSEGUIDE', 'prompolu/lemai']; // its old and new name; the id below stays the same
 const REPO_ID = '1476854233';   // the repository's permanent id: a deleted and re-created repo with the same name differs
 const OWNER_ID = '325452432';
 const REFS = ['refs/heads/main', 'refs/heads/claude/sweet-gauss-v63e9m'];
 
 // deno-lint-ignore no-explicit-any
 export function allowedRun(c: any): string | null {
-  if (c?.repository !== REPO || String(c?.repository_id) !== REPO_ID || String(c?.repository_owner_id) !== OWNER_ID) return 'wrong_repository';
-  if (typeof c.workflow_ref !== 'string' || !c.workflow_ref.startsWith(`${REPO}/.github/workflows/build.yml@`)) return 'wrong_workflow';
+  if (!REPOS.includes(c?.repository) || String(c?.repository_id) !== REPO_ID || String(c?.repository_owner_id) !== OWNER_ID) return 'wrong_repository';
+  if (typeof c.workflow_ref !== 'string' || !c.workflow_ref.startsWith(`${c.repository}/.github/workflows/build.yml@`)) return 'wrong_workflow';
   if (!['push', 'workflow_dispatch'].includes(c.event_name)) return 'wrong_event';
   if (c.environment !== 'release') return 'not_approved';
   const ref = c.ref;
   if (typeof ref !== 'string' || !(REFS.includes(ref) || /^refs\/tags\/v\d+\.\d+\.\d+$/.test(ref))) return 'wrong_ref';
-  if (c.workflow_ref !== `${REPO}/.github/workflows/build.yml@${ref}`) return 'wrong_workflow'; // the workflow file of that same ref
+  if (c.workflow_ref !== `${c.repository}/.github/workflows/build.yml@${ref}`) return 'wrong_workflow'; // the workflow file of that same ref
   return null;
 }
 

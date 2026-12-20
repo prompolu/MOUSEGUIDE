@@ -789,7 +789,12 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   // No default menu (it carries a DevTools shortcut); macOS keeps Edit so copy/paste works in text boxes.
-  Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
+  // The labels are written out: by default they carry app.name, which must stay the old one (the saved data's folder).
+  if (mac) app.setAboutPanelOptions({ applicationName: 'Lemai' });
+  Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([{ label: 'Lemai', submenu: [
+    { role: 'about', label: 'About Lemai' }, { type: 'separator' }, { role: 'services' }, { type: 'separator' },
+    { role: 'hide', label: 'Hide Lemai' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit', label: 'Quit Lemai' },
+  ] }, { role: 'editMenu' }]) : null);
   if (process.platform === 'win32') privacy.check().catch(() => {}); // start PowerShell early: its first answer is slow
 
   setLanguage((await store.get<Language>('language')) ?? 'auto');

@@ -9,6 +9,8 @@ const zip = (name: string, url = `https://github.com/prompolu/MOUSEGUIDE/release
 
 test('the Mac update file comes only from this repository\'s releases', () => {
   assert.equal(macUpdateZip(zip('MouseGuide-0.5.1-universal-mac.zip')), 'https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.5.1/MouseGuide-0.5.1-universal-mac.zip');
+  const renamed = 'https://github.com/prompolu/lemai/releases/download/v0.5.1/MouseGuide-0.5.1-universal-mac.zip';
+  assert.equal(macUpdateZip(zip('MouseGuide-0.5.1-universal-mac.zip', renamed)), renamed); // the repository's new name
   for (const bad of [
     zip('MouseGuide-0.5.1-universal-mac.zip', 'https://evil.example/prompolu/MOUSEGUIDE/releases/download/v0.5.1/MouseGuide-0.5.1-universal-mac.zip'),
     zip('MouseGuide-0.5.1-universal-mac.zip', 'https://github.com/someone/MOUSEGUIDE/releases/download/v0.5.1/MouseGuide-0.5.1-universal-mac.zip'),
@@ -24,6 +26,8 @@ test('the Windows installer comes only from this repository\'s releases, with th
       { name: `${name}.sig`, browser_download_url: `${url}.sig` }] });
   const url = 'https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.9.3/MouseGuide.Setup.0.9.3.exe';
   assert.deepEqual(winUpdateExe(exe('MouseGuide.Setup.0.9.3.exe')), { url, sha256: sum, version: '0.9.3', name: 'MouseGuide.Setup.0.9.3.exe', sig: `${url}.sig` });
+  const renamed = url.replace('MOUSEGUIDE', 'lemai'); // the repository's new name
+  assert.equal(winUpdateExe(exe('MouseGuide.Setup.0.9.3.exe', renamed))?.url, renamed);
   const unsigned = exe('MouseGuide.Setup.0.9.3.exe');
   unsigned.assets.pop();
   for (const bad of [
@@ -59,6 +63,10 @@ const run = { repository: 'prompolu/MOUSEGUIDE', repository_id: '1476854233', re
 test('the signing key goes only to this repository\'s own build workflow', () => {
   assert.equal(allowedRun(run), null);
   assert.equal(allowedRun({ ...run, event_name: 'push', ref: 'refs/tags/v0.5.1', workflow_ref: 'prompolu/MOUSEGUIDE/.github/workflows/build.yml@refs/tags/v0.5.1' }), null);
+  const renamed = { ...run, repository: 'prompolu/lemai', workflow_ref: run.workflow_ref.replace('MOUSEGUIDE', 'lemai') };
+  assert.equal(allowedRun(renamed), null); // the repository's new name
+  assert.equal(allowedRun({ ...renamed, repository_id: '1' }), 'wrong_repository');
+  assert.equal(allowedRun({ ...renamed, workflow_ref: run.workflow_ref }), 'wrong_workflow');
   assert.equal(allowedRun({ ...run, repository: 'evil/MOUSEGUIDE' }), 'wrong_repository');
   assert.equal(allowedRun({ ...run, repository_id: '1' }), 'wrong_repository');
   assert.equal(allowedRun({ ...run, event_name: 'pull_request' }), 'wrong_event');

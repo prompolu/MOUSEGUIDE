@@ -133,6 +133,7 @@ test('isBillingUrl accepts only Lemai\'s checkout page and https Paddle pages', 
   assert.ok(isBillingUrl('https://prompolu.github.io/MOUSEGUIDE/pay.html?_ptxn=txn_01#token=live_x&env=production'));
   assert.ok(isBillingUrl('https://customer-portal.paddle.com/cpl_01?action=overview&token=abc'));
   assert.ok(isBillingUrl('https://sandbox-customer-portal.paddle.com/cpl_01'));
+  assert.ok(isBillingUrl('https://prompolu.github.io/lemai/pay.html?_ptxn=txn_01'));
   assert.ok(!isBillingUrl('https://prompolu.github.io/MOUSEGUIDE/app/'));
   assert.ok(!isBillingUrl('https://prompolu.github.io/other/pay.html'));
   assert.ok(!isBillingUrl('http://customer-portal.paddle.com/x'));
@@ -187,6 +188,10 @@ test('isTrustedLink allows only Paddle, MouseGuide on GitHub, its website and th
   assert.ok(isTrustedLink('https://github.com/prompolu/MOUSEGUIDE/releases/latest'));
   assert.ok(isTrustedLink('https://aistudio.google.com/app/apikey'));
   assert.ok(isTrustedLink('https://prompolu.github.io/MOUSEGUIDE/privacy/'));
+  assert.ok(isTrustedLink('https://github.com/prompolu/lemai/releases/tag/v1.0.0'));
+  assert.ok(isTrustedLink('https://prompolu.github.io/lemai/privacy/'));
+  assert.ok(!isTrustedLink('https://github.com/evil/lemai/releases'));
+  assert.ok(!isTrustedLink('https://prompolu.github.io/lemai-evil/'));
   assert.ok(!isTrustedLink('https://prompolu.github.io/other/'));
   assert.ok(!isTrustedLink('https://evil.github.io/MOUSEGUIDE/privacy/'));
   assert.ok(!isTrustedLink('https://github.com/evil/MOUSEGUIDE/releases'));
