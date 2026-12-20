@@ -1,6 +1,6 @@
 # Lemai privacy policy
 
-*Last updated: 16 December 2026*
+*Last updated: 20 December 2026*
 
 Lemai is a desktop assistant that answers questions and shows you, step by step, where to click on your own screen. This page explains what it collects, why, and what never leaves your computer.
 
@@ -97,7 +97,7 @@ You can **delete your account** at any time in *Settings → Account → Delete 
 
 ## Children
 
-Lemai isn't meant for children under 15 without a parent's agreement.
+Lemai isn't meant for children under 15 without a parent's agreement. The sign-in page asks your age group, and under 15 it asks you to confirm that a parent agrees. Your answer is only checked on that page: it isn't sent to us or kept.
 
 ## Changes
 

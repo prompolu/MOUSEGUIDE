@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { customerOf, planFor } from '../supabase/functions/paddle-webhook/plan.ts';
-import { cancelSubscriptions, customerFor, paddleApi, switchPlan, verifySignature } from '../supabase/functions/_shared/paddle.ts';
+import { cancelSubscriptions, customerFor, openSubscriptions, paddleApi, switchPlan, verifySignature } from '../supabase/functions/_shared/paddle.ts';
 
 test('any subscription event re-checks its customer; others are ignored', () => {
   assert.equal(customerOf({ event_type: 'subscription.updated', data: { customer_id: 'ctm_1' } }), 'ctm_1');
@@ -86,4 +86,9 @@ test('switching plans changes the one subscription in place, charged now; the sa
   assert.equal(planFor([{ status: after.status, prices: after.items.map((i) => i.price.id) }], 'pri_max', 'pri_plus'), 'max');
   assert.equal(await switchPlan(api, sub, 'pri_pro'), sub);
   assert.equal(calls.length, 1);
+});
+
+test('open subscriptions: an ended one of the same customer never counts, even if Paddle returns it', async () => {
+  const api = async () => ({ data: [{ id: 'sub_old', status: 'canceled', items: [] }, { id: 'sub_now', status: 'active', items: [] }] });
+  assert.deepEqual((await openSubscriptions(api, 'ctm_1')).map((s) => s.id), ['sub_now']);
 });

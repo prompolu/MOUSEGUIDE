@@ -14,7 +14,7 @@ import { Ask, codingSkills } from './skills.ts';
 import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens, nemotronCost } from './costs.ts';
 import {
   AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, openaiAgentMessages, openaiReply, openaiTools, Result, rssSearch, searchRequest,
-  knownUrl, scrubContacts, searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, webDesign, webFetch,
+  BUILD_NOW, enoughAsked, fixEdits, knownUrl, scrubContacts, searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, webDesign, webFetch, withPageChecks,
 } from './agent.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -366,15 +366,17 @@ Deno.serve(withCors(async (req) => {
     if (!anthropic && !NVIDIA_KEY && !DEEPSEEK_KEY) return json({ error: 'ai_not_configured' }, 503);
     const newTurn = body.messages[body.messages.length - 1].role === 'user'; // counts as a chat message
     const gtoken = await googleToken(user.id);
-    const tools: ToolDef[] = [...body.tools, ...serverTools(!!GEMINI_KEY, !!gtoken)];
-    const system = agentSystem(body.context, AGENT_RULES) + about + await codingSkills(lastAsk(body.messages), askSkills) + webDesign(allAsks(body.messages), body.messages[0].text);
+    const build = enoughAsked(body.messages);
+    const tools: ToolDef[] = [...body.tools.filter((t: ToolDef) => !build || t.name !== 'AskUserQuestion'), ...serverTools(!!GEMINI_KEY, !!gtoken)];
+    const system = agentSystem(body.context, AGENT_RULES) + about + await codingSkills(lastAsk(body.messages), askSkills) + webDesign(allAsks(body.messages), body.messages[0].text) + (build ? BUILD_NOW : '');
     const useClaude = !NVIDIA_KEY && !DEEPSEEK_KEY;
     const estimate = codingEstimate(system + JSON.stringify(tools) + JSON.stringify(body.messages), useClaude)
       + MAX_SERVER_CALLS * SEARCH_ESTIMATE;
     const id = await reserve('chat', estimate, 'chat_limit', newTurn);
     if (id instanceof Response) return id;
     try {
-      const step = await agentStep(body.messages, tools, system);
+      const step = await agentStep(withPageChecks(body.messages, allAsks(body.messages)), tools, system);
+      step.message.calls = fixEdits(step.message.calls, body.messages);
       if (webDesign(allAsks(body.messages))) step.message.calls = scrubContacts(step.message.calls, allAsks(body.messages));
       // At most MAX_SERVER_CALLS server tools per step, so a step can't cost more than it reserved; the rest are refused.
       const spent = { cost: 0 };
@@ -382,6 +384,8 @@ Deno.serve(withCors(async (req) => {
       const results = await Promise.all(step.message.calls.filter((c) => SERVER_TOOL_NAMES.has(c.name)).map((c) =>
         ++n > MAX_SERVER_CALLS ? { id: c.id, output: 'Too many tool calls in one step: call this again in the next step.', error: true } : serverTool(c, gtoken, spent, body.messages)));
       await settle(id, step.cost + spent.cost, step.tokens);
+      // The model may still call the question tool it no longer has (it saw itself use it): refused here, so the user isn't asked.
+      if (build) results.push(...step.message.calls.filter((c) => c.name === 'AskUserQuestion').map((c) => ({ id: c.id, output: `Not asked.${BUILD_NOW}`, error: true })));
       return json({ message: step.message, results: 'failed' in step && step.failed ? [step.failed, ...results] : results });
     } catch (e) {
       await settle(id, failedCost(e, estimate), 0, true);

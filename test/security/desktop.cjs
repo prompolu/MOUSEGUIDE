@@ -71,7 +71,7 @@ const server = http.createServer((req, res) => {
   // Sign in through the real onboarding.
   await main.waitForFunction(() => document.getElementById('onboarding') && !document.getElementById('onboarding').classList.contains('hidden'));
   await main.click('#ob1Next'); await main.click('#ob2Next');
-  await main.fill('#emailIn', 'victim@example.com'); await main.fill('#passwordIn', 'correct-horse-battery9'); await main.check('#agree');
+  await main.fill('#emailIn', 'victim@example.com'); await main.fill('#passwordIn', 'correct-horse-battery9'); await main.selectOption('#age', '18'); await main.check('#agree');
   await main.click('#signIn'); await main.waitForSelector('#finish', { state: 'visible' }); await main.click('#finish');
   await main.waitForFunction(() => document.getElementById('onboarding')?.classList.contains('hidden'));
 

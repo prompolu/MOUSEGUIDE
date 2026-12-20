@@ -15,7 +15,7 @@ On 30 November 2026 the owner chose the look in four steps:
 5. On 6 December 2026 the owner replaced the sky with a **blueprint** layout (one sidebar, a centered home with quick actions, thin line icons, smaller type), then asked for it **more minimal, with glassmorphism**: frosted surfaces over a soft green wash, and fewer lines.
 6. The wash behind the glass has a faint blue and sand glow; the owner saw it in the preview and kept it. Everywhere else, no blue.
 
-7. On 14 December 2026 the owner replaced the colours, the type, the logo and the name: their **photograph of snowy mountains** behind everything, a look close to foundable.com, a star taken from **Morocco's flag**, and the name **Lemai** (it was MouseGuide). The same day they removed the first red and green version, then the white star: the logo uses only the app's own near-black and sky blue.
+7. On 14 December 2026 the owner replaced the colours, the type, the logo and the name: their **photograph of snowy mountains** behind everything, a look close to foundable.com, a star taken from **Morocco's flag**, and the name **Lemai** (it was MouseGuide). The same day they removed the first red and green version, then the white star: the logo used only the app's own near-black and sky blue, until 20 December 2026, when they chose a black star on white.
 
 **Design read:** a calm, premium assistant for people who aren't computer experts. Dials: **ENERGY 2 / RHYTHM 2 / MOTION 2**.
 - The mountains, light frosted surfaces, near-black text and buttons, and one blue.
@@ -33,7 +33,7 @@ On 30 November 2026 the owner chose the look in four steps:
 | Near-black `#0b1220` pill buttons; blue `#1d5c86` (light) or `#9ccbea` (dark) for links, steps and the current place | Black reads on any part of the picture. The blue comes from its sky. |
 | The computer's own font, sentence-case headings, tight letter-spacing, greeting 44 px | The look the owner asked for, and nothing to download. |
 | Few lines | Sections are told apart by space and glass. Lines stay only between rows of a list or table. |
-| The logo: a five-pointed star drawn as one line (story below) | Near-black on light, sky blue on dark and on the app icon. The app icon, tray icon (drawn in code), website icon and every in-app logo use it. While the AI thinks, the star turns. |
+| The logo: a five-pointed star drawn as one line (story below) | A black star on a white rounded tile everywhere (the owner, 20 December 2026): the app icon, website icon, email banner and every in-app logo. The star stands bare only where a tile would be in the way: the Mac menu bar (which recolors it), and while it turns. While the AI thinks, the star turns. |
 | The next-click ring is always `#1d6fa5` with a white edge | It sits on the user's own screenshot, whatever colors that has; the white edge carries it on dark ones. |
 | Field edges at 3:1 or better (text fields, outlined buttons, step circles) | So people can find the controls. |
 | Panels with 20 px corners, cards 18 px, question box 26 px, buttons and quick actions as pills | Soft, even shapes over the picture. |
@@ -42,7 +42,7 @@ On 30 November 2026 the owner chose the look in four steps:
 
 ## The logo: the star
 
-The star of Morocco's flag, drawn as one unbroken line, in Lemai's own colours. One line from start to end, like a guide that takes you from the first click to the last. Drawn in `ui/theme.jsx` (`Logo`), `build/icon.svg` (app icon), `web/home/site.js` (website) and `src/core.ts` (`starMask`, the tray).
+The star of Morocco's flag, drawn as one unbroken line, black on white. One line from start to end, like a guide that takes you from the first click to the last. Drawn in `ui/theme.jsx` (`Logo`), `build/icon.svg` (app icon), `web/home/site.js` (website) and `src/core.ts` (`starMask`, the tray).
 
 ## The name
 
@@ -52,7 +52,7 @@ People see **Lemai**. These keep the old name, because installed copies look for
 
 | Place | What it holds, and why there |
 |---|---|
-| Night-blue sidebar, left (264 px, dark in both themes like the guide panel; the owner disliked the pale one, 14 December 2026) | The blue star, New chat as the one button, a Chat / Coding switch, then the conversations of that section (search once there are some, groups by day) or the settings categories; at the bottom Skills, then you: your avatar, today's allowance ring and Settings. |
+| Night-blue sidebar, left (264 px, dark in both themes like the guide panel; the owner disliked the pale one, 14 December 2026) | The star, New chat as the one button, a Chat / Coding switch, then the conversations of that section (search once there are some, groups by day) or the settings categories; at the bottom Skills, then you: your avatar, today's allowance ring and Settings. |
 | Middle | Home: a centered greeting, the question bar and four quick actions (Show me how, Share my screen, Write code, Plan my day), then the privacy note. In a conversation: its title, the messages, and the question bar at the bottom. In Settings: the chosen category only. |
 | Right panel (340 px, wide windows only) | A dark glass panel. In a how-to conversation it holds the task, your screenshot with the first click circled, the numbered steps (tick each one once done), and the one "Live guide" button. The answer in the chat points to it instead of repeating its buttons. |
 | Narrow windows and phones | Under 1200 px the guide folds into the chat (screenshot, steps and buttons inline). Under 900 px the sidebar becomes a menu that slides in. |

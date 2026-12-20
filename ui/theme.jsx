@@ -3,7 +3,7 @@
 // Light by default, or dark; thin line icons (icons.jsx); short motion that switches off when the computer asks for
 // reduced motion. Reasons are in DESIGN.md.
 import React, { useEffect, useMemo, useState } from 'react';
-import { createTheme, CssBaseline, GlobalStyles, ThemeProvider, useMediaQuery, useTheme } from '@mui/material';
+import { createTheme, CssBaseline, GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
 import { keyframes } from '@mui/system';
 import '@fontsource/ibm-plex-mono/400.css';
 import './photo.css';
@@ -165,14 +165,13 @@ export function Themed({ children, background }) {
 // The star: the five-pointed star of Morocco's flag, drawn as one line (its story is in DESIGN.md), in the app's own
 // colours: near-black on light, sky blue on dark; color overrides it.
 const STAR = 'M12 2.5 18 21 2.3 9.6H21.7L6 21Z';
-export const Logo = ({ size = 30, sx, color }) => {
-  const dark = useTheme().palette.mode === 'dark';
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: 'none', ...sx }}>
-      <path d={STAR} fill="none" stroke={color ?? (dark ? COLORS.dark.secondary : COLORS.light.primary)} strokeWidth="2.1" strokeLinejoin="round" />
-    </svg>
-  );
-};
+// Black on a white tile, as on the app icon; with a color, the bare star (the turning "thinking" one, the rating scene).
+export const Logo = ({ size = 30, sx, color }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: 'none', ...sx }}>
+    {!color && <rect x=".25" y=".25" width="23.5" height="23.5" rx="5.4" fill="#fff" stroke="#000" strokeOpacity=".14" strokeWidth=".5" />}
+    <path d={STAR} fill="none" stroke={color ?? '#000'} strokeWidth="2.1" strokeLinejoin="round" transform={color ? undefined : 'translate(12 12) scale(.72) translate(-12 -12.4)'} />
+  </svg>
+);
 
 // AI answers, built as React elements (text only, never parsed as HTML): paragraphs, headings, lists, **bold**, `code`,
 // ``` code blocks and --- lines.

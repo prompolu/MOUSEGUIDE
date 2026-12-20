@@ -21,8 +21,11 @@ export function paddleApi(key: string, sandbox: boolean, fetchFn: typeof fetch =
 
 // Every subscription that hasn't ended: active, trialing, past_due (Paddle still retrying the card) or paused.
 export type Subscription = { id: string; status: string; items: { price: { id: string } }[] };
+const OPEN = new Set(['active', 'trialing', 'past_due', 'paused']);
 export async function openSubscriptions(api: Api, customer: string): Promise<Subscription[]> {
-  return (await api(`/subscriptions?customer_id=${encodeURIComponent(customer)}&status=active,trialing,past_due,paused&per_page=200`)).data ?? [];
+  const all: Subscription[] = (await api(`/subscriptions?customer_id=${encodeURIComponent(customer)}&status=active,trialing,past_due,paused&per_page=200`)).data ?? [];
+  // Filtered here too: an ended subscription of the same customer (an account deleted and made again) must not count.
+  return all.filter((s) => OPEN.has(s.status));
 }
 
 // Ends them now, not at the end of the period. Used for account deletion. Returns how many.
