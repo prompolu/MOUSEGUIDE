@@ -525,11 +525,12 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         if (error) return { ok: false, message: S.wrongPassword };
       }
       try { await call('account', { action: 'delete' }); } catch (e) { return { ok: false, message: e.code === 'network' ? S.network : S.serverError }; }
-      await sb.auth.signOut({ scope: 'local' });
+      // Erased before signing out: that shows the sign-in page, and nothing may be left by then.
       for (const k of ['conversations', 'geminiKey', 'onboarded', 'language', 'skills', 'sidebar', 'owner', 'sync', 'rated']) ls.set(k, undefined); // nothing of the account stays here
       previews.clear();
       for (const l of lives.values()) agent.stop(l);
       lives.clear(); folders.clear(); nextFolder = null;
+      await sb.auth.signOut({ scope: 'local' });
       return { ok: true };
     },
     // Paddle, as in the desktop app: checkout on the free plan, the billing portal (switch or cancel) on a paid one.
