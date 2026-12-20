@@ -46,13 +46,22 @@ const SEARCH_ESTIMATE = 5_000;   // one web search's Gemini call
 const MAX_CHAT_SEARCHES = 3;     // web searches per chat message
 const CODING_KEYS = { nvidia: NVIDIA_KEY, deepseek: DEEPSEEK_KEY };
 // Answer the chat when Gemini is overloaded, in this order (free tiers; see fallbackChat). GROQ_MODEL overrides the model.
+// Chat has its own NVIDIA key when NVIDIA_CHAT_API_KEY is set, so Coding doesn't use up its free credits.
+const NVIDIA_CHAT_KEY = (await key('NVIDIA_CHAT_API_KEY')) ?? NVIDIA_KEY;
 const GROQ_KEY = await key('GROQ_API_KEY');
 const OPENROUTER_KEY = await key('OPENROUTER_API_KEY');
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const OPENROUTER_FREE = ['nvidia/nemotron-3.5-lightning:free', 'google/gemma-4-31b-it:free', 'google/gemma-4-26b-a4b-it:free'];
+// NVIDIA's models, tested 20 Dec 2026 on French, Arabic and Darija (Latin and Arabic letters) questions: Qwen 4 answered
+// best, Darija in either script included (3-6 s); Nemotron Super well (1-3 s); Lightning fastest, but its Darija was poor.
+// Kimi K3.1, GLM 5.3 Flash, MiniMax M3.1, Step 5 and Bolt gave no answer within 60 s; Inkling 2 took 7-60 s.
+const nvidiaChat = (model: string, ms?: number): FastProvider[] => NVIDIA_CHAT_KEY
+  ? [{ name: model.split('/')[1], url: NEMOTRON_URL, key: NVIDIA_CHAT_KEY, model, extra: { chat_template_kwargs: { enable_thinking: false } }, ms }] : [];
 const FAST: FastProvider[] = [
+  ...nvidiaChat('qwen/qwen4-35b-a3b', 25_000),
+  ...nvidiaChat('nvidia/nemotron-3.5-super-vl-120b-a12b', 25_000),
   ...(GROQ_KEY ? [{ name: 'groq', url: 'https://api.groq.com/openai/v1/chat/completions', key: GROQ_KEY, model: Deno.env.get('GROQ_MODEL') ?? 'openai/gpt-oss-120b', extra: { max_tokens: 4096 } }] : []),
-  ...(NVIDIA_KEY ? [{ name: 'nemotron', url: NEMOTRON_URL, key: NVIDIA_KEY, model: NEMOTRON_FAST_MODEL, extra: { chat_template_kwargs: { enable_thinking: false } } }] : []),
+  ...nvidiaChat(NEMOTRON_FAST_MODEL),
   // OpenRouter tries `models` in order. Only ":free" models, which cost nothing, even if credit is added later.
   // (Gemma was often refused upstream, 429, when tested on 7 Dec 2026, so it comes after Lightning.)
   ...(OPENROUTER_KEY ? [{ name: 'openrouter', url: OPENROUTER_URL, key: OPENROUTER_KEY, model: OPENROUTER_FREE[0], extra: { models: OPENROUTER_FREE, max_tokens: 4096 } }] : []),
@@ -150,7 +159,7 @@ function chatTools(key: string | null, token: string | null, spent: { tokens: nu
 }
 
 // Google's free tier turns requests away when it is overloaded (503s for hours on 7 Dec 2026). A text-only message is
-// then answered by the FAST providers (Groq, Lightning on NVIDIA's free credits, then OpenRouter's free models), with the same tools; never
+// then answered by the FAST providers (Qwen 4 and Nemotron Super on NVIDIA's free credits, Groq, Lightning, then OpenRouter's free models), with the same tools; never
 // DeepSeek, which is paid.
 const FALLBACK_ROUNDS = 3;
 const fallbackEstimate = (messages: ChatMessage[], skills: Skill[], about: string) =>

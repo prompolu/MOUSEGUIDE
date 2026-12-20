@@ -111,3 +111,18 @@ test('chat fallbacks are tried in order: Groq busy or refused, then NVIDIA, each
   assert.equal(seen.length, 1);
   await assert.rejects(postFast(providers, [], [], Date.now() + 5_000), CodingBusy); // no time left: nothing is tried
 });
+
+test('postFast: a provider slower than its own time limit makes way for the next', async (t) => {
+  const { postFast } = await import('../supabase/functions/guide/nvidia.ts');
+  const seen: string[] = [];
+  t.mock.method(globalThis, 'fetch', (url: string, init: RequestInit) => {
+    seen.push(url);
+    if (url.includes('slow')) return new Promise((_, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason)));
+    return Promise.resolve(new Response(JSON.stringify({ from: url }), { status: 200 }));
+  });
+  const started = Date.now();
+  const out = await postFast([{ name: 'slow', url: 'https://slow/x', key: 's', model: 'a', ms: 50 }, { name: 'next', url: 'https://next/x', key: 'n', model: 'b' }], [], [], Date.now() + 60_000);
+  assert.deepEqual(out, { from: 'https://next/x' });
+  assert.deepEqual(seen, ['https://slow/x', 'https://next/x']);
+  assert.ok(Date.now() - started < 5_000);
+});

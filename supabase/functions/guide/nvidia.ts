@@ -102,14 +102,15 @@ export async function postCoding(messages: unknown[], keys: { nvidia?: string; d
 }
 
 // Chat answers when Gemini is overloaded (see fallbackChat in index.ts): OpenAI-compatible APIs on free tiers, tried in
-// order until one answers. `extra` is merged into the request (each API has its own options).
-export interface FastProvider { name: string; url: string; key: string; model: string; extra?: Record<string, unknown> }
+// order until one answers. `extra` is merged into the request (each API has its own options). `ms`: the longest it may
+// take, so one slow provider leaves time for the next.
+export interface FastProvider { name: string; url: string; key: string; model: string; extra?: Record<string, unknown>; ms?: number }
 export async function postFast(providers: FastProvider[], messages: unknown[], tools: unknown[] | undefined, deadline: number) {
   let last: unknown = new CodingBusy('no provider');
   for (const p of providers) {
     if (deadline - Date.now() < 10_000) break;
     try {
-      return await post(p.name, p.url, { model: p.model, max_tokens: AGENT_MAX_TOKENS, temperature: 0.6, stream: false, messages, tools, ...p.extra }, p.key, deadline - Date.now());
+      return await post(p.name, p.url, { model: p.model, max_tokens: AGENT_MAX_TOKENS, temperature: 0.6, stream: false, messages, tools, ...p.extra }, p.key, Math.min(deadline - Date.now(), p.ms ?? Infinity));
     } catch (e) { last = e; console.warn(`${p.name} failed:`, (e as Error).message.slice(0, 200)); }
   }
   throw last;
