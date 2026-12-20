@@ -14,9 +14,9 @@ import { HoldButton, MorphButton, PressButton, SendButton } from './fx.jsx';
 import { BrowserPane } from './browser.jsx';
 import { PdfPreview } from './pdf.jsx';
 import { RatingPill, secondAnswer } from './rating.jsx';
-import { MAX_SKILL_TEXT, SKILL_NAME, shareLink, skillFromFile, taskKey } from '../src/core.ts';
+import { MAX_SKILL_TEXT, SKILL_NAME, shareLink, skillFromFile, skillToFile, skillToZip, skillsFromZip, taskKey } from '../src/core.ts';
 import BUILT_IN_SKILLS from '../skills/index.json';
-import { AddIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, ExtensionIcon, GlobeIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, SkillIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
+import { AddIcon, AttachFileIcon, ChatIcon, FileIcon, CheckCircleIcon, CheckIcon, ChevronsIcon, CloseIcon, CodeIcon, CopyIcon, DesktopIcon, EventIcon, GlobeIcon, HighlightOffIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MenuIcon, NewChatIcon, PanelIcon, PersonIcon, PlaceIcon, PlayIcon, PointerIcon, ScheduleIcon, SearchIcon, SettingsIcon, SkillIcon, UsageIcon, VisibilityIcon, VisibilityOffIcon } from './icons.jsx';
 
 const mg = window.mg;
 const S = mg.strings;
@@ -715,6 +715,14 @@ function SlashMenu({ items, sel, pick }) {
 function SkillsSection({ state, saveSkills }) {
   const skills = state.skills ?? [];
   const [name, setName] = useState(''), [text, setText] = useState(''), [always, setAlways] = useState(false), [msg, setMsg] = useState('');
+  const [saving, setSaving] = useState(null); // { el, skill }: the open Save menu
+  const saveFile = (ext) => {
+    const k = saving.skill, a = document.createElement('a');
+    setSaving(null);
+    a.href = URL.createObjectURL(new Blob([ext === 'zip' ? skillToZip(k) : skillToFile(k)], { type: ext === 'zip' ? 'application/zip' : 'text/markdown' }));
+    a.download = `${k.name}.${ext}`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  };
   const add = async (e) => {
     e.preventDefault();
     const n = name.trim().toLowerCase().replace(/^\//, ''), instructions = text.trim();
@@ -724,14 +732,18 @@ function SkillsSection({ state, saveSkills }) {
     if (!r?.ok) return setMsg(S.skillInvalid);
     setName(''); setText(''); setAlways(false); setMsg('');
   };
-  // SKILL.md files: a skill with the same name is replaced (its switch is kept), like installing it again.
+  // SKILL.md files, or zips of them: a skill with the same name is replaced (its switch is kept), like installing it again.
   const importFiles = async (files) => {
     let next = skills, bad = [];
     for (const f of files) {
-      const k = f.size <= 4 * MAX_SKILL_TEXT ? skillFromFile(await f.text(), f.name) : null;
-      if (!k) { bad.push(f.name); continue; }
-      const old = next.find((x) => x.name === k.name);
-      next = old ? next.map((x) => (x === old ? { id: old.id, always: old.always, ...k } : x)) : [...next, { id: newId(), always: false, ...k }];
+      const zip = /\.zip$/i.test(f.name);
+      const found = f.size > (zip ? 10_000_000 : 4 * MAX_SKILL_TEXT) ? [] : zip ? await skillsFromZip(await f.arrayBuffer(), f.name) : [{ path: f.name, skill: skillFromFile(await f.text(), f.name) }];
+      if (!found.length) bad.push(f.name);
+      for (const { path, skill: k } of found) {
+        if (!k) { bad.push(path); continue; }
+        const old = next.find((x) => x.name === k.name);
+        next = old ? next.map((x) => (x === old ? { id: old.id, always: old.always, ...k } : x)) : [...next, { id: newId(), always: false, ...k }];
+      }
     }
     if (next !== skills && !(await saveSkills(next))?.ok) bad = files.map((f) => f.name);
     setMsg(bad.map((b) => S.skillFileBad.replace('{name}', b)).join(' '));
@@ -741,16 +753,21 @@ function SkillsSection({ state, saveSkills }) {
       <Typography id="skillsHelp" variant="body2" color="text.secondary">{S.skillsHelp}</Typography>
       <Box component="ul" id="skillList" sx={{ listStyle: 'none', m: '8px 0 12px', p: 0 }}>
         {skills.length ? skills.map((k, i) => (
-          <Stack component="li" key={k.id} direction="row" sx={{ gap: 2, alignItems: "flex-start", justifyContent: "space-between", py: 1.2, borderTop: 1, borderColor: 'divider', ...enter(i) }}>
+          <Stack component="li" key={k.id} sx={{ flexDirection: { xs: 'column', sm: 'row' }, gap: { xs: 1, sm: 2 }, alignItems: "flex-start", justifyContent: "space-between", py: 1.2, borderTop: 1, borderColor: 'divider', ...enter(i) }}>
             <div><Typography sx={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13 }}>/{k.name}</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{k.description || k.instructions}</Typography></div>
             <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
               <FormControlLabel control={<Switch checked={k.always} onChange={(e) => saveSkills(skills.map((x) => (x.id === k.id ? { ...x, always: e.target.checked } : x)))} slotProps={{ input: { 'aria-label': `${S.skillAlways}: /${k.name}` } }} />} label={S.skillAlways} />
+              <Button className="btn skillSave" variant="outlined" color="secondary" aria-haspopup="menu" aria-label={`${S.saveSkill}: /${k.name}`} onClick={(e) => setSaving({ el: e.currentTarget, skill: k })}>{S.saveSkill}</Button>
               <Button className="btn danger" variant="outlined" color="error" onClick={() => saveSkills(skills.filter((x) => x.id !== k.id))}>{S.deleteSkill}</Button>
             </Stack>
           </Stack>
         )) : <Typography component="li" color="text.secondary" variant="body2">{S.noSkills}</Typography>}
       </Box>
+      <Menu anchorEl={saving?.el} open={!!saving} onClose={() => setSaving(null)}>
+        <MenuItem id="saveZip" onClick={() => saveFile('zip')}>{S.saveSkillZip}</MenuItem>
+        <MenuItem id="saveMd" onClick={() => saveFile('md')}>{S.saveSkillMd}</MenuItem>
+      </Menu>
       <Stack component="form" id="skillForm" onSubmit={add} sx={{ gap: 1.5 }}>
         <TextField id="skillName" label={S.skillName} value={name} onChange={(e) => setName(e.target.value)} slotProps={{ htmlInput: { maxLength: 64, spellCheck: false, autoComplete: 'off' } }} />
         <TextField id="skillText" label={S.skillInstructions} multiline minRows={3} maxRows={14} value={text} onChange={(e) => setText(e.target.value)} slotProps={{ htmlInput: { maxLength: MAX_SKILL_TEXT } }} />
@@ -758,7 +775,7 @@ function SkillsSection({ state, saveSkills }) {
         <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
           <Button id="addSkill" className="btn" type="submit" variant="contained" color="secondary">{S.addSkill}</Button>
           <Button id="importSkill" className="btn" variant="outlined" color="secondary" onClick={() => { const i = document.getElementById('skillFile'); i.value = ''; i.click(); }}>{S.importSkill}</Button>
-          <input type="file" id="skillFile" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden onChange={(e) => importFiles([...e.target.files])} />
+          <input type="file" id="skillFile" accept=".zip,.md,.markdown,.txt,application/zip,text/markdown,text/plain" multiple hidden onChange={(e) => importFiles([...e.target.files])} />
         </Stack>
         <Typography id="skillMsg" role="alert" variant="body2" color="error">{msg}</Typography>
       </Stack>
@@ -1014,7 +1031,7 @@ function Onboarding({ state, open, refresh, startStep }) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState(''), [newPassword, setNewPassword] = useState('');
   const [msg, setMsg] = useState('');
   const [agree, setAgree] = useState(false), [missing, setMissing] = useState(false);
-  const [age, setAge] = useState(''), [parentOk, setParentOk] = useState(false); // checked here only: never sent or saved (PRIVACY.md, Children)
+  const [age, setAge] = useState(''); // 18 and over only, as Google's Gemini API terms require. Checked here: never sent or saved (PRIVACY.md, Age)
   const [perms, setPerms] = useState(state.perms);
   const awaitingOauth = useRef(false);
   // The new account's password, kept in memory while its code screen is open: the email may carry a link instead of a code.
@@ -1027,9 +1044,9 @@ function Onboarding({ state, open, refresh, startStep }) {
   // Back from a Google/Apple sign-in in the browser: the app refreshes this page once signed in.
   useEffect(() => { if (state.email && awaitingOauth.current) { awaitingOauth.current = false; setStage('finish'); } }, [state.email]);
   const agreed = () => {
-    if (!age || (age === 'under15' && !parentOk)) {
-      setMsg(age ? S.parentFirst : S.ageFirst);
-      document.getElementById(age ? 'parentOk' : 'age')?.focus();
+    if (age !== '18') {
+      setMsg(age ? S.ageTooYoung : S.ageFirst);
+      document.getElementById('age')?.focus();
       return false;
     }
     if (agree) return true;
@@ -1138,15 +1155,9 @@ function Onboarding({ state, open, refresh, startStep }) {
         <Typography id="signInTitle" variant="h4" component="h1" align="center" sx={{ fontSize: 24 }}>{S.signInTitle}</Typography>
         <Typography id="signInSub" color="text.secondary" align="center" sx={{ mb: 2.5 }}>{S.signInSub}</Typography>
         <TextField id="age" select label={S.ageLabel} fullWidth size="small" value={age} sx={{ mb: 1.5 }} slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}
-          onChange={(e) => { setAge(e.target.value); setParentOk(false); if ([S.ageFirst, S.parentFirst].includes(msg)) setMsg(''); }}>
-          <option value="" /><option value="under15">{S.ageUnder15}</option><option value="15">{S.age15}</option><option value="18">{S.age18}</option>
+          onChange={(e) => { setAge(e.target.value); if ([S.ageFirst, S.ageTooYoung].includes(msg)) setMsg(''); }}>
+          <option value="" /><option value="under18">{S.ageUnder18}</option><option value="18">{S.age18}</option>
         </TextField>
-        {age === 'under15' && (
-          <Box component="label" sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, fontSize: 14, mb: 1.5, p: '4px 12px 8px 2px', border: 1, borderColor: 'divider', borderRadius: 2, cursor: 'pointer' }}>
-            <Checkbox id="parentOk" color="secondary" checked={parentOk} onChange={(e) => { setParentOk(e.target.checked); if (msg === S.parentFirst) setMsg(''); }} />
-            <Box sx={{ pt: 1.1 }}>{S.parentOk}</Box>
-          </Box>
-        )}
         <Box component="label" id="agreeRow" className={missing ? 'missing' : ''}
           sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5, fontSize: 14, mb: 2, p: '4px 12px 8px 2px', border: 1, borderRadius: 2, cursor: 'pointer',
             borderColor: missing ? 'error.main' : 'divider', bgcolor: missing ? 'action.hover' : 'transparent', ...(missing ? { animation: `${motion.pop} 300ms` } : {}) }}>
@@ -1225,7 +1236,7 @@ const Eyebrow = ({ children, sx, component = 'div', id }) => <Typography id={id}
 const mono = { fontFamily: FONTS.mono, fontSize: 11.5, color: 'text.secondary' };
 const num2 = (n) => String(n).padStart(2, '0');
 // The sidebar, a night-blue panel in both themes: New chat as its one button, a switch between Chat and Coding, the
-// conversations, then Skills and you at the bottom. Folded (slim), it keeps only the icons, each named in a tooltip.
+// conversations, then you at the bottom. Folded (slim), it keeps only the icons, each named in a tooltip.
 const NavRow = ({ id, Icon, label, on, onClick, children, slim, tab }) => {
   const row = (
     <ListItemButton id={id} component="button" selected={on} aria-current={on ? 'page' : undefined} onClick={onClick}
@@ -1696,7 +1707,6 @@ function App() {
             : <ConvList state={state} current={current} chatOpen={chatting} openConv={openConv} newChat={newChat} coding={coding} refresh={refresh} />}
           {!slim && <UpdateBox update={state.update} />}
           <Box sx={{ mt: 1, pt: 1, borderTop: 1, borderColor: 'divider' }}>
-            <NavRow id="skillsNav" Icon={ExtensionIcon} label={S.skillsTitle} onClick={() => go('settings', 'skills', true)} slim={slim} />
             <ProfileRow state={state} go={(v, c) => go(v, c, true)} slim={slim} signOut={async () => { await mg.invoke('auth:signout'); signedOut(); }} />
           </Box>
         </Stack>

@@ -436,7 +436,7 @@ const lastImage = (msg) => {
     process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result:r})+'\\n');}});`);
   plan = 'pro';
   await main.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await main.click('#skillsNav');
+  await main.click('#account'); await main.click('#menuSettings'); await main.click('[data-cat="skills"]');
   await main.fill('#mcpJson', JSON.stringify({ mcpServers: { calc: { command: process.execPath, args: [mcpScript] } } }));
   await main.click('#mcpSave');
   await main.waitForFunction(() => document.getElementById('mcpMsg').textContent === 'Saved.');

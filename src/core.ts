@@ -551,6 +551,58 @@ export function skillFromFile(text: string, fileName: string): Omit<Skill, 'id' 
   const description = field('description').slice(0, 500);
   return { name, instructions, ...(description ? { description } : {}) };
 }
+// A skill as a SKILL.md file. Claude refuses a skill without a description, so the instructions' start stands in.
+export function skillToFile(k: Pick<Skill, 'name' | 'instructions' | 'description'>): string {
+  const description = (k.description || k.instructions.slice(0, 200)).replace(/\s+/g, ' ').trim();
+  return `---\nname: ${k.name}\ndescription: >-\n  ${description}\n---\n\n${k.instructions}\n`;
+}
+// The same as a zip holding <name>/SKILL.md, as Claude takes them: one file, stored uncompressed.
+export function skillToZip(k: Pick<Skill, 'name' | 'instructions' | 'description'>): Uint8Array<ArrayBuffer> {
+  const utf8 = new TextEncoder(), name = utf8.encode(`${k.name}/SKILL.md`), data = utf8.encode(skillToFile(k));
+  let crc = ~0;
+  for (const b of data) { crc ^= b; for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0); }
+  const local = 30 + name.length + data.length, central = 46 + name.length;
+  const out = new Uint8Array(local + central + 22), v = new DataView(out.buffer);
+  // The fields both headers share: version, flags (UTF-8 names), method 0, the date 1 January 1980, CRC, sizes, name length.
+  const fields = (p: number) => { [20, 0x800, 0, 0, 0x21].forEach((x, i) => v.setUint16(p + 2 * i, x, true)); [~crc, data.length, data.length].forEach((x, i) => v.setUint32(p + 10 + 4 * i, x, true)); v.setUint16(p + 22, name.length, true); };
+  v.setUint32(0, 0x04034b50, true); fields(4); out.set(name, 30); out.set(data, 30 + name.length);
+  v.setUint32(local, 0x02014b50, true); v.setUint16(local + 4, 20, true); fields(local + 6); out.set(name, local + 46);
+  const end = local + central;
+  v.setUint32(end, 0x06054b50, true); v.setUint16(end + 8, 1, true); v.setUint16(end + 10, 1, true); v.setUint32(end + 12, central, true); v.setUint32(end + 16, local, true);
+  return out;
+}
+// The skills in a zip: every SKILL.md (a folder each), or every .md file when there is none. Other files are ignored.
+// skill is null for a file that can't be one; an empty list means no skill, or not a readable zip.
+export async function skillsFromZip(zip: ArrayBuffer, zipName: string): Promise<{ path: string; skill: ReturnType<typeof skillFromFile> }[]> {
+  try {
+    const v = new DataView(zip), files: { path: string; method: number; size: number; at: number }[] = [];
+    let end = zip.byteLength - 22;
+    while (v.getUint32(end, true) !== 0x06054b50) end--;
+    for (let n = v.getUint16(end + 10, true), p = v.getUint32(end + 16, true); n > 0; n--) {
+      const nameLen = v.getUint16(p + 28, true), path = new TextDecoder().decode(new Uint8Array(zip, p + 46, nameLen));
+      if (/\.md$/i.test(path) && !/(^|\/)(\.|__MACOSX)/.test(path)) files.push({ path, method: v.getUint16(p + 10, true), size: v.getUint32(p + 20, true), at: v.getUint32(p + 42, true) });
+      p += 46 + nameLen + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+    const isSkill = (f: { path: string }) => /(^|\/)skill\.md$/i.test(f.path);
+    return await Promise.all((files.some(isSkill) ? files.filter(isSkill) : files).slice(0, 100).map(async ({ path, method, size, at }) => {
+      const body = new Uint8Array(zip, at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), size);
+      const text = method === 0 ? new TextDecoder().decode(body) : method === 8 ? await inflate(body) : null;
+      const [file, folder] = path.split('/').reverse();
+      return { path, skill: text === null ? null : skillFromFile(text, isSkill({ path }) ? folder ?? zipName.replace(/\.zip$/i, '') : file) };
+    }));
+  } catch { return []; }
+}
+// Stops past the longest skill, so a small zip can't unpack into gigabytes.
+async function inflate(body: Uint8Array<ArrayBuffer>): Promise<string | null> {
+  const reader = new Blob([body]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(), utf8 = new TextDecoder();
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + utf8.decode();
+    text += utf8.decode(value, { stream: true });
+    if (text.length > 2 * MAX_SKILL_TEXT) { await reader.cancel(); return null; }
+  }
+}
 // The skills that apply to one message: those switched on, plus any named with /name at its start.
 export function skillsFor(text: string, skills: Skill[]): { name: string; instructions: string }[] {
   const named = new Set((text.match(/^(\s*\/[a-z0-9-]+)+/)?.[0] ?? '').split('/').map((x) => x.trim()).filter(Boolean));

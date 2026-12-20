@@ -7,7 +7,7 @@ import { Box } from '@mui/material';
 import {
   CalendarDays, ChartColumn, Check, ChevronLeft, House, ChevronRight, ChevronsUpDown, Circle, CircleAlert, CircleCheck, CircleDot, CircleHelp, CirclePlay, CircleStop, CircleX,
   Clock, Code, Copy, Eye, EyeOff, FilePen, FileSearch, FileText, FolderOpen, Globe, Link, ListChecks, ListOrdered, Lock, LogOut, MapPin, Menu,
-  MessageSquare, Monitor, MousePointerClick, PanelLeft, Paperclip, Plug, Plus, Puzzle, RefreshCw, Search, Send, Settings, ShieldCheck, Sparkles, SquarePen,
+  MessageSquare, Monitor, MousePointerClick, PanelLeft, Paperclip, Plug, Plus, RefreshCw, Search, Send, Settings, ShieldCheck, Sparkles, SquarePen,
   SquareTerminal, ThumbsDown, ThumbsUp, TriangleAlert, Undo2, User, X,
 } from 'lucide-react';
 
@@ -34,7 +34,6 @@ export const DesktopIcon = thin(Monitor, 'lift');
 export const ErrorIcon = thin(CircleAlert);
 export const EditFileIcon = thin(FilePen);
 export const EventIcon = thin(CalendarDays, 'wiggle');
-export const ExtensionIcon = thin(Puzzle, 'wiggle');
 export const FileIcon = thin(FileText);
 export const FindIcon = thin(FileSearch);
 export const FolderIcon = thin(FolderOpen, 'lift');

@@ -149,11 +149,10 @@ async function mockServer(route) {
   const authCalls = () => sent.slice(before).filter((x) => /^\/auth\/v1\/(token|signup)/.test(x.path)).length;
   await page.click('#create');
   const noAge = await page.textContent('#authMsg');
-  await page.selectOption('#age', 'under15'); await page.check('#agree'); await page.click('#create');
-  const noParent = await page.textContent('#authMsg');
-  check('an account needs an age, and under 15 a parent who agrees', /choose your age/.test(noAge) && /parent or guardian/.test(noParent) && authCalls() === 0, `${noAge} | ${noParent}`);
+  await page.selectOption('#age', 'under18'); await page.check('#agree'); await page.click('#create'); await page.click('#signIn');
+  const young = await page.textContent('#authMsg');
+  check('an account needs an age, and under 18 is refused', /choose your age/.test(noAge) && /18 and over/.test(young) && authCalls() === 0, `${noAge} | ${young}`);
   await page.selectOption('#age', '18'); await page.uncheck('#agree');
-  check('the parent question is only for under 15', await page.locator('#parentOk').count() === 0);
   await page.click('#signIn');
   await page.click('#create');
   await page.click('#google').catch(() => {}); // hidden when Google sign-in is off; the check is the same
@@ -450,7 +449,8 @@ async function mockServer(route) {
   const fsent = JSON.parse(sent.filter((x) => x.path === '/rest/v1/rpc/family_send').pop().body);
   check('family help: the task goes to that person', fsent.p_to === 'p1' && fsent.p_task === 'Attach a photo to an email', JSON.stringify(fsent));
   check('Settings shows the connected Google account', /me@gmail\.com/.test(await page.textContent('#googleState')) && await page.isVisible('#googleDisconnect'));
-  await page.click('#skillsNav');
+  check('the left menu has no Skills button: skills are in Settings', await page.locator('#skillsNav').count() === 0);
+  await page.click('[data-cat="skills"]');
   await page.fill('#skillName', 'Bad Name!'); await page.fill('#skillText', 'x'); await page.click('#addSkill');
   check('invalid skill names are refused', /lowercase/.test(await page.textContent('#skillMsg')));
   await page.fill('#skillName', 'pirate'); await page.fill('#skillText', 'Answer like a pirate.'); await page.click('#addSkill');
@@ -463,6 +463,18 @@ async function mockServer(route) {
   await page.setInputFiles('#skillFile', [{ name: 'SKILL.md', mimeType: 'text/markdown', buffer: Buffer.from(skillMd) }, { name: 'empty.md', mimeType: 'text/markdown', buffer: Buffer.from('---\nname: x\n---\n') }]);
   await page.waitForFunction(() => document.getElementById('skillList').textContent.includes('/grill-me'));
   check('a SKILL.md file imports as a skill, shown by its description; a bad file is named', (await page.textContent('#skillList')).includes('Interview the user about a plan.') && /empty\.md/.test(await page.textContent('#skillMsg')));
+  // Saved as a zip, deleted, then imported back from that zip.
+  const grill = page.locator('#skillList li', { hasText: '/grill-me' });
+  const save = async (id) => { await grill.locator('.skillSave').click(); const [d] = await Promise.all([page.waitForEvent('download'), page.click(id)]); return { name: d.suggestedFilename(), data: fs.readFileSync(await d.path()) }; };
+  const md = await save('#saveMd'), zip = await save('#saveZip');
+  check('a skill is saved as a .md file or a .zip', md.name === 'grill-me.md' && md.data.toString().startsWith('---\nname: grill-me\n') && zip.name === 'grill-me.zip' && zip.data.subarray(0, 2).toString() === 'PK', `${md.name} ${zip.name}`);
+  await grill.locator('.danger').click(); await grill.waitFor({ state: 'detached' });
+  await page.setInputFiles('#skillFile', [{ name: 'grill-me.zip', mimeType: 'application/zip', buffer: zip.data }, { name: 'broken.zip', mimeType: 'application/zip', buffer: Buffer.from('not a zip') }]);
+  await grill.waitFor();
+  const size = page.viewportSize(); await page.setViewportSize({ width: 375, height: 800 });
+  check('phone: every button of a skill is on the screen', await page.evaluate(() => [...document.querySelectorAll('#skillList button')].every((b) => b.getBoundingClientRect().right <= document.getElementById('skillsSection').getBoundingClientRect().right)));
+  await page.setViewportSize(size);
+  check('a .zip imports as a skill; a broken one is named', (await grill.textContent()).includes('Interview the user about a plan.') && /broken\.zip/.test(await page.textContent('#skillMsg')));
   await page.click('#chatNav');
   await page.click('#new');
   await page.fill('#question', '/gri');

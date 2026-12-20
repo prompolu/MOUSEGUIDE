@@ -52,7 +52,7 @@ People see **Lemai**. These keep the old name, because installed copies look for
 
 | Place | What it holds, and why there |
 |---|---|
-| Night-blue sidebar, left (264 px, dark in both themes like the guide panel; the owner disliked the pale one, 14 December 2026) | The star, New chat as the one button, a Chat / Coding switch, then the conversations of that section (search once there are some, groups by day) or the settings categories; at the bottom Skills, then you: your avatar, today's allowance ring and Settings. |
+| Night-blue sidebar, left (264 px, dark in both themes like the guide panel; the owner disliked the pale one, 14 December 2026) | The star, New chat as the one button, a Chat / Coding switch, then the conversations of that section (search once there are some, groups by day) or the settings categories; at the bottom you: your avatar, today's allowance ring and Settings. |
 | Middle | Home: a centered greeting, the question bar and four quick actions (Show me how, Share my screen, Write code, Plan my day), then the privacy note. In a conversation: its title, the messages, and the question bar at the bottom. In Settings: the chosen category only. |
 | Right panel (340 px, wide windows only) | A dark glass panel. In a how-to conversation it holds the task, your screenshot with the first click circled, the numbered steps (tick each one once done), and the one "Live guide" button. The answer in the chat points to it instead of repeating its buttons. |
 | Narrow windows and phones | Under 1200 px the guide folds into the chat (screenshot, steps and buttons inline). Under 900 px the sidebar becomes a menu that slides in. |

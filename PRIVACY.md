@@ -95,9 +95,9 @@ These checks happen on your computer. If Lemai can't run them (for example becau
 
 You can **delete your account** at any time in *Settings → Account → Delete my account*. This removes your account, plan, profile, photo, usage and any conversations kept on our server, cancels any subscription, and erases Lemai's data on that computer. You can also ask us for a copy of your data, or to correct it, by opening an issue at https://github.com/prompolu/MOUSEGUIDE/issues. If you think we've misused your data, you can complain to your data protection authority (in France: the CNIL).
 
-## Children
+## Age
 
-Lemai isn't meant for children under 15 without a parent's agreement. The sign-in page asks your age group, and under 15 it asks you to confirm that a parent agrees. Your answer is only checked on that page: it isn't sent to us or kept.
+Lemai is only for people aged 18 and over. The sign-in page asks your age group and refuses under 18. Your answer is only checked on that page: it isn't sent to us or kept. If you believe someone under 18 has an account, tell us at https://github.com/prompolu/MOUSEGUIDE/issues (without personal details, as that page is public) and we'll delete it.
 
 ## Changes
 

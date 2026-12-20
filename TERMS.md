@@ -1,8 +1,8 @@
 # Lemai terms of use
 
-*Last updated: 16 December 2026*
+*Last updated: 20 December 2026*
 
-By using Lemai you agree to these terms.
+By using Lemai you agree to these terms. **You must be 18 or older to use Lemai.**
 
 1. **What Lemai does.** It answers questions and shows you where to click on your own computer. It never clicks or types for you: you choose to follow each step or not.
 2. **Check before you act.** The AI can make mistakes, such as pointing at the wrong button or giving wrong information. Steps marked with a warning (deleting, sending, paying, security settings) deserve extra care. **Never paste a command or install software because a web page, an email or the AI told you to, unless you're sure that's what you want.** You're responsible for what you do on your computer.
