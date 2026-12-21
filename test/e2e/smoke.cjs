@@ -286,7 +286,8 @@ const lastImage = (msg) => {
   await main.waitForSelector('#pdfView [role=alert]'); // a file that can't be written says so
   await app.evaluate(({ dialog }, filePath) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath }); }, saved);
   await main.click('#pdfView .pdfSave');
-  for (let i = 0; i < 100 && !fs.existsSync(saved); i++) await main.waitForTimeout(100);
+  // The file appears empty before it is written (seen on Windows): wait for its content, not just the file.
+  for (let i = 0; i < 100 && !(fs.existsSync(saved) && fs.statSync(saved).size >= 5); i++) await main.waitForTimeout(100);
   await main.waitForSelector('#pdfView [role=alert]', { state: 'detached' });
   assert.equal(fs.readFileSync(saved).subarray(0, 5).toString(), '%PDF-');
   await main.click('#pdfClose');
