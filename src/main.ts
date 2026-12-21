@@ -6,7 +6,7 @@ import path from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import * as backend from './backend';
 import { saveZones, zonesFor } from './capture';
-import { cleanAttachments, MAX_ATTACHMENTS, conversationSummary, cleanProfile, starMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isBillingUrl, isTrustedLink, macUpdateZip, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep, toAutomate, readShare } from './core';
+import { cleanAttachments, MAX_ATTACHMENTS, conversationSummary, cleanProfile, starMask, isProfilePhoto, cleanSkills, cleanZones, isGeminiKey, isNewer, isShortcut, isBadCode, isBillingUrl, isTrustedLink, macUpdateZip, SITE, Point, Rect, winUpdateExe, countDone, practiceTimes, guideDocument, GuideStep, toAutomate, readShare } from './core';
 import * as updater from './updater';
 import os from 'node:os';
 import * as chat from './chat';
@@ -728,7 +728,7 @@ app.on('web-contents-created', (_e, wc) => {
 
 // ---------- updates ----------
 
-// New versions are published as GitHub releases. On Windows, and on a Mac signed with MouseGuide's certificate, the
+// New versions are published on the website (releases/latest.json, in the shape of a GitHub release; see build.yml). On Windows, and on a Mac signed with MouseGuide's certificate, the
 // app installs them itself (see updater.ts); elsewhere it links to the download page.
 let update: { version: string; url: string; canInstall: boolean } | null = null;
 let updateZip: string | null = null;
@@ -736,9 +736,7 @@ let updateExe: ReturnType<typeof winUpdateExe> = null;
 let installing = false;
 async function checkForUpdate() {
   try {
-    const res = await fetch('https://api.github.com/repos/prompolu/lemai/releases/latest', {
-      headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(10_000),
-    });
+    const res = await fetch(`${SITE}releases/latest.json`, { signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return;
     const r = await res.json();
     if (typeof r?.tag_name === 'string' && isNewer(r.tag_name, app.getVersion()) && isTrustedLink(r.html_url)) {

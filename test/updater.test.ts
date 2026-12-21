@@ -11,6 +11,9 @@ test('the Mac update file comes only from this repository\'s releases', () => {
   assert.equal(macUpdateZip(zip('MouseGuide-0.5.1-universal-mac.zip')), 'https://github.com/prompolu/MOUSEGUIDE/releases/download/v0.5.1/MouseGuide-0.5.1-universal-mac.zip');
   const renamed = 'https://github.com/prompolu/lemai/releases/download/v0.5.1/MouseGuide-0.5.1-universal-mac.zip';
   assert.equal(macUpdateZip(zip('MouseGuide-0.5.1-universal-mac.zip', renamed)), renamed); // the repository's new name
+  const site = 'https://lemai-app.pages.dev/releases/v0.5.1/MouseGuide-0.5.1-universal-mac.zip';
+  assert.equal(macUpdateZip(zip('MouseGuide-0.5.1-universal-mac.zip', site)), site); // the downloads on Cloudflare
+  assert.equal(macUpdateZip(zip('MouseGuide-0.5.1-universal-mac.zip', site.replace('v0.5.1', 'v0.5.2'))), null); // another version's folder
   for (const bad of [
     zip('MouseGuide-0.5.1-universal-mac.zip', 'https://evil.example/prompolu/MOUSEGUIDE/releases/download/v0.5.1/MouseGuide-0.5.1-universal-mac.zip'),
     zip('MouseGuide-0.5.1-universal-mac.zip', 'https://github.com/someone/MOUSEGUIDE/releases/download/v0.5.1/MouseGuide-0.5.1-universal-mac.zip'),
@@ -28,6 +31,8 @@ test('the Windows installer comes only from this repository\'s releases, with th
   assert.deepEqual(winUpdateExe(exe('MouseGuide.Setup.0.9.3.exe')), { url, sha256: sum, version: '0.9.3', name: 'MouseGuide.Setup.0.9.3.exe', sig: `${url}.sig` });
   const renamed = url.replace('MOUSEGUIDE', 'lemai'); // the repository's new name
   assert.equal(winUpdateExe(exe('MouseGuide.Setup.0.9.3.exe', renamed))?.url, renamed);
+  const site = 'https://lemai-app.pages.dev/releases/v0.9.3/MouseGuide.Setup.0.9.3.exe';
+  assert.equal(winUpdateExe(exe('MouseGuide.Setup.0.9.3.exe', site))?.sig, `${site}.sig`); // the downloads on Cloudflare
   const unsigned = exe('MouseGuide.Setup.0.9.3.exe');
   unsigned.assets.pop();
   for (const bad of [

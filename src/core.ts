@@ -243,13 +243,18 @@ export function cleanZones(v: unknown): Rect[] {
 
 // The repository and the website are moving from MOUSEGUIDE to lemai: installed apps must accept both names.
 const REPOS = ['MOUSEGUIDE', 'lemai'];
+// The website moved to Cloudflare (Dec 2026; the repository went private): lemai-app.pages.dev, with the downloads.
+const SITE_HOST = 'lemai-app.pages.dev';
+// A download of a published version: on the website (releases/v1.2.3/<name>), or as before on GitHub.
+const releaseFile = (url: string, version: string, name: string) => url === `https://${SITE_HOST}/releases/v${version}/${name}`
+  || REPOS.some((r) => url === `https://github.com/prompolu/${r}/releases/download/v${version}/${name}`);
 
 // Only billing pages may be opened from the app's billing menu: Lemai's checkout page and Paddle's own pages (the portal).
 export function isBillingUrl(url: string): boolean {
   try {
     const u = new URL(url);
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
-    return (u.hostname === 'prompolu.github.io' && REPOS.some((r) => u.pathname === `/${r}/pay.html`))
+    return (u.hostname === 'prompolu.github.io' && REPOS.some((r) => u.pathname === `/${r}/pay.html`)) || (u.hostname === SITE_HOST && u.pathname === '/pay.html')
       || u.hostname === 'paddle.com' || u.hostname.endsWith('.paddle.com');
   } catch { return false; }
 }
@@ -262,6 +267,7 @@ export function isTrustedLink(url: string): boolean {
     if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
     return (u.hostname === 'github.com' && REPOS.some((r) => u.pathname.startsWith(`/prompolu/${r}/`)))
       || (u.hostname === 'prompolu.github.io' && REPOS.some((r) => u.pathname.startsWith(`/${r}/`)))
+      || u.hostname === SITE_HOST
       || (u.hostname === 'aistudio.google.com' && u.pathname.startsWith('/app/apikey'))
       || (u.hostname === 'www.google.com' && u.pathname.startsWith('/calendar/event')) // an event the user just added
       || (u.hostname === 'calendar.google.com' && u.pathname.startsWith('/calendar/'));
@@ -286,8 +292,8 @@ export function macUpdateZip(release: unknown): string | null {
   if (!Array.isArray(assets)) return null;
   for (const a of assets) {
     const url = (a as { browser_download_url?: unknown })?.browser_download_url, name = (a as { name?: unknown })?.name;
-    if (typeof name === 'string' && /^MouseGuide-\d+\.\d+\.\d+-universal-mac\.zip$/.test(name) && typeof url === 'string'
-      && REPOS.some((r) => url.startsWith(`https://github.com/prompolu/${r}/releases/download/v`)) && url.endsWith(`/${name}`)) return url;
+    const m = typeof name === 'string' ? name.match(/^MouseGuide-(\d+\.\d+\.\d+)-universal-mac\.zip$/) : null;
+    if (m && typeof url === 'string' && releaseFile(url, m[1], name as string)) return url;
   }
   return null;
 }
@@ -300,7 +306,7 @@ export function winUpdateExe(release: unknown): { url: string; sha256: string; v
   for (const a of assets) {
     const { browser_download_url: url, name, digest } = (a ?? {}) as Record<string, unknown>;
     const m = typeof name === 'string' ? name.match(/^MouseGuide\.Setup\.(\d+\.\d+\.\d+)\.exe$/) : null;
-    if (m && typeof url === 'string' && REPOS.some((r) => url === `https://github.com/prompolu/${r}/releases/download/v${m[1]}/${name}`) && urls.has(`${url}.sig`)
+    if (m && typeof url === 'string' && releaseFile(url, m[1], name as string) && urls.has(`${url}.sig`)
       && typeof digest === 'string' && /^sha256:[0-9a-f]{64}$/.test(digest)) return { url, sha256: digest.slice(7), version: m[1], name: name as string, sig: `${url}.sig` };
   }
   return null;
@@ -371,7 +377,7 @@ export const practiceNote = (times: number) => `\n\n[From the Lemai app: the use
 // A task guided this many times is worth automating: its finished guide offers the coding agent ("make it one click").
 // Shared guides travel inside the link, after the #, which browsers never send to a server: nothing is stored and
 // no account is needed to read one. The web page and the app both check what they read with readShare.
-export const SITE = 'https://prompolu.github.io/lemai/';
+export const SITE = `https://${SITE_HOST}/`;
 export interface SharedGuide { task: string; steps: string[] }
 export function shareLink(g: SharedGuide): string {
   const bytes = new TextEncoder().encode(JSON.stringify({ t: g.task.trim().slice(0, 300), s: g.steps.slice(0, 30).map((x) => x.slice(0, 500)) }));

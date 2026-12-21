@@ -1,7 +1,7 @@
 // The website (GitHub Pages) calls these functions from the browser. Only its own address gets CORS headers, so
 // scripts on other sites can't use a visitor's session here. WEB_ORIGINS (comma-separated) overrides the list.
 // No imports, so Node tests can load it.
-const ORIGINS = ((globalThis as any).Deno?.env.get('WEB_ORIGINS') ?? 'https://prompolu.github.io').split(',').map((s: string) => s.trim());
+const ORIGINS = ((globalThis as any).Deno?.env.get('WEB_ORIGINS') ?? 'https://prompolu.github.io,https://lemai-app.pages.dev').split(',').map((s: string) => s.trim());
 
 const headers = (origin: string) => ({
   'Access-Control-Allow-Origin': origin,

@@ -1,5 +1,5 @@
 # Publishes the website version (web/, built from the desktop app's chat window) to GitHub Pages:
-# https://prompolu.github.io/lemai/  — tested in a real browser first; nothing is published if a check fails.
+# https://lemai-app.pages.dev/  — tested in a real browser first; nothing is published if a check fails.
 name: website
 
 on:

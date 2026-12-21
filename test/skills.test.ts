@@ -46,7 +46,7 @@ test('codingSkills sends the chosen skills in full, and never fails the request'
     const out = await codingSkills('grill me on my cold email plan', async () => 'cold-email');
     assert.match(out, /<skill name="grill-me">\nAsk one question at a time\.\n<\/skill>/);
     assert.match(out, /<skill name="cold-email">/);
-    assert.ok(fetched.every((u) => u.startsWith('https://raw.githubusercontent.com/prompolu/lemai/')));
+    assert.ok(fetched.every((u) => u.startsWith('https://lemai-app.pages.dev/skills/')));
     // A chat has no tools, so it's told how to do a skill's tool steps in text; the agent has them.
     assert.doesNotMatch(out, /AskUserQuestion/);
     assert.match(await codingSkills('grill me on my cold email plan', async () => 'cold-email', true), /<\/skill>\n\nThis chat has no tools[\s\S]*AskUserQuestion/);

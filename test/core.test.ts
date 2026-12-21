@@ -192,6 +192,9 @@ test('isTrustedLink allows only Paddle, MouseGuide on GitHub, its website and th
   assert.ok(isTrustedLink('https://prompolu.github.io/lemai/privacy/'));
   assert.ok(!isTrustedLink('https://github.com/evil/lemai/releases'));
   assert.ok(!isTrustedLink('https://prompolu.github.io/lemai-evil/'));
+  assert.ok(isTrustedLink('https://lemai-app.pages.dev/privacy/'));
+  assert.ok(!isTrustedLink('https://lemai.pages.dev/'));
+  assert.ok(!isTrustedLink('https://lemai-app.pages.dev.evil.example/'));
   assert.ok(!isTrustedLink('https://prompolu.github.io/other/'));
   assert.ok(!isTrustedLink('https://evil.github.io/MOUSEGUIDE/privacy/'));
   assert.ok(!isTrustedLink('https://github.com/evil/MOUSEGUIDE/releases'));

@@ -6,7 +6,7 @@
 import { NO_TOOLS } from './chat.ts';
 
 export const SKILLS_REF = '368fd0702fc797b4abae6ac67d25dd6b06d7a8aa';
-const BASE = `https://raw.githubusercontent.com/prompolu/lemai/${SKILLS_REF}/skills/`;
+const BASE = 'https://lemai-app.pages.dev/skills/'; // the website carries the skills (pages.yml); SKILLS_REF names the commit they match
 const MAX_SKILLS = 2;
 const CANDIDATES = 20;
 const MAX_SKILL_CHARS = 34_000; // the whole of nearly every skill (unslop is 32k)

@@ -332,3 +332,12 @@ jobs:
           gh release create "$TAG" installers/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "MouseGuide ${TAG#v}" \
             --notes "Download **MouseGuide-Windows.exe** for Windows or **MouseGuide-Mac.dmg** for Mac. Windows may show \"Windows protected your PC\" the first time, because the installer isn't code-signed yet: click **More info**, then **Run anyway**. Already installed? MouseGuide updates itself: press **Update now** in the app (Mac 0.5.1 and later, Windows 0.9.4 and later)."
+      # The downloads the app and the website use: on Cloudflare, since the repository went private (Dec 2026).
+      - name: Publish the downloads to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          case "$TAG" in v*) ;; *) TAG="v$(jq -r .version package.json)" ;; esac
+          .github/publish-downloads.sh "$TAG" installers

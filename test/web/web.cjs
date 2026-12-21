@@ -291,7 +291,7 @@ async function mockServer(route) {
   await page.evaluate(() => { window.__copied = null; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
   await page.click('#shareGuide');
   const copied = await page.evaluate(() => window.__copied);
-  check('"Copy a link to share" copies a link to the site\'s guide page', /^https:\/\/prompolu\.github\.io\/lemai\/g\/#[A-Za-z0-9_-]+$/.test(copied ?? '') && /Link copied/.test(await page.textContent('#guidePanel')), copied);
+  check('"Copy a link to share" copies a link to the site\'s guide page', /^https:\/\/lemai-app\.pages\.dev\/g\/#[A-Za-z0-9_-]+$/.test(copied ?? '') && /Link copied/.test(await page.textContent('#guidePanel')), copied);
   check('the guide panel keeps the steps in view as a checklist', (await page.locator('#checklist li').count()) === 2);
   await page.click('#checklist li:first-child input[type=checkbox]');
   check('ticking a step moves the progress on', /1 of 2 done/.test(await page.textContent('#guidePanel')));
@@ -721,7 +721,7 @@ async function mockServer(route) {
   evil.close();
 
   // ---------- the home and download pages ----------
-  const LATEST = 'https://github.com/prompolu/lemai/releases/latest/download/';
+  const LATEST = 'https://lemai-app.pages.dev/releases/latest/';
   const homeErrors = [];
   const hctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/150 Safari/537.36' });
   await hctx.route((u) => !u.href.startsWith(HOME), (r) => r.abort()); // nothing leaves the test
@@ -739,7 +739,7 @@ async function mockServer(route) {
   const wrong = [];
   for (const l of written) {
     await h.goto(l);
-    const pg = await h.evaluate(() => ({ links: [...document.querySelectorAll('a[href]')].map((a) => a.href.split('#')[0]).filter((u) => u.startsWith(location.origin)), ld: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)['@graph'].map((x) => x['@type']), faq: document.querySelectorAll('.doc h3').length, md: document.querySelector('link[type="text/markdown"]').href.split('/lemai/')[1], raw: /\*\*|\]\(|\{\{/.test(document.body.innerText), title: document.title }));
+    const pg = await h.evaluate(() => ({ links: [...document.querySelectorAll('a[href]')].map((a) => a.href.split('#')[0]).filter((u) => u.startsWith(location.origin)), ld: JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent)['@graph'].map((x) => x['@type']), faq: document.querySelectorAll('.doc h3').length, md: document.querySelector('link[type="text/markdown"]').href.split('lemai-app.pages.dev/')[1], raw: /\*\*|\]\(|\{\{/.test(document.body.innerText), title: document.title }));
     const codes = await Promise.all([...new Set(pg.links), HOME + pg.md].map((u) => h.request.get(u).then((r) => r.status())));
     if (codes.some((c) => c !== 200) || pg.raw || !pg.title || pg.ld.includes('FAQPage') !== pg.faq > 0) wrong.push(`${l} ${codes} ${JSON.stringify(pg)}`);
   }
@@ -750,7 +750,7 @@ async function mockServer(route) {
     await h.goto(HOME + u);
     const v = await h.evaluate(() => ({ lang: document.documentElement.lang, dir: getComputedStyle(document.body).direction, alt: document.querySelectorAll('link[rel="alternate"][hreflang]').length, canonical: document.querySelector('link[rel="canonical"]').href, raw: /\{\{/.test(document.documentElement.outerHTML), links: [...document.querySelectorAll('a[href]')].map((a) => a.href.split('#')[0]).filter((x) => x.startsWith(location.origin)) }));
     const codes = await Promise.all([...new Set(v.links)].map((x) => h.request.get(x).then((r) => r.status())));
-    if (v.lang !== lang || v.dir !== dir || v.alt !== 4 || !v.canonical.endsWith(`/lemai/${u}`) || v.raw || codes.some((c) => c !== 200)) seen.push(`${u} ${JSON.stringify(v)} ${codes}`);
+    if (v.lang !== lang || v.dir !== dir || v.alt !== 4 || v.canonical !== `https://lemai-app.pages.dev/${u}` || v.raw || codes.some((c) => c !== 200)) seen.push(`${u} ${JSON.stringify(v)} ${codes}`);
   }
   check('home and download exist in French, Arabic (right to left) and English', !seen.length, seen.join(' | '));
   await h.goto(HOME);

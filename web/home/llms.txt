@@ -12,14 +12,14 @@ Privacy: screenshots are sent to Google Gemini only during a live guide or when 
 
 ## Pages
 
-- [Accueil (français)](https://prompolu.github.io/lemai/): what Lemai does, plans and frequently asked questions
-- [الرئيسية (العربية)](https://prompolu.github.io/lemai/ar/)
-- [Home (English)](https://prompolu.github.io/lemai/en/)
-- [Télécharger](https://prompolu.github.io/lemai/download/): the free app for Windows 10 and 11, and macOS 12 or later
-- [Web app](https://prompolu.github.io/lemai/app/): nothing to install
-- [Pricing](https://prompolu.github.io/lemai/pricing.md): plans and limits in plain text
-- [Privacy policy](https://prompolu.github.io/lemai/privacy/) and [terms of use](https://prompolu.github.io/lemai/terms/)
-- [Everything in one file](https://prompolu.github.io/lemai/llms-full.txt)
+- [Accueil (français)](https://lemai-app.pages.dev/): what Lemai does, plans and frequently asked questions
+- [الرئيسية (العربية)](https://lemai-app.pages.dev/ar/)
+- [Home (English)](https://lemai-app.pages.dev/en/)
+- [Télécharger](https://lemai-app.pages.dev/download/): the free app for Windows 10 and 11, and macOS 12 or later
+- [Web app](https://lemai-app.pages.dev/app/): nothing to install
+- [Pricing](https://lemai-app.pages.dev/pricing.md): plans and limits in plain text
+- [Privacy policy](https://lemai-app.pages.dev/privacy/) and [terms of use](https://lemai-app.pages.dev/terms/)
+- [Everything in one file](https://lemai-app.pages.dev/llms-full.txt)
 {{pages}}
 
 ## Not to be confused with

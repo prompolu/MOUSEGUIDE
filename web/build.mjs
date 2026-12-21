@@ -40,7 +40,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}app`, { recursive: true });
 writeFileSync(`${out}app/index.html`, html);
 // The home and download pages around it.
-const SITE = 'https://prompolu.github.io/lemai/';
+const SITE = 'https://lemai-app.pages.dev/';
 const version = JSON.parse(read('package.json')).version;
 for (const f of ['site.css', 'site.js', 'social.jpg']) copyFileSync(`${root}web/home/${f}`, out + f);
 // Structured data for search and AI engines, built from what the page shows (its plans and FAQ), so the two can't disagree.
