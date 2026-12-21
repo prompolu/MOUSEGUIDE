@@ -328,6 +328,8 @@ async function openBilling(want: unknown) {
     await shell.openExternal(url);
   } catch (e) {
     console.error('billing', e);
+    // A plan given without Paddle (no customer there) has no portal: say so instead of an error.
+    if (e instanceof backend.GuideError && e.code === 'no_subscription') { await dialog.showMessageBox({ type: 'info', message: t('billingGiven') }); return; }
     dialog.showErrorBox('Lemai', t('billingError'));
   }
 }

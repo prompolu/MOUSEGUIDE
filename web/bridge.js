@@ -543,7 +543,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         const res = await call('billing', { action: paid ? 'portal' : 'checkout', plan: d?.plan === 'max' || d?.plan === 'plus' ? d.plan : 'pro' });
         if (!core.isBillingUrl(res?.url)) throw new Error('not a billing address');
         if (w) w.location.href = res.url; else window.open(res.url, '_blank', 'noopener');
-      })().catch(() => { w?.close(); alert(S.billingError); });
+      })().catch((e) => { w?.close(); alert(e?.code === 'no_subscription' ? S.billingGiven : S.billingError); });
     },
     // A subscriber moves to another plan in place (Paddle charges the difference); the state shows the new plan.
     'billing:switch': async (d) => {
