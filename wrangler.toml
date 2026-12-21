@@ -1,0 +1,9 @@
+# Cloudflare Pages: the website at https://lemai-app.pages.dev/ (published by .github/workflows/pages.yml).
+name = "lemai-app"
+pages_build_output_dir = "site"
+compatibility_date = "2026-12-01"
+
+# The app downloads (installers, signatures, latest.json), written by the release job; served by functions/releases.
+[[r2_buckets]]
+binding = "DOWNLOADS"
+bucket_name = "lemai-downloads"

@@ -43,6 +43,16 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
+      # The same site on Cloudflare Pages (https://lemai-app.pages.dev/), with the Coding agent's skills (read by the
+      # guide function) and the app downloads (functions/releases, from the R2 bucket in wrangler.toml).
+      - name: Publish to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          cp -R skills site/skills
+          npx --yes wrangler@4 pages project list | grep -q 'lemai-app' || npx --yes wrangler@4 pages project create lemai-app --production-branch main
+          npx --yes wrangler@4 pages deploy --project-name lemai-app --branch main --commit-dirty=true
 
   deploy:
     needs: build
