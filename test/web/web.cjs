@@ -394,7 +394,8 @@ async function mockServer(route) {
   await page.evaluate(() => { window.mgPdf = async () => { throw new Error('test: cannot draw'); }; });
   await page.click('#thread .pdf .pdfSave');
   await page.waitForFunction(() => window.__printed === 1);
-  await page.waitForTimeout(1300);
+  // The print frame closes a moment later: wait for it (a fixed 1.3 s was too short on GitHub's machines, Dec 2026).
+  await page.waitForFunction(() => !document.querySelector('body > iframe') && /Save as PDF" as the printer/.test(document.querySelector('#thread .pdf')?.textContent ?? ''), null, { timeout: 5000 }).catch(() => {});
   check('only a browser that can\'t make the file gets the print window, with a word on what to choose there', /Save as PDF" as the printer/.test(await page.textContent('#thread .pdf')) && !(await page.$('body > iframe')));
 
   // ---------- the daily limit offers the next plan up, and can be put away ----------
