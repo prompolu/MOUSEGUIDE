@@ -104,6 +104,22 @@ test('Coding uses Nemotron first and DeepSeek V4 Pro when NVIDIA refuses (credit
   assert.equal(calls[0].body.max_tokens, 16000);
 });
 
+test('pictures go to Qwen 4, then Nemotron Super VL, never to the text-only models', async (t) => {
+  const { postCoding, VISION_MODEL } = await import('../supabase/functions/guide/nvidia.ts');
+  const seen: string[] = [];
+  let qwen = 200;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const model = JSON.parse(String(init.body)).model;
+    seen.push(model);
+    return new Response(JSON.stringify({ from: model }), { status: model === CODING_MODEL ? qwen : 503 });
+  });
+  const msgs = [{ role: 'user', content: 'hi' }], keys = { nvidia: 'n', deepseek: 'd' };
+  assert.deepEqual((await postCoding(msgs, keys, [], true)).data, { from: CODING_MODEL });
+  qwen = 503; seen.length = 0;
+  await assert.rejects(postCoding(msgs, keys, [], true), CodingBusy); // NVIDIA's picture service down: the caller goes on without them
+  assert.deepEqual(seen, [CODING_MODEL, VISION_MODEL]);
+});
+
 test('chat fallbacks are tried in order: Groq busy or refused, then NVIDIA, each with its own options', async (t) => {
   const { postFast } = await import('../supabase/functions/guide/nvidia.ts');
   const seen: { url: string; body: any }[] = [];

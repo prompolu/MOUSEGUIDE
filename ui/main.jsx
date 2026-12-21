@@ -1614,8 +1614,10 @@ function App() {
     if (thread?.agent?.pending) { await mg.invoke('agent:act', { id, what: 'answer', value: q }); return true; } // typed instead of a button
     if (thread?.pending) return false;
     if ((!id && !folder) || thread?.folderMissing) { setHint(S.needFolder); pickFolder(); return false; }
+    if (attachments.some((f) => f.mime === 'application/pdf')) { setAttachMsg(S.attachCodingType); return false; } // no Coding model reads PDFs
     if (!currentRef.current) seen.current = { id: null, n: 0, fresh: true };
-    const opened = await mg.invoke('agent:send', { id, text: q, folder, mode: agentMode });
+    const opened = await mg.invoke('agent:send', { id, text: q, folder, mode: agentMode, files: attachments });
+    setAttachments([]); setAttachMsg('');
     if (opened) open(opened);
     return true;
   };
@@ -1759,8 +1761,8 @@ function App() {
                   }
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } // not while an IME is composing
                 }} />
-              {!agentOn && <><Tooltip title={S.attach}><IconButton id="attach" aria-label={S.attach} sx={{ color: 'text.secondary' }} onClick={() => { const i = document.getElementById('attachFile'); i.value = ''; i.click(); }}>{<AttachFileIcon sx={{ fontSize: 18 }} />}</IconButton></Tooltip>
-              <Tooltip title={S.shareScreen}>
+              <Tooltip title={S.attach}><IconButton id="attach" aria-label={S.attach} sx={{ color: 'text.secondary' }} onClick={() => { const i = document.getElementById('attachFile'); i.value = ''; i.click(); }}>{<AttachFileIcon sx={{ fontSize: 18 }} />}</IconButton></Tooltip>
+              {!agentOn && <><Tooltip title={S.shareScreen}>
                 <IconButton id="share" aria-label={S.shareScreen} aria-pressed={share} onClick={shareClick}
                   sx={share ? { bgcolor: 'secondary.main', color: 'secondary.contrastText', '&:hover': { bgcolor: 'secondary.dark' } } : { color: 'text.secondary' }}>{<DesktopIcon sx={{ fontSize: 18 }} />}</IconButton>
               </Tooltip></>}

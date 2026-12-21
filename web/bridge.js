@@ -303,7 +303,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     const l = liveFor(id);
     if (!folders.has(id)) { if (l) l.error = S.needFolder; agentChanged(id); return id; } // after a reload: open the folder again
     if (l.running) return id;
-    agent.userTurn(l, text, deps(id)).then(() => persist(id)).catch((e) => console.error('agent turn', e)).finally(() => changed());
+    agent.userTurn(l, text, deps(id), agent.cleanFiles(d.files)).then(() => persist(id)).catch((e) => console.error('agent turn', e)).finally(() => changed());
     return id;
   }
   async function agentAct(d) {

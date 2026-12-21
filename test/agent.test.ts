@@ -344,3 +344,20 @@ test('what is stored leaves out long output and raw blocks', () => {
   assert.equal(pdf.input.html, long); // the conversation still shows the whole document after a restart
   assert.ok(file.input.content.length < 4100);
 });
+
+test('attached files: only the newest message sends their data; earlier ones are named; the store keeps names only', async () => {
+  const { cleanFiles } = await import('../src/agent.ts');
+  const pic = { name: 'shot.png', mime: 'image/png', data: 'iVBORw0KGgo=' }, txt = { name: 'notes.txt', mime: 'text/plain', data: 'aGk=' };
+  const s = newState();
+  s.messages.push({ role: 'user', text: 'look', files: [pic] }, { role: 'assistant', text: 'seen' }, { role: 'user', text: 'and this', files: [txt] });
+  const out = forServer(s);
+  assert.deepEqual(out[0], { role: 'user', text: 'look\n\n[Attached: shot.png]' });
+  assert.deepEqual(out[2], { role: 'user', text: 'and this', files: [txt] });
+  assert.deepEqual(s.messages[0], { role: 'user', text: 'look', files: [pic] }); // the conversation itself is untouched
+  assert.deepEqual(storable(s).messages[2], { role: 'user', text: 'and this', files: [{ name: 'notes.txt', mime: 'text/plain' }] });
+  // stored without data (after a restart): named, not sent
+  assert.deepEqual(forServer(storable(s)).at(-1), { role: 'user', text: 'and this\n\n[Attached: notes.txt]' });
+  // from the screen: at most 3, known types, base64 only
+  assert.deepEqual(cleanFiles([pic, { ...txt, mime: 'application/pdf' }, { ...txt, data: 'not base64!' }, txt, txt, txt]).map((f) => f.name), ['shot.png', 'notes.txt', 'notes.txt']); // bad ones dropped first
+  assert.deepEqual(cleanFiles('nope'), []);
+});

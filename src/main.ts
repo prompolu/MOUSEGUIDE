@@ -12,7 +12,7 @@ import os from 'node:os';
 import * as chat from './chat';
 import * as browser from './browser';
 import * as coder from './coder';
-import { cleanMcpServers, Mode, MODES } from './agent';
+import { cleanFiles, cleanMcpServers, Mode, MODES } from './agent';
 import { runTask, sendControl, TaskStatus } from './guide';
 import { Language, setLanguage, strings, t } from './i18n';
 import { makePdf } from './pdf';
@@ -602,7 +602,7 @@ ipcMain.handle('agent:send', (e, d) => {
   const text = str(d?.text, 20_000).trim();
   if (!from(e, mainWin) || !text) return null;
   const mode: Mode = MODES.includes(d.mode) ? d.mode : 'ask';
-  return coder.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, typeof d.folder === 'string' ? d.folder.slice(0, 4096) : null, mode, coderUi);
+  return coder.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, typeof d.folder === 'string' ? d.folder.slice(0, 4096) : null, mode, coderUi, cleanFiles(d.files));
 });
 // MouseGuide's browser, opened from a chat's browser button; in a Coding conversation its project's files open too.
 // It opens as a panel beside the chat, so a narrow window grows to make room (within the screen).

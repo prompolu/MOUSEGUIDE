@@ -14,7 +14,7 @@ import { Ask, codingSkills } from './skills.ts';
 import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens, nemotronCost } from './costs.ts';
 import {
   AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, openaiAgentMessages, openaiReply, openaiTools, Result, rssSearch, searchRequest,
-  BUILD_NOW, enoughAsked, fixEdits, knownUrl, scrubContacts, searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, webDesign, webFetch, withPageChecks,
+  BUILD_NOW, enoughAsked, fixEdits, hasPictures, knownUrl, noData, scrubContacts, searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, webDesign, webFetch, withPageChecks,
 } from './agent.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -293,12 +293,22 @@ async function agentStep(messages: AgentMsg[], tools: ToolDef[], system: string)
     }, { timeout: 110_000, maxRetries: 0 });
     return { message: claudeReply(msg.content, msg.stop_reason), tokens: claudeTokens(msg.usage), cost: claudeCost(msg.usage) };
   }
-  const r = await postCoding([{ role: 'system', content: system }, ...openaiAgentMessages(messages)], CODING_KEYS, openaiTools(tools));
+  // Pictures go to a model that sees them. When none can (NVIDIA's picture screening was down, 21 Dec 2026), the step goes
+  // on without them, the AI told so, if that failed fast enough to leave time for it.
+  const sys = { role: 'system', content: system }, started = Date.now();
+  let r: Awaited<ReturnType<typeof postCoding>> | undefined;
+  if (hasPictures(messages)) {
+    try { r = await postCoding([sys, ...openaiAgentMessages(messages)], CODING_KEYS, openaiTools(tools), true); } catch (e) {
+      if (Date.now() - started > 20_000) throw e;
+      console.warn('pictures unreadable, going on without them:', (e as Error).message.slice(0, 200));
+    }
+  }
+  r ??= await postCoding([sys, ...openaiAgentMessages(messages, false)], CODING_KEYS, openaiTools(tools));
   const { failed, ...message } = openaiReply(r.data, () => `call_${crypto.randomUUID().slice(0, 8)}`);
   // Nothing to show and nothing to do: the app would show nothing at all, so the user is told to try again.
   if (!message.text && !message.calls.length) throw new CodingBusy('empty reply');
   // Newest part: the user's message, or the last answer and its tool results. On the first step, all of it.
-  const fresh = messages.length > 1 ? inputTokens(JSON.stringify(messages.slice(-2))) : Infinity;
+  const fresh = messages.length > 1 ? inputTokens(JSON.stringify(messages.slice(-2), noData)) : Infinity;
   return { message, failed, tokens: Number(r.data?.usage?.total_tokens) || 0, cost: codingCost(r, fresh) };
 }
 
@@ -389,7 +399,7 @@ Deno.serve(withCors(async (req) => {
     const tools: ToolDef[] = [...body.tools.filter((t: ToolDef) => !build || t.name !== 'AskUserQuestion'), ...serverTools(!!GEMINI_KEY, !!gtoken)];
     const system = agentSystem(body.context, AGENT_RULES) + about + await codingSkills(lastAsk(body.messages), askSkills) + webDesign(allAsks(body.messages), body.messages[0].text) + (build ? BUILD_NOW : '');
     const useClaude = !NVIDIA_KEY && !DEEPSEEK_KEY;
-    const estimate = codingEstimate(system + JSON.stringify(tools) + JSON.stringify(body.messages), useClaude)
+    const estimate = codingEstimate(system + JSON.stringify(tools) + JSON.stringify(body.messages, noData), useClaude)
       + MAX_SERVER_CALLS * SEARCH_ESTIMATE;
     const id = await reserve('chat', estimate, 'chat_limit', newTurn);
     if (id instanceof Response) return id;

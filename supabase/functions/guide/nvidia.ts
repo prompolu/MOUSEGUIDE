@@ -69,7 +69,9 @@ export const AGENT_MAX_TOKENS = 8192;
 const AGENT_MS = 105_000;
 
 // tools: OpenAI-style tool definitions (the Coding agent).
-export async function postCoding(messages: unknown[], keys: { nvidia?: string; deepseek?: string }, tools?: unknown[]) {
+// pictures: the conversation has pictures, which only Qwen 4 and Nemotron Super VL can see (not Ultra, Lightning or DeepSeek).
+export const VISION_MODEL = 'nvidia/nemotron-3.5-super-vl-120b-a12b';
+export async function postCoding(messages: unknown[], keys: { nvidia?: string; deepseek?: string }, tools?: unknown[], pictures = false) {
   const start = Date.now();
   const budget = tools ? AGENT_MS : 140_000, left = () => budget - (Date.now() - start);
   const nemotron = (model: string, max_tokens: number, ms: number, think = false) => post('nemotron', NEMOTRON_URL, {
@@ -77,6 +79,13 @@ export async function postCoding(messages: unknown[], keys: { nvidia?: string; d
     chat_template_kwargs: { enable_thinking: think }, // only Ultra's chat answer reasons first; an agent step must be quick
     messages, ...(tools ? { tools } : {}),
   }, keys.nvidia!, Math.max(1_000, ms));
+  if (pictures) {
+    if (!keys.nvidia) throw new CodingBusy('no picture model');
+    try {
+      return { provider: 'nemotron' as const, data: await nemotron(CODING_MODEL, tools ? AGENT_MAX_TOKENS : 16000, left() - 20_000) };
+    } catch (e) { console.warn('qwen failed on pictures, using nemotron super:', (e as Error).message); }
+    return { provider: 'nemotron' as const, data: await nemotron(VISION_MODEL, tools ? AGENT_MAX_TOKENS : 16000, left()) };
+  }
   if (keys.nvidia) {
     try {
       const data = await nemotron(NEMOTRON_MODEL, tools ? AGENT_ULTRA_TOKENS : 16000, tools ? 35_000 : budget, !tools);

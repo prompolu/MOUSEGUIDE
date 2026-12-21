@@ -12,7 +12,7 @@ import { t } from './i18n';
 import { McpHub } from './mcp';
 import * as store from './store';
 import {
-  answer, cleanMcpServers, compactNow, Fs, Live, Mode, MODES, newLive, newState, parseSkill, SkillInfo, stop, storable, TurnDeps, undo, userTurn,
+  AgentFile, answer, cleanMcpServers, compactNow, Fs, Live, Mode, MODES, newLive, newState, parseSkill, SkillInfo, stop, storable, TurnDeps, undo, userTurn,
   Workspace,
 } from './agent';
 
@@ -131,7 +131,7 @@ export interface CoderUi { changed(id: string): void; done(id: string): void }
 // The screen sees the conversation as it is now, while the store gets a lighter copy at most once a second.
 export function view(c: chat.Conversation): chat.Conversation & { folderMissing?: boolean } {
   const l = live.get(c.id);
-  return { ...c, ...(l ? { agent: l.state, pending: l.running, error: l.error, draft: l.draft } : {}), ...(c.agent && !c.folder ? { folderMissing: true } : {}) };
+  return { ...c, ...(l ? { agent: storable(l.state, Infinity), pending: l.running, error: l.error, draft: l.draft } : {}), ...(c.agent && !c.folder ? { folderMissing: true } : {}) };
 }
 async function persist(id: string) {
   const l = live.get(id);
@@ -172,7 +172,7 @@ export async function pickFolder(win: BrowserWindow | null, id?: string): Promis
 }
 
 // A message in a Coding conversation (a new one needs its folder). The turn runs on; the id comes back right away.
-export async function send(id: string | null, text: string, folder: string | null, mode: Mode, ui: CoderUi): Promise<string | null> {
+export async function send(id: string | null, text: string, folder: string | null, mode: Mode, ui: CoderUi, files: AgentFile[] = []): Promise<string | null> {
   if (!id || !(await chat.get(id))?.agent) {
     const st = folder ? await fs.stat(folder).catch(() => null) : null;
     if (!st?.isDirectory()) return null;
@@ -182,7 +182,7 @@ export async function send(id: string | null, text: string, folder: string | nul
   const got = await liveFor(cid);
   if (!got || got.l.running) return cid;
   const d = deps(cid, got.folder, ui, (await store.get<Skill[]>('skills')) ?? []);
-  userTurn(got.l, text, d).then(() => persist(cid)).catch((e) => console.error('agent turn', e)).finally(() => ui.done(cid));
+  userTurn(got.l, text, d, files).then(() => persist(cid)).catch((e) => console.error('agent turn', e)).finally(() => ui.done(cid));
   return cid;
 }
 

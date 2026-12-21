@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { Box, Button, ButtonBase, Chip, CircularProgress, InputBase, NativeSelect, Stack, Tooltip, Typography } from '@mui/material';
 import { ANSWER_SX, FONTS, Formatted, Logo, enter, glass, motion, shimmer } from './theme.jsx';
 import {
-  AskIcon, CheckIcon, ChecklistIcon, ChevronRightIcon, EditFileIcon, ErrorIcon, EventIcon, FileIcon, FindIcon, FolderIcon, GlobeIcon, PlugIcon,
+  AskIcon, AttachFileIcon, CheckIcon, ChecklistIcon, ChevronRightIcon, EditFileIcon, ErrorIcon, EventIcon, FileIcon, FindIcon, FolderIcon, GlobeIcon, PlugIcon,
   SearchIcon, ShieldIcon, SkillIcon, StopIcon, TerminalIcon, TodoIcon, UndoIcon,
 } from './icons.jsx';
 import { PdfPreview } from './pdf.jsx';
@@ -200,7 +200,9 @@ export function AgentThread({ c, planAside = false }) {
       flush(i);
       out.push(m.note
         ? <Typography key={i} className="agent-note" variant="body2" color="text.secondary" align="center" sx={{ fontSize: 12.5 }}>{m.text.replace(/^\[|\]$/g, '')}</Typography>
-        : <Box key={i} className="msg user" sx={(t) => ({ ...glass(t.palette.mode), boxShadow: 'none', alignSelf: 'flex-end', maxWidth: { xs: '92%', sm: '80%' }, borderRadius: '18px', px: 2, py: 1.2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...enter(0) })}>{m.shown ?? m.text}</Box>);
+        : <Box key={i} className="msg user" sx={(t) => ({ ...glass(t.palette.mode), boxShadow: 'none', alignSelf: 'flex-end', maxWidth: { xs: '92%', sm: '80%' }, borderRadius: '18px', px: 2, py: 1.2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...enter(0) })}>{m.shown ?? m.text}
+          {(m.files ?? []).map((f, k) => <Box component="span" key={k} className="tag" sx={{ display: 'flex', alignItems: 'center', gap: 0.7, fontSize: 13, opacity: 0.8, mt: 0.7 }}><AttachFileIcon sx={{ fontSize: 16 }} />{f.name}</Box>)}
+        </Box>);
       return;
     }
     if (m.text) { flush(i); out.push(<Box key={`t${i}`} className="msg assistant agent-step" sx={ANSWER_SX}><Formatted text={m.text} /></Box>); }

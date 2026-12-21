@@ -6,10 +6,18 @@
 export interface Call { id: string; name: string; input: Record<string, unknown> }
 export interface Result { id: string; output: string; error?: boolean }
 export type AgentMsg =
-  | { role: 'user'; text: string; shown?: string; note?: boolean } // shown: what the user typed (/init); note: from the app
+  | { role: 'user'; text: string; shown?: string; note?: boolean; files?: AgentFile[] } // shown: what the user typed (/init); note: from the app
   | { role: 'assistant'; text: string; calls?: Call[]; raw?: unknown[] } // raw: Claude's own blocks, replayed as they came
   | { role: 'tool'; results: Result[] };
 export interface ToolDef { name: string; description: string; input_schema: Record<string, unknown> }
+// A file the user attached: a picture (JPEG, PNG, WebP) or a text file, base64. Only the newest message's files are sent
+// with their data (a picture costs as much as a long file at every step); earlier ones are named, and stored without data.
+export interface AgentFile { name: string; mime: string; data?: string }
+export const AGENT_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'text/plain'];
+// What the screen sent, checked: at most 3 files of those types, each under 10 MB (as base64).
+export const cleanFiles = (v: unknown): AgentFile[] => (Array.isArray(v) ? v : [])
+  .filter((f) => typeof f?.name === 'string' && f.name && AGENT_FILE_TYPES.includes(f.mime) && typeof f.data === 'string' && f.data && f.data.length <= 14_000_000 && /^[A-Za-z0-9+/=]+$/.test(f.data))
+  .slice(0, 3).map((f) => ({ name: String(f.name).slice(0, 200), mime: f.mime, data: f.data }));
 export type Mode = 'ask' | 'edits' | 'plan' | 'auto';
 export const MODES: Mode[] = ['ask', 'edits', 'plan', 'auto'];
 export interface Allow { edits: boolean; commands: string[]; tools: string[] } // "always allow" answers, per conversation
@@ -332,6 +340,14 @@ export function forServer(s: AgentState): AgentMsg[] {
     if (next?.role === 'tool') { if (missing.length) list[i + 1] = { role: 'tool', results: [...have, ...missing] }; }
     else msgs.push({ role: 'tool', results: missing });
   });
+  // Files: the newest user message keeps them (added back below, outside the size count); earlier ones are named in the text.
+  const lastUser = msgs.map((m) => m.role).lastIndexOf('user');
+  const files = msgs[lastUser]?.role === 'user' ? (msgs[lastUser] as { files?: AgentFile[] }).files?.filter((f) => f.data) : undefined;
+  msgs.forEach((m, i) => {
+    if (m.role !== 'user' || !m.files?.length) return;
+    const { files: f, ...rest } = m;
+    msgs[i] = i === lastUser && files?.length ? rest : { ...rest, text: `${m.text}\n\n[Attached: ${f.map((x) => x.name).join(', ')}]` };
+  });
   let total = msgs.reduce((n, m) => n + size(m), 0);
   for (let i = 0; i < msgs.length - 2 && total > LIMIT; i++) {
     const m = msgs[i];
@@ -340,6 +356,7 @@ export function forServer(s: AgentState): AgentMsg[] {
     total += size(short) - size(m);
     msgs[i] = short;
   }
+  if (files?.length) msgs[lastUser] = { ...(msgs[lastUser] as AgentMsg & { role: 'user' }), files };
   return msgs;
 }
 
@@ -467,11 +484,11 @@ export async function contextFor(ws: Workspace, mode: Mode, userSkills: TurnDeps
 
 // The user sends a message: /init and /review become their prompts, and /skill-name sends that skill's instructions with
 // it, so every model follows them (a weaker one might not load the skill itself).
-export async function userTurn(live: Live, text: string, d: TurnDeps) {
+export async function userTurn(live: Live, text: string, d: TurnDeps, files: AgentFile[] = []) {
   const s = live.state;
   const cmd = text.match(/^\/([a-z0-9-]+)\b\s*([\s\S]*)$/);
   const prompt = cmd && SLASH_PROMPTS[cmd[1]] ? `${SLASH_PROMPTS[cmd[1]]}${cmd[2] ? `\n\n${cmd[2]}` : ''}` : text;
-  s.messages.push({ role: 'user', text: prompt, ...(prompt !== text ? { shown: text } : {}) });
+  s.messages.push({ role: 'user', text: prompt, ...(prompt !== text ? { shown: text } : {}), ...(files.length ? { files } : {}) });
   const mark = s.messages.length;
   Object.assign(live, { running: true, stop: false, error: undefined, draft: undefined });
   live.changes.push([]);
@@ -481,7 +498,7 @@ export async function userTurn(live: Live, text: string, d: TurnDeps) {
     const { context, skills, tools } = await contextFor(d.ws, s.mode, d.userSkills);
     const named = cmd && !SLASH_PROMPTS[cmd[1]] ? skills.find((k) => k.name === cmd[1]) : undefined;
     if (named) {
-      s.messages[mark - 1] = { role: 'user', text: `${text}\n\nFollow the skill "${named.name}" for this:\n<skill name="${named.name}">\n${named.body}\n</skill>${named.dir ? `\n(This skill's folder: ${named.dir})` : ''}`, shown: text };
+      s.messages[mark - 1] = { ...s.messages[mark - 1], role: 'user', text: `${text}\n\nFollow the skill "${named.name}" for this:\n<skill name="${named.name}">\n${named.body}\n</skill>${named.dir ? `\n(This skill's folder: ${named.dir})` : ''}`, shown: text };
     }
     if (conversationSize(s) > 300_000) await compact(s, hostFor(live, d, skills), tools, context);
     await runTurn(s, hostFor(live, d, skills), tools, () => ({ ...context, mode: s.mode }));
@@ -577,5 +594,6 @@ export async function undo(live: Live, fs: Fs): Promise<string[]> {
 export function storable(s: AgentState, output = 4000, input = Infinity): AgentState {
   const short = (c: Call): Call => ({ ...c, input: Object.fromEntries(Object.entries(c.input).map(([k, v]) => [k, typeof v === 'string' ? cap(v, c.name === 'CreatePDF' ? 100_000 : input) : v])) });
   return { ...s, messages: s.messages.map((m) => m.role === 'tool' ? { role: 'tool', results: m.results.map((r) => ({ ...r, output: cap(r.output, output) })) }
-    : m.role === 'assistant' ? { role: 'assistant', text: m.text, ...(m.calls ? { calls: input < Infinity ? m.calls.map(short) : m.calls } : {}) } : m) };
+    : m.role === 'assistant' ? { role: 'assistant', text: m.text, ...(m.calls ? { calls: input < Infinity ? m.calls.map(short) : m.calls } : {}) }
+      : m.files ? { ...m, files: m.files.map(({ name, mime }) => ({ name, mime })) } : m) }; // attached files: their names only
 }
