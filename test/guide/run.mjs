@@ -34,7 +34,7 @@ const resize = (png, crop, out) => lab.evaluate(async ([d, c, o]) => {
 }, [png, crop, out]);
 const block = (data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
 const open = async (t) => {
-  const page = await context.newPage(), q = new URLSearchParams({ lang: t.lang === 'en' ? 'en' : 'fr', ...(t.open ? { open: t.open } : {}), ...(t.mail ? { mail: t.mail } : {}), ...(t.folder ? { folder: t.folder } : {}) });
+  const page = await context.newPage(), q = new URLSearchParams({ lang: t.lang === 'en' ? 'en' : 'fr', ...(t.open ? { open: t.open } : {}), ...(t.mail ? { mail: t.mail } : {}), ...(t.folder ? { folder: t.folder } : {}), ...(t.page ? { page: t.page } : {}) });
   await page.goto(`file://${encodeURI(HERE)}/desktop.html?${q}`);
   return page;
 };

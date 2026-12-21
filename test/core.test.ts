@@ -47,6 +47,8 @@ test('isBlocked catches password managers and banks', () => {
   assert.ok(isBlocked('Google Chrome', 'Ma Banque - Comptes'));
   assert.ok(isBlocked('Safari', 'Online Banking | Chase'));
   assert.ok(isBlocked('Firefox', 'Boursorama Banque'));
+  for (const f of ['.env — shop', '● .env.local - shop - Visual Studio Code', 'id_ed25519 — .ssh', 'server.pem — keys']) assert.ok(isBlocked('Code', f), f);
+  for (const f of ['env.ts — shop', 'process.env in Node.js', 'environment.md — docs', 'index.js — shop']) assert.ok(!isBlocked('Code', f), f);
   assert.ok(!isBlocked('WINWORD', 'Document1 - Word'));
   assert.ok(!isBlocked('Chrome', 'Bankside Gallery tickets')); // a word that merely contains "bank"
   assert.ok(!isBlocked('Chrome', 'Wisely planning — Notion'));
@@ -116,6 +118,8 @@ test('isDangerous flags commands, run boxes and executables but not normal typin
   assert.ok(isDangerous('key', { text: 'super+r' }));
   assert.ok(!isDangerous('type', { text: 'Quarterly report 2026' }));
   assert.ok(!isDangerous('type', { text: 'gmail.com' }));
+  for (const text of ['index.js', 'next.config.js', 'https://my-shop.vercel.app']) assert.ok(!isDangerous('type', { text }), text);
+  for (const text of ['node index.js', 'https://example.com/a.js', 'https://example.com/Setup.app', 'deploy.sh']) assert.ok(isDangerous('type', { text }), text);
   assert.ok(!isDangerous('key', { text: 'ctrl+s' }));
   assert.ok(!isDangerous('left_click', { coordinate: [1, 2] }));
 });

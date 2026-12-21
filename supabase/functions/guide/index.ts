@@ -4,7 +4,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk@1.14.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { checkBody, checkLocate, MAX_BODY_BYTES, readCapped } from './validate.ts';
 import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoint, locateRequest, openaiFromGemini } from './gemini.ts';
-import { GEMINI_SYSTEM, GUIDE_MODELS, RULES } from './prompts.ts';
+import { DEV_TOOLS, GEMINI_SYSTEM, GUIDE_MODELS, RULES } from './prompts.ts';
 import { withCors } from '../_shared/cors.ts';
 import { json, secret } from '../_shared/http.ts';
 import { aboutUser, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, checkChat, CLAUDE_MAKE_PDF, CLAUDE_OFFER_GUIDE, forApp, geminiChatRequest, howto, pdfReply, openaiChatTools, replyLanguage, Skill, WEB_SEARCH } from './chat.ts';
@@ -103,6 +103,8 @@ const CLAUDE_SYSTEM = `You are Lemai, a live guide on the user's own computer. T
 How it works: you see the screen through screenshots, but you never operate the computer. Every computer action you call (left_click, type, key, scroll, left_click_drag and the rest) is shown to the user as a guide pointer with an instruction, and the user does it with their own mouse and keyboard. The tool result says what they did, and a fresh screenshot is attached after every turn, so you don't need to request one.
 
 For each step, call guide_message with one short, friendly instruction in the language the user wrote their question in, then the single action it describes, in the same turn. Name the target as it looks on screen, for example "Click the blue Share button at the top right." One user action per turn, so you can check the result before the next step.
+
+${DEV_TOOLS}
 
 ${RULES}
 

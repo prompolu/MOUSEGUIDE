@@ -173,7 +173,8 @@ The guide follows you to whichever screen your mouse is on. Interface text is in
 
 What never leaves the computer:
 - **Password fields.** While one has focus, no screenshot is taken and the guide pauses: UI Automation `IsPassword` on Windows; on macOS, Secure Event Input held by the app in front (so a password manager in the background doesn't pause everything).
-- **Private apps and sites.** Password managers and banking or payment apps and sites (matched as whole words in the app name or window title) pause the guide. The list is `BLOCKED` in `src/core.ts`.
+- **Private apps and sites.** Password managers and banking or payment apps and sites (matched as whole words in the app name or window title) pause the guide. The list is `BLOCKED` in `src/core.ts`. So do files that hold secrets, when the window title names them: `.env` files and private keys (`SECRET_FILES`).
+- **Developer secrets.** The guide's AI is told to stop just before a click that would show an API key or token, and to say what to do with it (`DEV_TOOLS` in `prompts.ts`). This is an instruction to the AI, not a block: a key already on screen is still in the screenshot, so use a private zone.
 - **Private zones.** Tray → *Private zones…* → draw rectangles. They're painted solid gray in every screenshot before anything is sent.
 - **Keystrokes.** The input hook runs only during a task. It only notices *that* a key was pressed (and whether it was Enter/Tab or a modifier), never which key.
 - If a privacy check can't run (for example, a missing macOS permission), the guide **pauses** rather than sending.
@@ -361,7 +362,7 @@ This runs the real Electron app on a virtual screen (Linux with Xvfb and Playwri
 
 Run on every push in CI:
 - `npm audit` on everything that ships; Gitleaks over the whole git history (`.gitleaks.toml`); Dependabot weekly updates.
-- `bash test/guide/start.sh` tests the live guide with the real AI (it asks for a Gemini key, hidden): a robot user follows the guide through the 33 tasks of `test/guide/tasks.mjs`, simple to very hard, on a pretend Mac, and every mistake is listed. A mistake seen in real use becomes a new task there. `node --experimental-strip-types test/guide/run.mjs --check` proves every task can be done, without AI.
+- `bash test/guide/start.sh` tests the live guide with the real AI (it asks for a Gemini key, hidden): a robot user follows the guide through the 35 tasks of `test/guide/tasks.mjs`, simple to very hard, on a pretend Mac, and every mistake is listed. A mistake seen in real use becomes a new task there. `node --experimental-strip-types test/guide/run.mjs --check` proves every task can be done, without AI.
 - `npm run test:security` (`test/security/desktop.cjs`) attacks the real app from inside, 45 checks:
   - Node.js, `eval`, injected scripts, pop-ups, navigation, network, camera, screen, clipboard: all blocked in every page;
   - other windows can't sign out, delete the account, change settings, send messages or open links;

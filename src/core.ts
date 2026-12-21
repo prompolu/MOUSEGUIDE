@@ -75,8 +75,12 @@ const BLOCKED = new RegExp('\\b(' + [
   'barclays', 'hsbc', 'santander', 'american express', 'amex', 'coinbase', 'binance', 'kraken',
 ].join('|') + ')\\b', 'i');
 
+// Files full of secrets, open in an editor: .env, .env.local, SSH and other private keys.
+const SECRET_FILES = /(^|[\s/\\])(\.env(\.[\w-]+)*|id_(rsa|dsa|ecdsa|ed25519)|[\w.-]+\.(pem|p12|pfx))(?=$|[\s:*])/i;
+
 export function isBlocked(app: string, title: string): boolean {
-  return BLOCKED.test(`${app} ${title}`);
+  const front = `${app} ${title}`;
+  return BLOCKED.test(front) || SECRET_FILES.test(front);
 }
 
 // "ctrl+shift+s" -> ["Ctrl", "Shift", "S"] with the platform's own names for keys.
@@ -216,6 +220,8 @@ const DANGEROUS_TEXT = [
   /[A-Za-z0-9+/=]{60,}/,                         // long encoded blob
   /\.(exe|msi|bat|cmd|ps1|vbs|js|scr|hta|dmg|pkg|sh|command|app)(\s|$|["'?#])/i, // executable file names or links
 ];
+// Only a script's name (a new file in an editor) or a web app's address: nothing to run.
+const HARMLESS_TEXT = /^([\w-]+(\.[\w-]+)*\.js|https:\/\/[\w-]+(\.[\w-]+)*\.app\/?)$/i;
 const DANGEROUS_KEYS = new Set(['super+r', 'win+r', 'meta+r', 'super+x', 'win+x', 'ctrl+alt+t']); // Run box, admin menu, terminal
 
 // A "Have I Been Pwned" range answer (lines "SUFFIX:COUNT"): is this password's hash suffix listed?
@@ -227,7 +233,7 @@ export function inBreachList(suffix: string, body: string): boolean {
 
 export function isDangerous(name: string, input: Record<string, unknown>): boolean {
   const text = typeof input.text === 'string' ? input.text : '';
-  if (name === 'type') return DANGEROUS_TEXT.some((re) => re.test(text));
+  if (name === 'type') return !HARMLESS_TEXT.test(text.trim()) && DANGEROUS_TEXT.some((re) => re.test(text));
   if (name === 'key' || name === 'hold_key') return DANGEROUS_KEYS.has(text.toLowerCase().replace(/\s+/g, ''));
   return false;
 }
