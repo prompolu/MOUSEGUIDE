@@ -51,6 +51,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           cp -R skills site/skills
+          # Is the key accepted? (prints only Cloudflare's answer, never the key)
+          echo "key: ${#CLOUDFLARE_API_TOKEN} characters"
+          curl -sS https://api.cloudflare.com/client/v4/user/tokens/verify -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq -c '{success, status: .result.status, errors}'
+          curl -sS "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/tokens/verify" -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" | jq -c '{success, status: .result.status, errors}'
           npx --yes wrangler@4 pages project list | grep -q 'lemai-app' || npx --yes wrangler@4 pages project create lemai-app --production-branch main
           npx --yes wrangler@4 pages deploy --project-name lemai-app --branch main --commit-dirty=true
 
