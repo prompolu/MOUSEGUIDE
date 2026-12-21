@@ -1,5 +1,6 @@
 # Puts an existing GitHub release's installers on Cloudflare (see .github/publish-downloads.sh), e.g. a version
-# published before the downloads moved there. New releases do this themselves (build.yml).
+# published before the downloads moved there. build.yml calls it after each release, as a job of its own: Cloudflare's
+# tool never runs where the signing key can be asked for.
 name: downloads
 
 on:
@@ -7,6 +8,16 @@ on:
     inputs:
       tag:
         description: Version tag (v1.2.3)
+        required: true
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+      CLOUDFLARE_ACCOUNT_ID:
         required: true
 
 permissions: {}
@@ -21,6 +32,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Cloudflare's tool, at the versions in its lock file
+        run: npm ci --prefix .github/wrangler --ignore-scripts
       - name: Publish the downloads to Cloudflare
         env:
           GH_TOKEN: ${{ github.token }}

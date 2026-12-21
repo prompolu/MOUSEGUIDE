@@ -2,13 +2,13 @@
 # Puts a version's installers on Cloudflare (R2 bucket lemai-downloads), served at https://lemai-app.pages.dev/releases/
 # by functions/releases, and makes it the latest: releases/latest.json, in the shape of a GitHub release, is what the
 # app checks for updates (src/main.ts). Usage: publish-downloads.sh v1.2.3 <folder with the installers>.
-# Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+# Needs CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and wrangler (npm ci --prefix .github/wrangler).
 # shortcut: old versions are never deleted (about 0.7 GB each, 10 GB free); delete old releases/v* folders in R2 when near.
 set -euo pipefail
 TAG="$1"; DIR="$2"
 case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "::error::Bad tag: $TAG"; exit 1 ;; esac
 base="https://lemai-app.pages.dev/releases/$TAG"
-put() { npx --yes wrangler@4 r2 object put "lemai-downloads/$1" --file "$2" --remote ${3:+--content-type "$3"}; }
+put() { "$(dirname "$0")/wrangler/node_modules/.bin/wrangler" r2 object put "lemai-downloads/$1" --file "$2" --remote ${3:+--content-type "$3"}; }
 assets='[]'
 for f in "$DIR"/*; do
   n=$(basename "$f" | tr ' ' '.') # GitHub's names: "MouseGuide Setup 1.2.3.exe" is MouseGuide.Setup.1.2.3.exe

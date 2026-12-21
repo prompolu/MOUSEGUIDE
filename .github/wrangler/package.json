@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Cloudflare upload tool for the workflows, pinned with its lock file (npm ci).",
+  "dependencies": { "wrangler": "4.173.1" }
+}

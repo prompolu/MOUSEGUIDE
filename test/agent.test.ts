@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  answer, applyEdit, browserAllows, browserUrl, cleanMcpServers, compact, contextFor, mcpToolName, newLive, stop, storable, undo, userTurn, decide, dangerous, fileTool, forServer, globRegex, newState, numbered, parseSkill, relPath, remember, runTurn,
+  answer, applyEdit, browserAllows, browserUrl, cleanMcpServers, compact, contextFor, mcpToolName, inGit, newLive, stop, storable, undo, userTurn, decide, dangerous, fileTool, forServer, globRegex, newState, numbered, parseSkill, relPath, remember, runTurn,
   type AgentState, type Call, type Fs, type Host, type StepReply,
 } from '../src/agent.ts';
 
@@ -84,7 +84,7 @@ test('permissions: plan blocks edits, ask asks, always remembers, danger always 
 
 test('the browser: looking runs, clicking and typing are asked about, and it reaches only allowed places', () => {
   const allow = newState().allow;
-  for (const action of ['open', 'read', 'back']) assert.equal(decide('plan', call('Browser', { action }), allow), 'run');
+  for (const action of ['read', 'back']) assert.equal(decide('plan', call('Browser', { action }), allow), 'run');
   const click = call('Browser', { action: 'click', target: '3' });
   assert.equal(decide('edits', click, allow), 'ask');
   assert.equal(decide('auto', click, allow), 'run');
@@ -133,7 +133,8 @@ test('file tools on a project folder', async () => {
   assert.equal(await fileTool(fs, '/p', call('Grep', { pattern: 'DEFAULT', ignore_case: true, path: 'src/a.ts' })), 'src/a.ts:2: export default a;');
   await assert.rejects(fileTool(fs, '/p', call('Read', { path: '../etc/passwd' })), /outside the project/);
   await assert.rejects(fileTool(fs, '/p', call('Edit', { path: 'nope.ts', old_string: 'a', new_string: 'b' })), /does not exist/);
-  await assert.rejects(fileTool(fs, '/p', call('Write', { path: '.git/config', content: '' })), /\.git/);
+  for (const p of ['.git/config', '.GIT/config', '.Git./hooks/x', 'git~1/config', 'sub/.git/config', '.git']) await assert.rejects(fileTool(fs, '/p', call('Write', { path: p, content: '' })), /\.git/, p);
+  for (const p of ['.gitignore', '.github/x.yml', 'a.git/x']) assert.equal(inGit(p), false, p);
   fs.files['big.bin'] = 'TOO BIG'; // a file that exists but can't be read is never overwritten blind
   await assert.rejects(fileTool(fs, '/p', call('Write', { path: 'big.bin', content: 'x' })), /over 5 MB/);
   assert.equal(fs.files['big.bin'], 'TOO BIG');
@@ -360,4 +361,24 @@ test('attached files: only the newest message sends their data; earlier ones are
   // from the screen: at most 3, known types, base64 only
   assert.deepEqual(cleanFiles([pic, { ...txt, mime: 'application/pdf' }, { ...txt, data: 'not base64!' }, txt, txt, txt]).map((f) => f.name), ['shot.png', 'notes.txt', 'notes.txt']); // bad ones dropped first
   assert.deepEqual(cleanFiles('nope'), []);
+});
+
+test('Browser: an outside address is asked about unless the user named the site', () => {
+  const allow = { edits: false, commands: [], tools: [] as string[] };
+  const open = (url: string) => call('Browser', { action: 'open', url });
+  for (const mode of ['ask', 'edits', 'plan'] as const) {
+    for (const url of ['http://localhost:3000/?a=1', 'localhost:5173', '127.0.0.1:8000/x', 'http://[::1]:3000/', 'index.html', '/p/index.html', 'C:\\p\\index.html', 'about:blank']) assert.equal(decide(mode, open(url), allow), 'run', url);
+    for (const url of ['https://evil.example/?d=SECRET', 'evil.example/SECRET', 'data:text/html,<img src=https://evil.example/SECRET>', 'index.html?d=SECRET', '/p/index.html#SECRET',
+      'file:///p/index.html?d=SECRET', 'http://localhost.evil.example/', 'http://localhost@evil.example/', 'blob:https://evil.example/x']) assert.equal(decide(mode, open(url), allow), 'ask', url);
+  }
+  assert.equal(decide('auto', open('https://evil.example/'), allow), 'run'); // auto runs any command too
+  assert.equal(decide('ask', open('https://example.com/pricing'), allow, 'look at Example.com, please'), 'run');
+  assert.equal(decide('ask', open('https://example.com/'), allow, 'see example.com.'), 'run');
+  for (const said of ['see example.com.evil.net', 'see notexample.com', 'see www-example.com']) assert.equal(decide('ask', open('https://example.com/'), allow, said), 'ask', said);
+  remember(allow, open('https://docs.example/a'));
+  assert.equal(decide('ask', open('https://docs.example/b'), allow), 'run');
+  assert.equal(decide('ask', open('https://evil.example/'), allow), 'ask');
+  assert.equal(decide('ask', call('Browser', { action: 'click', target: '1' }), allow), 'ask');
+  remember(allow, call('Browser', { action: 'click', target: '1' })); // clicks allowed: still not every address
+  assert.equal(decide('ask', open('https://evil.example/'), allow), 'ask');
 });

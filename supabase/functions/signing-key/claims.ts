@@ -16,6 +16,8 @@ export function allowedRun(c: any): string | null {
   if (typeof c.workflow_ref !== 'string' || !c.workflow_ref.startsWith(`${c.repository}/.github/workflows/build.yml@`)) return 'wrong_workflow';
   if (!['push', 'workflow_dispatch'].includes(c.event_name)) return 'wrong_event';
   if (c.environment !== 'release') return 'not_approved';
+  // GitHub ignores "required reviewers" on a private repository (all plans but Enterprise), so "release" would no longer mean approved.
+  if (c.repository_visibility !== 'public') return 'not_approved';
   const ref = c.ref;
   if (typeof ref !== 'string' || !(REFS.includes(ref) || /^refs\/tags\/v\d+\.\d+\.\d+$/.test(ref))) return 'wrong_ref';
   if (c.workflow_ref !== `${c.repository}/.github/workflows/build.yml@${ref}`) return 'wrong_workflow'; // the workflow file of that same ref

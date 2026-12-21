@@ -12,7 +12,7 @@ import { t } from './i18n';
 import { McpHub } from './mcp';
 import * as store from './store';
 import {
-  AgentFile, answer, cleanMcpServers, compactNow, Fs, Live, Mode, MODES, newLive, newState, parseSkill, SkillInfo, stop, storable, TurnDeps, undo, userTurn,
+  AgentFile, answer, cleanMcpServers, compactNow, Fs, inGit, Live, Mode, MODES, newLive, newState, parseSkill, SkillInfo, stop, storable, TurnDeps, undo, userTurn,
   Workspace,
 } from './agent';
 
@@ -26,12 +26,13 @@ const hub = new McpHub();
 // The project folder on disk. Paths are checked again after links are followed, so a link can't lead outside it.
 export function diskFs(root: string): Fs {
   const top = fs.realpath(root);
-  async function at(rel: string) {
+  async function at(rel: string, write = false) {
     const full = path.join(root, ...rel.split('/').filter(Boolean));
     for (let p = full; ; p = path.dirname(p)) {
       try {
         const r = path.relative(await top, await fs.realpath(p));
         if (r.startsWith('..') || path.isAbsolute(r)) throw new Error('That path leads outside the project folder (through a link).');
+        if (write && r.split(path.sep).some(inGit)) throw new Error('Files inside .git are not edited directly.');
         return full;
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'ENOENT' || path.dirname(p) === p) throw e;
@@ -47,8 +48,8 @@ export function diskFs(root: string): Fs {
       if (st.size > 5_000_000) throw new Error('This file is over 5 MB: look at it with a command instead.');
       return fs.readFile(p, 'utf8');
     },
-    async write(rel, text) { const p = await at(rel); await fs.mkdir(path.dirname(p), { recursive: true }); await fs.writeFile(p, text); },
-    async remove(rel) { await fs.rm(await at(rel), { force: true }); },
+    async write(rel, text) { const p = await at(rel, true); await fs.mkdir(path.dirname(p), { recursive: true }); await fs.writeFile(p, text); },
+    async remove(rel) { await fs.rm(await at(rel, true), { force: true }); },
     async list(rel) { return (await fs.readdir(await at(rel), { withFileTypes: true })).map((d) => ({ name: d.name, dir: d.isDirectory() })); },
   };
 }
