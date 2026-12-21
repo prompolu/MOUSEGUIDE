@@ -55,7 +55,7 @@ const server = http.createServer((req, res) => {
   const userData = path.join(home, 'userData');
   const env = { ...process.env, MOUSEGUIDE_SUPABASE_URL: url, MOUSEGUIDE_SUPABASE_ANON_KEY: 'anon' };
   if (process.platform !== 'darwin') Object.assign(env, { HOME: home, XDG_CONFIG_HOME: path.join(home, '.config'), APPDATA: path.join(home, 'AppData') });
-  const app = await electron.launch({ executablePath: require(path.join(ROOT, 'node_modules', 'electron')), args: [ROOT, '--no-sandbox', `--user-data-dir=${userData}`], env });
+  const app = await electron.launch({ executablePath: require(path.join(ROOT, 'node_modules', 'electron')), args: [ROOT, '--no-sandbox', '--use-mock-keychain', ...(process.platform === 'darwin' ? ['-AppleLanguages', '(en)'] : []), `--user-data-dir=${userData}`], env });
   let stderr = '';
   app.process().stderr.on('data', (d) => (stderr += d));
   app.process().stdout.on('data', (d) => (stderr += d));

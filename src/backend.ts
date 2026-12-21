@@ -108,6 +108,19 @@ async function call<T>(fn: string, body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
+// Answers that rarely change, asked again after 10 minutes at the earliest: the window reloads its state twice for
+// every chat message, and each of these was a call to the server. A failure is not kept.
+const KEEP_MS = 10 * 60_000;
+const kept = new Map<string, { at: number; answer: Promise<unknown> }>();
+function keep<T>(key: string, ask: () => Promise<T>): Promise<T> {
+  const k = kept.get(key);
+  if (k && Date.now() - k.at < KEEP_MS) return k.answer as Promise<T>;
+  const answer = ask();
+  kept.set(key, { at: Date.now(), answer });
+  answer.catch(() => { if (kept.get(key)?.answer === answer) kept.delete(key); });
+  return answer;
+}
+
 // One guide step: the whole conversation so far goes up, Claude's next message comes back.
 // targets: what the system says is in the latest screenshot, by name (src/targets.ts).
 export const step = async (taskId: string | null, messages: unknown[], targets: Target[]) => call<StepReply>('guide', await withOwnKey({ task_id: taskId, messages, targets }));
@@ -170,17 +183,29 @@ export async function usage() {
 }
 
 // ---------- connectors (Google Calendar + Drive; tokens stay on the server) ----------
-export async function connectors(): Promise<{ google: { available: boolean; connected: boolean; email: string | null } }> {
-  try { return await call('connectors', { action: 'status' }); } catch { return { google: { available: false, connected: false, email: null } }; }
+type Connectors = { google: { available: boolean; connected: boolean; email: string | null } };
+let linkingUntil = 0; // Google's page is open: ask every time, so the window sees the connection as soon as it is made
+export async function connectors(): Promise<Connectors> {
+  const key = `connectors:${await userId()}`;
+  if (Date.now() < linkingUntil) kept.delete(key);
+  try {
+    const c = await keep(key, () => call<Connectors>('connectors', { action: 'status' }));
+    if (c.google.connected) linkingUntil = 0;
+    return c;
+  } catch { return { google: { available: false, connected: false, email: null } }; }
 }
 export async function connectorUrl(): Promise<string> {
   const { url } = await call<{ url: string }>('connectors', { action: 'start' });
   const u = new URL(url);
   if (u.origin !== 'https://accounts.google.com' || u.pathname !== '/o/oauth2/v2/auth') throw new Error('unexpected sign-in url');
+  linkingUntil = Date.now() + KEEP_MS; // as long as the server keeps the link open
   return url;
 }
-export const disconnectGoogle = () => call('connectors', { action: 'disconnect' });
-export const createEvent = (event: unknown) => call<{ ok: boolean; link: string | null }>('connectors', { action: 'create_event', event });
+const forgetConnectors = async () => { kept.delete(`connectors:${await userId()}`); };
+export const disconnectGoogle = () => call('connectors', { action: 'disconnect' }).finally(forgetConnectors);
+// A failure can mean the user removed Lemai's access at Google: the window asks again.
+export const createEvent = (event: unknown) => call<{ ok: boolean; link: string | null }>('connectors', { action: 'create_event', event })
+  .catch(async (e) => { await forgetConnectors(); throw e; });
 
 // ---------- account: email codes, browser sign-in, deletion ----------
 
@@ -204,9 +229,12 @@ export const finishOauth = async (code: string) => (await supabase.auth.exchange
 // Which "Continue with…" buttons to show: the providers switched on in Supabase.
 export async function providers(): Promise<{ google: boolean; apple: boolean }> {
   try {
-    const res = await fetch(`${cfg.url}/auth/v1/settings`, { headers: { apikey: cfg.key }, signal: AbortSignal.timeout(5000) });
-    const ext = (await res.json())?.external ?? {};
-    return { google: ext.google === true, apple: ext.apple === true };
+    return await keep('providers', async () => {
+      const res = await fetch(`${cfg.url}/auth/v1/settings`, { headers: { apikey: cfg.key }, signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw new Error(`settings ${res.status}`);
+      const ext = (await res.json())?.external ?? {};
+      return { google: ext.google === true, apple: ext.apple === true };
+    });
   } catch { return { google: false, apple: false }; }
 }
 
@@ -233,7 +261,7 @@ export async function deleteAccount(password: string): Promise<'ok' | 'wrong_pas
 
 // Whether "Upgrade to Pro" can work yet (Paddle set up on the server).
 export async function billingEnabled(): Promise<boolean> {
-  try { return (await call<{ enabled: boolean }>('billing', { action: 'status' })).enabled === true; } catch { return false; }
+  try { return (await keep('billing', () => call<{ enabled: boolean }>('billing', { action: 'status' }))).enabled === true; } catch { return false; }
 }
 
 // Crash and error reports: technical details only; never screenshots, questions or answers. Best effort.

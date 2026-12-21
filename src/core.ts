@@ -75,8 +75,13 @@ const BLOCKED = new RegExp('\\b(' + [
   'barclays', 'hsbc', 'santander', 'american express', 'amex', 'coinbase', 'binance', 'kraken',
 ].join('|') + ')\\b', 'i');
 
-// Files full of secrets, open in an editor: .env, .env.local, SSH and other private keys.
-const SECRET_FILES = /(^|[\s/\\])(\.env(\.[\w-]+)*|id_(rsa|dsa|ecdsa|ed25519)|[\w.-]+\.(pem|p12|pfx))(?=$|[\s:*])/i;
+// Files full of secrets, named in a window title: .env, prod.env, .envrc, SSH and other private keys, saved logins.
+// Whole names only, whatever an editor puts around them ("*.env - Notepad"). Not process.env, nor Keynote's talk.key.
+const SECRET_FILES = new RegExp(String.raw`(?<![\p{L}\p{N}_.-])(?!(?:process|import\.meta|deno|bun)\.env(?![\w.-]))(?:` + [
+  String.raw`[\w.-]*\.env(?:rc|(?:\.[\w-]+)*)`, 'id_(?:rsa|dsa|ecdsa|ed25519)', String.raw`[\w.-]+\.(?:pem|p12|pfx|ppk)`,
+  String.raw`(?:[\w.-]*[._-])?(?:private|server|client|secret|ssl|tls)\.key`, String.raw`[\w.-]*(?:credentials|secrets|service-account)\.(?:json|ya?ml|toml|csv)`,
+  String.raw`\.(?:npmrc|netrc|pgpass|pypirc|git-credentials)`,
+].join('|') + String.raw`)(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])`, 'iu');
 
 export function isBlocked(app: string, title: string): boolean {
   const front = `${app} ${title}`;

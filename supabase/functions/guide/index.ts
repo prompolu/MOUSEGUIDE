@@ -335,7 +335,7 @@ async function serverTool(c: Call, gtoken: string | null, spent: { cost: number 
     }
     if (c.name === 'WebFetch') {
       const url = String(c.input.url ?? '').trim();
-      if (!knownUrl(url, messages)) throw new Error('Only a URL the user gave or one from a search result or an earlier page can be fetched, exactly as written there. Search for it first.');
+      if (!knownUrl(url, messages)) throw new Error('Only a URL the user gave, one from a search result\'s list of links or one an earlier page showed can be fetched, exactly as written there. Search for it, or ask the user to paste it.');
       return { id: c.id, output: await webFetch(url, resolveHost) };
     }
     if (!gtoken) throw new Error('Google isn\'t connected (Settings, Connectors).');
@@ -386,9 +386,10 @@ Deno.serve(withCors(async (req) => {
   // failed: the call failed on our side, so its question is given back.
   const settle = (id: number | null, cost: number, tokens = 0, failed = false) =>
     id === null ? null : admin.rpc('settle_usage', { p_id: id, p_cost: Math.ceil(cost), p_tokens: Math.round(tokens), p_failed: failed });
-  // A call that timed out may still be billed: it keeps its reservation.
+  // A call that timed out may still be billed: it counts as a quarter of its reservation, near what one really costs
+  // (the same for a call whose worker was stopped: see the unsettled_usage migration).
   const failedCost = (e: unknown, estimate: number) =>
-    ((e instanceof CodingBusy || e instanceof GeminiBusy) && e.timeout) || e instanceof Anthropic.APIConnectionTimeoutError ? estimate : 0;
+    ((e instanceof CodingBusy || e instanceof GeminiBusy) && e.timeout) || e instanceof Anthropic.APIConnectionTimeoutError ? estimate / 4 : 0;
   // The Coding agent: one step. Lemai's own Claude or NVIDIA key, so it counts even with the user's Gemini key.
   if (body?.mode === 'agent') {
     const badAgent = checkAgent(body);

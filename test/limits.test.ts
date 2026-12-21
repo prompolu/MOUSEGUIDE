@@ -219,6 +219,7 @@ test('reservations count before the AI answers: parallel calls cannot overspend 
   let ids = await burst();
   assert.equal(ids.filter((x) => x > 0).length, 4);              // the 4-hour $0.62 is reached after 4 (0.80)
   assert.ok(ids.filter((x) => x < 0).every((x) => x === -1));
+  await pg.exec('update public.ai_usage set settled = true'); // they really cost that much
   await age(pg, '4 hours 1 minute');
   ids = await burst();
   assert.equal(ids.filter((x) => x > 0).length, 2);              // the week: 0.80 + 2 x 0.20 = 1.20; a 3rd would pass 1.353
@@ -227,6 +228,27 @@ test('reservations count before the AI answers: parallel calls cannot overspend 
   assert.ok(reserved <= 1_230_000 * 1.1);
   await pg.exec('update public.ai_usage set cost = 20000');      // they really cost $0.02 each: the rest comes back
   assert.ok(await reserve(pg, ALICE, 200_000) > 0);
+});
+
+test('a call that never reports back stops blocking its user after 10 minutes, without becoming free', async () => {
+  const pg = await db();
+  await midWeek(pg);
+  const cost = async (id: number) => (await pg.query<{ cost: string; question: boolean }>('select cost::int, question from public.ai_usage where id = $1', [id])).rows[0];
+  const lost = [await reserve(pg, ALICE, 43_000, true), await reserve(pg, ALICE, 43_000, true), await reserve(pg, ALICE, 43_000, true)];
+  const bobs = await reserve(pg, BOB, 43_000, true);
+  assert.equal(await reserve(pg, ALICE, 43_000, true), -1);
+  await age(pg, '9 minutes');
+  assert.equal(await reserve(pg, ALICE, 43_000, true), -1); // it may still be running
+  await age(pg, '2 minutes');
+  const next = await reserve(pg, ALICE, 43_000, true);
+  assert.ok(next > 0);
+  for (const id of lost) assert.deepEqual(await cost(id), { cost: 10_750, question: false }); // a quarter, once
+  assert.deepEqual(await cost(bobs), { cost: 43_000, question: true }); // only the user's own calls
+  await settle(pg, next, 1_354, 900);
+  await age(pg, '11 minutes');
+  await settle(pg, lost[0], 5_000, 100); // a late answer still counts at its real cost
+  assert.ok(await reserve(pg, ALICE, 0) > 0);
+  assert.deepEqual([(await cost(lost[0])).cost, (await cost(lost[1])).cost, (await cost(next)).cost], [5_000, 10_750, 1_354]);
 });
 
 test('a call that could cost more than the week has left is refused with its own reason, small ones still pass', async () => {

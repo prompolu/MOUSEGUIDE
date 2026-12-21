@@ -1,4 +1,7 @@
 import { BrowserWindow, Rectangle, session, Session, WebContents, WebContentsView } from 'electron';
+import { realpath } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { browserAllows, browserUrl, cap } from './agent';
 import { isBlocked } from './core';
 
@@ -22,13 +25,25 @@ let errors: string[] = []; // console errors and failed loads since the agent la
 const WORLD = 1000;       // our scripts run in their own world: the page can't change the functions they use
 const mac = process.platform === 'darwin';
 
+// A file page is in the project folder after links are followed too: a project can hold a link to a private file.
+export async function staysInside(url: string, folder: string): Promise<boolean> {
+  if (!/^file:/i.test(url)) return true;
+  try {
+    const r = path.relative(await realpath(folder), await realpath(fileURLToPath(url)));
+    return !r.startsWith('..') && !path.isAbsolute(r);
+  } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT'; } // missing: the page says so
+}
+
 let ses: Session | null = null;
 function profile(): Session {
   if (ses) return ses;
   ses = session.fromPartition('mouseguide-agent'); // no "persist:": kept in memory only
   ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
   ses.on('will-download', (e) => e.preventDefault());
-  ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !browserAllows(d.url, root) }));
+  ses.webRequest.onBeforeRequest((d, cb) => {
+    if (!browserAllows(d.url, root)) cb({ cancel: true });
+    else staysInside(d.url, root).then((ok) => cb({ cancel: !ok }));
+  });
   return ses;
 }
 

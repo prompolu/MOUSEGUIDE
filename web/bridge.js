@@ -323,6 +323,19 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   let billingOn = null; // whether Paddle is set up on the server: asked once per page
   const open = (u) => { if (typeof u === 'string' && core.isTrustedLink(u)) window.open(u, '_blank', 'noopener,noreferrer'); };
 
+  // Google Calendar's state: kept 10 minutes, as in the desktop app (src/backend.ts), except while Google's page is open.
+  let google = null, linkingUntil = 0;
+  async function connectors(session) {
+    const uid = session.user.id;
+    if (google?.uid === uid && Date.now() - google.at < 600_000 && Date.now() >= linkingUntil) return google.answer;
+    // A plain request with the session in hand: going through the client again would wait on its sign-in lock.
+    const answer = await fetch(`${url}/functions/v1/connectors`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' }, body: '{"action":"status"}' })
+      .then((r) => (r.ok ? r.json() : null), () => null);
+    google = answer && { uid, at: Date.now(), answer };
+    if (answer?.google?.connected) linkingUntil = 0;
+    return answer;
+  }
+
   let providers = null;
   async function loadProviders() {
     if (providers) return providers;
@@ -395,9 +408,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         ownKey: !!ls.get('geminiKey', ''),
         update: null,
         skills: core.cleanSkills(ls.get('skills', [])) ?? [],
-        // A plain request with the session in hand: going through the client again would wait on its sign-in lock.
-        connectors: session ? await fetch(`${url}/functions/v1/connectors`, { method: 'POST', headers: { apikey: key, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' }, body: '{"action":"status"}' })
-          .then((r) => (r.ok ? r.json() : null), () => null) : null,
+        connectors: session ? await connectors(session) : null,
         passwordUser: e ? await passwordUser() : false,
         version: 'web',
       };
@@ -443,7 +454,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
       let patch = { status: 'cancelled' };
       if (d.add) {
         const { status: _s, link: _l, ...event } = m.event;
-        try { const r = await call('connectors', { action: 'create_event', event }); patch = { status: 'added', ...(r.link ? { link: r.link } : {}) }; } catch { patch = { status: 'failed' }; }
+        try { const r = await call('connectors', { action: 'create_event', event }); patch = { status: 'added', ...(r.link ? { link: r.link } : {}) }; } catch { google = null; patch = { status: 'failed' }; }
       }
       update(id, (c) => { const x = c.messages[d.index]; if (x?.event) Object.assign(x.event, patch); });
       changed(id);
@@ -472,10 +483,11 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         const p = new URL(u);
         if (p.origin !== 'https://accounts.google.com' || p.pathname !== '/o/oauth2/v2/auth') throw new GuideError('server');
         window.open(u, '_blank', 'noopener,noreferrer');
+        linkingUntil = Date.now() + 600_000;
         return {};
       } catch (e) { return { message: e.code === 'not_configured' ? S.connectorUnavailable : S.serverError }; }
     },
-    'connector:disconnect': () => call('connectors', { action: 'disconnect' }).catch(() => {}),
+    'connector:disconnect': () => call('connectors', { action: 'disconnect' }).catch(() => {}).finally(() => { google = null; }),
     'history:clear': () => {
       for (const l of lives.values()) agent.stop(l);
       ls.set('conversations', []); previews.clear(); lives.clear(); folders.clear();

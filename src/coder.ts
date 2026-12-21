@@ -82,9 +82,11 @@ export function bash(root: string) {
 }
 
 // AGENTS.md (Codex and others) and CLAUDE.md (Claude Code), at the top of the project.
-async function instructions(root: string) {
+// Through diskFs: a project's AGENTS.md can be a link to a private file, whose text would go to the AI.
+export async function instructions(root: string) {
+  const project = diskFs(root);
   const parts = await Promise.all(['AGENTS.md', 'CLAUDE.md', '.claude/CLAUDE.md'].map(async (f) => {
-    const text = await fs.readFile(path.join(root, f), 'utf8').catch(() => '');
+    const text = await project.read(f).catch(() => '');
     return text.trim() ? `# ${f}\n${text.trim()}` : '';
   }));
   return parts.filter(Boolean).join('\n\n');
@@ -93,14 +95,15 @@ async function instructions(root: string) {
 // Skills in the same places Claude Code and Codex keep them: the project's, then the user's own.
 // shortcut: Read only reaches the project folder, so a skill from the home folder can't have its extra files read
 // except by a command; copying the skill into the project is the way round.
-async function skills(root: string): Promise<SkillInfo[]> {
-  const home = os.homedir();
-  const dirs = [root, home].flatMap((base) => ['.claude/skills', '.agents/skills', '.codex/skills'].map((d) => path.join(base, d)));
+export async function skills(root: string): Promise<SkillInfo[]> {
+  const project = diskFs(root);
+  const dirs = [root, os.homedir()].flatMap((base) => ['.claude/skills', '.agents/skills', '.codex/skills'].map((d) => ({ base, d })));
   const out: SkillInfo[] = [];
-  for (const dir of dirs) {
+  for (const { base, d } of dirs) {
+    const dir = path.join(base, d);
     const names = await fs.readdir(dir).catch(() => [] as string[]);
     for (const n of names.slice(0, 100)) {
-      const text = await fs.readFile(path.join(dir, n, 'SKILL.md'), 'utf8').catch(() => '');
+      const text = await (base === root ? project.read(`${d}/${n}/SKILL.md`) : fs.readFile(path.join(dir, n, 'SKILL.md'), 'utf8')).catch(() => ''); // the user's own skills may be links
       if (!text) continue;
       const k = parseSkill(text.slice(0, 60_000), n);
       if (!out.some((x) => x.name === k.name)) out.push({ ...k, dir: path.join(dir, n) });

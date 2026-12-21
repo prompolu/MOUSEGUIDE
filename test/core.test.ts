@@ -48,6 +48,8 @@ test('isBlocked catches password managers and banks', () => {
   assert.ok(isBlocked('Safari', 'Online Banking | Chase'));
   assert.ok(isBlocked('Firefox', 'Boursorama Banque'));
   for (const f of ['.env — shop', '● .env.local - shop - Visual Studio Code', 'id_ed25519 — .ssh', 'server.pem — keys']) assert.ok(isBlocked('Code', f), f);
+  for (const f of ['*.env - Notepad', '"prod.env"', '.envrc', 'aws_credentials.csv', '•.env', 'credentials.json', '.npmrc — ~', 'secrets.yaml', 'private.key', 'my-server.key', '(.env)', '.env, shop', '.env.', '.git-credentials']) assert.ok(isBlocked('Code', f), f);
+  for (const f of ['import.meta.env in Vite', 'talk.key', 'API credentials - Console', 'Secrets - GitHub', 'credentials.ts', 'package.json', 'private.keyboard']) assert.ok(!isBlocked('Code', f), f);
   for (const f of ['env.ts — shop', 'process.env in Node.js', 'environment.md — docs', 'index.js — shop']) assert.ok(!isBlocked('Code', f), f);
   assert.ok(!isBlocked('WINWORD', 'Document1 - Word'));
   assert.ok(!isBlocked('Chrome', 'Bankside Gallery tickets')); // a word that merely contains "bank"
