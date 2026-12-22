@@ -249,7 +249,8 @@ export async function askGemini(messages: Any[], system: string, send: (req: unk
 // when one is used up (429), overloaded (503), slow, retired (404), not open to this project (403) or rejects an
 // option (400), the next one answers. A refused key stops at once: the next model would refuse it too.
 // Google's "high demand" 503 passes in seconds: when every model answered only that, the list is tried once more.
-export async function callGemini(req: unknown, key: string, models: string, retryMs = 2_000): Promise<Any> {
+// until: for long answers, up to 70 s each instead of 25, all of them done by that time.
+export async function callGemini(req: unknown, key: string, models: string, retryMs = 2_000, until?: number): Promise<Any> {
   const tried: string[] = []; // every model's status, for the log
   let busy = false, timedOut = false, overloaded = 0;
   const list = models.split(',').map((m) => m.trim()).filter(Boolean);
@@ -262,7 +263,7 @@ export async function callGemini(req: unknown, key: string, models: string, retr
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify(req),
-          signal: AbortSignal.timeout(25_000),
+          signal: AbortSignal.timeout(until ? Math.max(1, Math.min(70_000, until - Date.now())) : 25_000),
         });
       } catch { busy = timedOut = true; tried.push(`${model}: timeout`); continue; }
       if (res.ok) return res.json();

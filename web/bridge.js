@@ -147,12 +147,12 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   async function send(d) {
     const text = typeof d?.text === 'string' ? d.text.slice(0, 8000).trim() : '';
     const files = core.cleanAttachments(d?.files);
-    if (!text || !files) return null;
+    if (!files || (!text && !files.length)) return null;
     let id = typeof d.id === 'string' && conversations().some((c) => c.id === d.id) ? d.id : null;
     if (id && conversations().find((c) => c.id === id)?.pending) return id; // one question at a time
     if (!id) {
       id = crypto.randomUUID();
-      saveAll([{ id, title: text.slice(0, 80), updated: '', messages: [], ...(d.coding === true ? { coding: true } : {}) }, ...conversations()]);
+      saveAll([{ id, title: core.titleFor(text, files), updated: '', messages: [], ...(d.coding === true ? { coding: true } : {}) }, ...conversations()]);
     }
     const shot = d.share === true ? picked : null;
     picked = null;
@@ -164,7 +164,7 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     });
     changed(id);
     try {
-      const api = core.apiWindow(c.messages);
+      const api = core.apiWindow(c.messages, S.filesOnly);
       if (shot) api[api.length - 1].image = shot.data;
       if (files.length) api[api.length - 1].files = files;
       const skills = core.skillsFor(text, core.cleanSkills(ls.get('skills', [])) ?? []);
@@ -229,12 +229,14 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
         throw e;
       }
     };
+    const blob = async (rel, mb) => {
+      const f = await (await file(rel, false)).getFile();
+      if (f.size > mb * 1_000_000) throw new Error(`This file is over ${mb} MB: it can't be read here.`);
+      return f;
+    };
     return {
-      async read(rel) {
-        const f = await (await file(rel, false)).getFile();
-        if (f.size > 5_000_000) throw new Error('This file is over 5 MB: it can\'t be read here.');
-        return f.text();
-      },
+      read: async (rel) => (await blob(rel, 5)).text(),
+      base64: async (rel) => blobBase64(await blob(rel, 10)),
       async write(rel, text) { const w = await (await file(rel, true)).createWritable(); await w.write(text); await w.close(); },
       async remove(rel) { const ps = parts(rel); try { await (await dir(ps.slice(0, -1), false)).removeEntry(ps[ps.length - 1]); } catch (e) { if (!named(e, 'NotFoundError')) throw e; } },
       async list(rel) { const out = []; for await (const [name, h] of (await dir(parts(rel), false)).entries()) out.push({ name, dir: h.kind === 'directory' }); return out; },
@@ -269,6 +271,8 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
   const deps = (id) => ({
     ws: workspace(folders.get(id)),
     step: (messages, tools, context) => call('guide', { mode: 'agent', messages, tools, context }),
+    pdf: (data, from) => call('guide', withOwnKey({ mode: 'pdf', data, from })),
+    filesOnly: S.filesOnlyCoding,
     userSkills: core.cleanSkills(ls.get('skills', [])) ?? [],
     errorText: agentError,
     save: () => {
@@ -291,19 +295,19 @@ if (window.top !== window.self) { document.documentElement.replaceChildren(); th
     return h.name;
   }
   function agentSend(d) {
-    const text = str(d?.text, 20_000).trim();
-    if (!text) return null;
+    const text = str(d?.text, 20_000).trim(), files = agent.cleanFiles(d?.files);
+    if (!text && !files.length) return null;
     let id = str(d?.id, 64);
     if (!id || !conversations().find((c) => c.id === id)?.agent) {
       if (!nextFolder) return null;
       id = crypto.randomUUID();
-      saveAll([{ id, title: text.slice(0, 80), updated: '', messages: [], coding: true, folder: nextFolder.name, agent: agent.newState(agent.MODES.includes(d.mode) ? d.mode : 'ask') }, ...conversations()]);
+      saveAll([{ id, title: core.titleFor(text, files), updated: '', messages: [], coding: true, folder: nextFolder.name, agent: agent.newState(agent.MODES.includes(d.mode) ? d.mode : 'ask') }, ...conversations()]);
       folders.set(id, nextFolder);
     }
     const l = liveFor(id);
     if (!folders.has(id)) { if (l) l.error = S.needFolder; agentChanged(id); return id; } // after a reload: open the folder again
     if (l.running) return id;
-    agent.userTurn(l, text, deps(id), agent.cleanFiles(d.files)).then(() => persist(id)).catch((e) => console.error('agent turn', e)).finally(() => changed());
+    agent.userTurn(l, text, deps(id), files).then(() => persist(id)).catch((e) => console.error('agent turn', e)).finally(() => changed());
     return id;
   }
   async function agentAct(d) {

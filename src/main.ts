@@ -608,9 +608,10 @@ ipcMain.handle('chat:get', async (e, id) => {
 ipcMain.handle('agent:folder', (e, d) => (from(e, mainWin) ? coder.pickFolder(mainWin, typeof d?.id === 'string' ? d.id.slice(0, 64) : undefined) : null));
 ipcMain.handle('agent:send', (e, d) => {
   const text = str(d?.text, 20_000).trim();
-  if (!from(e, mainWin) || !text) return null;
+  const files = cleanFiles(d?.files);
+  if (!from(e, mainWin) || (!text && !files.length)) return null;
   const mode: Mode = MODES.includes(d.mode) ? d.mode : 'ask';
-  return coder.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, typeof d.folder === 'string' ? d.folder.slice(0, 4096) : null, mode, coderUi, cleanFiles(d.files));
+  return coder.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, typeof d.folder === 'string' ? d.folder.slice(0, 4096) : null, mode, coderUi, files);
 });
 // MouseGuide's browser, opened from a chat's browser button; in a Coding conversation its project's files open too.
 // It opens as a panel beside the chat, so a narrow window grows to make room (within the screen).
@@ -635,9 +636,9 @@ ipcMain.handle('agent:act', (e, d) => (from(e, mainWin) && typeof d?.id === 'str
 ipcMain.handle('mcp:status', (e) => (from(e, mainWin) ? coder.mcpStatus() : null));
 ipcMain.handle('chat:send', async (e, d) => {
   const text = str(d?.text, 8000).trim();
-  if (!from(e, mainWin) || !text) return null;
-  const files = cleanAttachments(d.files);
-  if (!files) return null;
+  if (!from(e, mainWin)) return null;
+  const files = cleanAttachments(d?.files);
+  if (!files || (!text && !files.length)) return null;
   const open = d.page === true && files.length < MAX_ATTACHMENTS ? await browser.readPage() : null; // it goes like an attached text file
   if (open) files.push({ name: `${t('webPage')} ${open.title.replace(/[\u0000-\u001f]/g, ' ')}`.slice(0, 120), mime: 'text/plain', data: Buffer.from(open.text).toString('base64') });
   return chat.send(typeof d.id === 'string' ? d.id.slice(0, 64) : null, text, d.share === true, chatUi, files, d.coding === true);

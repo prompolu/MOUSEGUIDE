@@ -410,6 +410,22 @@ test('guide, Coding: Pro only, the server runs the web tools, and a stolen addre
   assert.equal((await call(code(), 'alice')).status, 503);
   outside.net = () => ({ status: 401, text: 'no' });
   assert.equal((await call(code(), 'alice')).status, 502);
+  // A PDF for the agent: Gemini writes out its text; it counts as use, not as a question.
+  const pdf = { mode: 'pdf', data: 'JVBERg==', from: 1 };
+  outside.net = (u, init) => { assert.ok(u.includes('generativelanguage') && init.body.includes('application/pdf')); return gemini({ text: 'PAGES: 12\n--- Page 1 ---\nTotal 42' }); };
+  const count = async () => (await pg.query<Any>('select count(*)::int n, sum(cost)::int c from public.ai_usage where user_id = $1', [ALICE])).rows[0];
+  const before = await count();
+  assert.deepEqual((await call(pdf, 'alice')).json, { text: '--- Page 1 ---\nTotal 42', more: true });
+  const after = await count();
+  assert.ok(after.n === before.n + 1 && after.c > before.c && after.c < before.c + 5_000, JSON.stringify([before, after]));
+  assert.equal((await call({ ...pdf, user_key: 'k'.repeat(30) }, 'alice')).status, 200); // their own key: not counted
+  assert.equal((await count()).n, after.n);
+  assert.equal((await call({ ...pdf, from: 0 }, 'alice')).status, 400);
+  assert.equal((await call(pdf, 'bob')).json.error, 'pro_only');
+  outside.net = () => ({ status: 429, text: 'quota' });
+  assert.equal((await call(pdf, 'alice')).status, 503);
+  outside.net = () => ({ status: 400, text: 'The document has no pages.' });
+  assert.equal((await call(pdf, 'alice')).status, 502);
   // An older app's Coding chat.
   reply({ content: 'x' });
   outside.net = () => openai({ content: '<think>hm</think>Use a loop.' });

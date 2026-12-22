@@ -11,10 +11,10 @@ import { aboutUser, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, c
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
 import { callCoding, codingMessages, CODING_MODEL, CODING_SYSTEM, CodingBusy, codingCost, FastProvider, NEMOTRON_FAST_MODEL, NEMOTRON_MODEL, NEMOTRON_URL, post, postCoding, postFast, textOnly } from './nvidia.ts';
 import { Ask, codingSkills } from './skills.ts';
-import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens, nemotronCost } from './costs.ts';
+import { chatEstimate, claudeCost, codingEstimate, geminiCost, inputTokens, nemotronCost, PDF_OUTPUT, pdfEstimate } from './costs.ts';
 import {
   AGENT_RULES, AgentMsg, agentSystem, Call, checkAgent, claudeMessages, claudeReply, openaiAgentMessages, openaiReply, openaiTools, Result, rssSearch, searchRequest,
-  BUILD_NOW, enoughAsked, fixEdits, hasPictures, knownUrl, noData, scrubContacts, searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, webDesign, webFetch, withPageChecks,
+  BUILD_NOW, checkPdf, enoughAsked, fixEdits, hasPictures, knownUrl, noData, pdfPages, pdfRequest, scrubContacts, searchResult, SERVER_TOOL_NAMES, serverTools, ToolDef, webDesign, webFetch, withPageChecks,
 } from './agent.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -424,6 +424,29 @@ Deno.serve(withCors(async (req) => {
       if (e instanceof GeminiBusy || e instanceof CodingBusy || e instanceof Anthropic.RateLimitError || e instanceof Anthropic.APIConnectionTimeoutError) return json({ error: 'busy' }, 503);
       if (e instanceof Anthropic.APIError) { console.error('agent claude', e.status, e.message); return json({ error: 'server' }, 502); }
       console.error('agent failed', e);
+      return json({ error: 'server' }, 502);
+    }
+  }
+
+  // A PDF for the Coding agent: some of its pages as text.
+  if (body?.mode === 'pdf') {
+    const badPdf = checkPdf(body);
+    if (badPdf) return json({ error: badPdf }, 400);
+    if (!paid) return json({ error: 'pro_only' }, 403);
+    const gkey = ownKey ?? GEMINI_KEY;
+    if (!gkey) return json({ error: 'ai_not_configured' }, 503);
+    const estimate = pdfEstimate(body.data);
+    const id = ownKey ? null : await reserve('chat', estimate, 'chat_limit');
+    if (id instanceof Response) return id;
+    try {
+      const data = await callGemini(pdfRequest(body.data, body.from, PDF_OUTPUT), gkey, GEMINI_MODEL, 2_000, started + 135_000);
+      await settle(id, geminiCost(data?.usageMetadata), Number(data?.usageMetadata?.totalTokenCount) || 0);
+      return json(pdfPages(data, body.from));
+    } catch (e) {
+      await settle(id, failedCost(e, estimate), 0, true);
+      if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);
+      if (e instanceof GeminiBusy) return json({ error: 'busy' }, 503);
+      console.error('pdf failed', (e as Error).message);
       return json({ error: 'server' }, 502);
     }
   }

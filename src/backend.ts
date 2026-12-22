@@ -147,6 +147,9 @@ export const chat = async (messages: { role: string; text: string; image?: strin
 export const agentStep = (messages: unknown[], tools: unknown[], context: unknown) =>
   call<{ message: { text: string; calls?: { id: string; name: string; input: Record<string, unknown> }[]; raw?: unknown[] }; results?: { id: string; output: string; error?: boolean }[] }>('guide', { mode: 'agent', messages, tools, context });
 
+// Some of a PDF's pages as text, for the Coding agent (see pdfText in agent.ts).
+export const pdfPages = async (data: string, from: number) => call<{ text: string; more: boolean }>('guide', await withOwnKey({ mode: 'pdf', data, from }));
+
 // ---------- profile and usage ----------
 export interface Profile { display_name: string | null; avatar_color: string | null; avatar_emoji: string | null; about: string | null; photo: string | null }
 let photoCache: { uid: string; url: string | null } | null = null; // the photo is downloaded once, not on every refresh

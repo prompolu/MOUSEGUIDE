@@ -6,7 +6,7 @@ import type { TaskStatus } from './guide';
 import { t } from './i18n';
 import * as privacy from './privacy';
 import * as store from './store';
-import { apiWindow, Attachment, ChatMsg, errorKey, MAX_PDF_HTML, settleAfterRestart, Skill, skillsFor } from './core';
+import { apiWindow, Attachment, ChatMsg, errorKey, MAX_PDF_HTML, settleAfterRestart, Skill, skillsFor, titleFor } from './core';
 import type { AgentState } from './agent';
 import { syncChats, type SyncState } from './sync';
 
@@ -115,7 +115,7 @@ export async function send(id: string | null, text: string, share: boolean, ui: 
   const existing = id ? await get(id) : null;
   // One question at a time: a second one would interleave, and a failure would pop the wrong message.
   if (existing?.pending) return existing.id;
-  const cid = existing?.id ?? await create(text, coding ? { coding } : {});
+  const cid = existing?.id ?? await create(titleFor(text, files), coding ? { coding } : {});
 
   // "Share my screen": the same privacy checks and private zones as the live guide.
   let image: string | undefined;
@@ -146,7 +146,7 @@ export async function send(id: string | null, text: string, share: boolean, ui: 
   if (!c) return cid;
 
   try {
-    const api = apiWindow(c.messages);
+    const api = apiWindow(c.messages, t('filesOnly'));
     if (image) api[api.length - 1].image = image;
     if (files.length) Object.assign(api[api.length - 1], { files });
     const reply = await backend.chat(api, skillsFor(text, (await store.get<Skill[]>('skills')) ?? []), c.coding);

@@ -30,7 +30,7 @@ const site = http.createServer((req, res) => {
 let syncDb = null; // once set, conversations sync through the real database functions (test/db.ts)
 const XSS = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script> <a href="javascript:window.__xss=3">a</a>';
 const sent = [];
-let chatN = 0, emailConfirmed = true, familyLinked = false, ratingDown = false;
+let chatN = 0, emailConfirmed = true, familyLinked = false, ratingDown = false, filesDown = false;
 let profileRow = { plan: 'free', display_name: null, avatar_color: null, avatar_emoji: null, about: null, has_photo: false }, photoBytes = null;
 const usageDays = Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 864e5).toISOString().slice(0, 10), chat: i * 1000, guide: i % 2 ? 2000 : 0 }));
 async function mockServer(route) {
@@ -79,17 +79,20 @@ async function mockServer(route) {
   }
   if (u.pathname === '/functions/v1/guide') {
     const body = JSON.parse(req.postData());
+    if (body.mode === 'pdf') return json(200, { text: `Text of ${Buffer.from(body.data, 'base64')}`, more: false });
     if (body.mode === 'agent') {
       if (profileRow.plan !== 'pro') return json(403, { error: 'pro_only' }); // as the server does
       // A scripted agent: read the file, fix it (an edit that needs approval), then say so.
       const last = body.messages[body.messages.length - 1];
+      if (last.text?.includes('what I attached')) return json(200, { message: { text: 'That is your brief.' } });
       const done = last.role === 'tool' ? last.results[0].id : null;
-      if (!done) return json(200, { message: { text: 'Let me look.', calls: [{ id: 'c1', name: 'Read', input: { path: 'hello.py' } }] } });
+      if (!done) return json(200, { message: { text: 'Let me look.', calls: [{ id: 'c1', name: 'Read', input: { path: 'hello.py' } }, { id: 'c0', name: 'Read', input: { path: 'spec.pdf' } }] } });
       if (done === 'c1') return json(200, { message: { text: '', calls: [{ id: 'c2', name: 'Edit', input: { path: 'hello.py', old_string: 'print("helo")', new_string: `print("hello") ${XSS}` } }] } });
       return json(200, { message: { text: 'Fixed the typo in **hello.py**.' } });
     }
     if (JSON.stringify(body.messages ?? '').includes('LIMIT-TEST')) return json(429, { error: 'chat_limit' }); // today's free questions are used up
     if (body.messages?.at(-1)?.text?.includes('PDF-TEST')) return json(200, { reply: { kind: 'pdf', text: 'Here is your CV.', pdf: { title: 'My CV', html: `<h1>Ann Smith</h1><script>window.__xss=7</script><img src=x onerror="window.__xss=8"><p>Cook, 20 years.</p>` } } });
+    if (body.messages?.at(-1)?.text?.includes('what I attached')) return filesDown ? json(503, { error: 'busy' }) : json(200, { reply: { kind: 'answer', text: 'It is a menu.' } });
     chatN++;
     if (chatN === 1) return json(200, { reply: { kind: 'answer', text: `Hello ${XSS}\n- item ${XSS}\n---\n\`\`\`\nls -la ${XSS}\n\`\`\`` } });
     if (chatN === 3) return json(200, { reply: { kind: 'answer', text: 'Your PDF says hello.' } });
@@ -116,6 +119,8 @@ async function mockServer(route) {
       const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('demo', { create: true });
       const w = await (await d.getFileHandle('hello.py', { create: true })).createWritable();
       await w.write('print("helo")\n'); await w.close();
+      const p = await (await d.getFileHandle('spec.pdf', { create: true })).createWritable();
+      await p.write('%PDF-spec'); await p.close();
       return d;
     };
     window.__readDemo = async () => (await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle('demo')).getFileHandle('hello.py')).getFile()).text();
@@ -224,6 +229,8 @@ async function mockServer(route) {
   check('no browser button on the website (the desktop app has the browser)', (await page.locator('#browser').count()) === 0);
   await page.click('#folder');
   await page.waitForFunction(() => document.getElementById('folder').textContent.includes('demo'));
+  await page.setInputFiles('#attachFile', { name: 'brief.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-brief') });
+  await page.waitForSelector('#attached:not(.hidden)');
   await page.fill('#question', 'Fix the greeting');
   await page.press('#question', 'Enter');
   await page.waitForSelector('#thread .approval #allowOnce');
@@ -234,14 +241,16 @@ async function mockServer(route) {
   check('the agent gets the file tools but no terminal on the website', agentReq.mode === 'agent' && toolNames.includes('Edit') && toolNames.includes('Grep') && !toolNames.includes('Bash') && agentReq.context.shell === false && agentReq.context.folder === 'demo',
     `${toolNames.join(',')} ${JSON.stringify(agentReq.context)}`);
   check('the file it read went to the AI', agentReq.messages.some((m) => m.role === 'tool' && m.results[0].output.includes('print("helo")')));
+  const brief = agentReq.messages[0].files?.[0];
+  check('PDFs reach the AI as text, attached or in the folder', brief?.mime === 'text/plain' && Buffer.from(brief.data, 'base64').toString() === 'Text of %PDF-brief' && agentReq.messages.some((m) => m.role === 'tool' && m.results[1]?.output.includes('Text of %PDF-spec')), JSON.stringify(agentReq.messages).slice(0, 600));
   await page.click('#allowOnce');
   await page.waitForFunction(() => document.getElementById('thread').textContent.includes('Fixed the typo'));
   check('approved, the edit is made in the opened folder', (await page.evaluate(() => window.__readDemo())).startsWith('print("hello") <img'));
   const steps = await page.$$eval('#thread .steps', (x) => x.map((e) => e.textContent));
-  check('finished steps fold into one small line, like Claude', steps.join('|') === 'Read 1 file, edited 1 file' && (await page.locator('#thread .tool').count()) === 0, steps.join('|'));
+  check('finished steps fold into one small line, like Claude', steps.join('|') === 'Read 2 files, edited 1 file' && (await page.locator('#thread .tool').count()) === 0, steps.join('|'));
   check('a Coding conversation has the plan panel on the right, without the browser on the website', await page.isVisible('#planPanel') && /plan shows here/.test(await page.textContent('#planPanel')) && (await page.locator('#panelBrowser').count()) === 0);
   for (const b of await page.$$('#thread .steps > button')) await b.click();
-  check('the step line opens to its steps, and HTML in edits stays text', (await page.locator('#thread .tool').count()) === 2 && await page.evaluate(() => window.__xss === undefined && !document.querySelector('#thread img, #thread script')));
+  check('the step line opens to its steps, and HTML in edits stays text', (await page.locator('#thread .tool').count()) === 3 && await page.evaluate(() => window.__xss === undefined && !document.querySelector('#thread img, #thread script')));
   for (const b of await page.$$('#thread .steps > button')) await b.click(); // closed again, as people see it
   const listed = () => page.$$eval('#history .conv .q', (q) => q.map((x) => x.textContent).join('|'));
   await page.waitForFunction(() => [...document.querySelectorAll('#history .conv .q')].map((x) => x.textContent).join('|') === 'Fix the greeting', null, { timeout: 5000 }).catch(() => {}); // the list is saved a moment later
@@ -251,6 +260,11 @@ async function mockServer(route) {
   await page.click('#undo');
   await page.waitForFunction(() => document.getElementById('thread').textContent.includes('undid your last changes'));
   check('undo puts the file back and tells the AI', (await page.evaluate(() => window.__readDemo())) === 'print("helo")\n');
+  await page.setInputFiles('#attachFile', { name: 'logo.txt', mimeType: 'text/plain', buffer: Buffer.from('blue') });
+  await page.waitForSelector('#attached:not(.hidden)');
+  await page.press('#question', 'Enter');
+  await page.waitForFunction(() => document.getElementById('thread').textContent.includes('That is your brief.'));
+  check('a file can be sent in Coding with nothing typed: only the file shows', (await page.locator('#thread .msg.user').last().textContent()).trim() === 'logo.txt');
   profileRow.plan = 'free'; // back to free: the conversation can still be read, but not continued
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.waitForSelector('#codingPro');
@@ -339,6 +353,23 @@ async function mockServer(route) {
   const [pick2] = await Promise.all([page.waitForEvent('filechooser'), page.click('#attach')]);
   await pick2.setFiles(bad);
   check('unsupported files are refused with a message', /supported/.test(await page.textContent('#attachMsg')) && await page.isHidden('#attached'));
+
+  // ---------- files with nothing typed ----------
+  const menu = { name: 'menu.txt', mimeType: 'text/plain', buffer: Buffer.from('Tajine') };
+  await page.setInputFiles('#attachFile', menu);
+  await page.waitForSelector('#attached:not(.hidden)');
+  filesDown = true;
+  await page.click('#send');
+  await page.waitForFunction(() => document.querySelectorAll('#attached .file-chip').length === 1 && !document.querySelector('#thread')?.textContent.includes('menu.txt'), null, { timeout: 5000 }).catch(() => {});
+  check('a file that could not be sent comes back to the box', (await page.textContent('#attached')).includes('menu.txt') && !(await page.textContent('#thread')).includes('menu.txt'), await page.textContent('#attached'));
+  filesDown = false;
+  await page.click('#send');
+  await page.waitForFunction(() => document.getElementById('thread').textContent.includes('It is a menu.'));
+  check('a file can be sent with nothing typed: only the file shows, and it leaves the box', (await page.locator('#thread .msg.user').last().textContent()).trim() === 'menu.txt' && await page.isHidden('#attached'));
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: path.join(OUT, 'web-file-alone.png') });
+  await page.click('#send');
+  check('Send with nothing at all still only shows where to write', await page.evaluate(() => document.activeElement?.id === 'question'));
 
   // ---------- a drafted calendar event is added only when the user presses Add ----------
   await page.fill('#question', 'Book my dentist tomorrow at 10');

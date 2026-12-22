@@ -7,7 +7,7 @@ import * as backend from './backend';
 import * as browser from './browser';
 import { makePdf } from './pdf';
 import * as chat from './chat';
-import { errorKey, type Skill } from './core';
+import { errorKey, type Skill, titleFor } from './core';
 import { t } from './i18n';
 import { McpHub } from './mcp';
 import * as store from './store';
@@ -39,15 +39,17 @@ export function diskFs(root: string): Fs {
       }
     }
   }
+  async function file(rel: string, mb: number) {
+    const p = await at(rel);
+    const st = await fs.stat(p).catch(() => null);
+    if (!st) throw new Error(`${rel} does not exist.`);
+    if (!st.isFile()) throw new Error(`${rel || 'That'} is a folder, not a file.`);
+    if (st.size > mb * 1_000_000) throw new Error(`This file is over ${mb} MB: look at it with a command instead.`);
+    return p;
+  }
   return {
-    async read(rel) {
-      const p = await at(rel);
-      const st = await fs.stat(p).catch(() => null);
-      if (!st) throw new Error(`${rel} does not exist.`);
-      if (!st.isFile()) throw new Error(`${rel || 'That'} is a folder, not a file.`);
-      if (st.size > 5_000_000) throw new Error('This file is over 5 MB: look at it with a command instead.');
-      return fs.readFile(p, 'utf8');
-    },
+    read: async (rel) => fs.readFile(await file(rel, 5), 'utf8'),
+    base64: async (rel) => fs.readFile(await file(rel, 10), 'base64'),
     async write(rel, text) { const p = await at(rel, true); await fs.mkdir(path.dirname(p), { recursive: true }); await fs.writeFile(p, text); },
     async remove(rel) { await fs.rm(await at(rel, true), { force: true }); },
     async list(rel) { return (await fs.readdir(await at(rel), { withFileTypes: true })).map((d) => ({ name: d.name, dir: d.isDirectory() })); },
@@ -150,6 +152,8 @@ function deps(id: string, folder: string, ui: CoderUi, userSkills: Skill[]): Tur
   return {
     ws: workspace(folder),
     step: (m, tools, context) => backend.agentStep(m, tools, context),
+    pdf: backend.pdfPages,
+    filesOnly: t('filesOnlyCoding'),
     userSkills,
     errorText,
     save: () => {
@@ -180,7 +184,7 @@ export async function send(id: string | null, text: string, folder: string | nul
   if (!id || !(await chat.get(id))?.agent) {
     const st = folder ? await fs.stat(folder).catch(() => null) : null;
     if (!st?.isDirectory()) return null;
-    id = await chat.create(text, { coding: true, folder: folder!, agent: newState(mode) });
+    id = await chat.create(titleFor(text, files), { coding: true, folder: folder!, agent: newState(mode) });
   }
   const cid = id;
   const got = await liveFor(cid);

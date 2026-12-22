@@ -52,6 +52,10 @@ export const codingEstimate = (text: string, claude = false) => {
     : Math.ceil(t * PRICES.deepseek.miss + MAX_OUTPUT * PRICES.deepseek.out);
 };
 
+// Reserved before a PDF is read: its size, or all a Gemini model can take in when that is less, and the longest answer.
+export const PDF_OUTPUT = 16_000;
+export const pdfEstimate = (data: string) => Math.ceil(Math.min(data.length / 4, 1_048_576) * PRICES.gemini.in + PDF_OUTPUT * PRICES.gemini.out);
+
 // Reserved before a Gemini chat: up to 5 rounds (tool calls), each resending everything. Attachments count by size
 // (a token per ~3 bytes of a file, so ~4 base64 characters), an image as ~1,300 tokens, and each answer up to 2K.
 export const GEMINI_ROUNDS = 5;

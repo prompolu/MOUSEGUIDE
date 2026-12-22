@@ -190,6 +190,10 @@ test('apiWindow replays how-to steps, trims long chats and starts with the user'
   assert.equal(b[0].role, 'user');
   assert.ok(b[b.length - 1].text.startsWith('40'));
   assert.equal(apiWindow([{ role: 'user', text: 'q'.repeat(9000) }]).length, 1); // the question itself always goes
+  // files sent with nothing typed: the AI gets a request, the conversation keeps its empty text
+  assert.deepEqual(apiWindow([{ role: 'user', text: '', files: ['a.pdf'] }, { role: 'assistant', text: '' }], 'Look at this'), [{ role: 'user', text: 'Look at this' }, { role: 'assistant', text: '…' }]);
+  const { titleFor } = await import('../src/core.ts');
+  assert.deepEqual([titleFor('Hi', [{ name: 'a.pdf' }]), titleFor('', [{ name: 'a.pdf' }, { name: 'b.png' }])], ['Hi', 'a.pdf, b.png']);
 });
 
 

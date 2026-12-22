@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chatEstimate, claudeCost, codingEstimate, deepseekCost, geminiCost, isPeak, nemotronCost } from '../supabase/functions/guide/costs.ts';
+import { chatEstimate, claudeCost, codingEstimate, deepseekCost, geminiCost, isPeak, nemotronCost, pdfEstimate } from '../supabase/functions/guide/costs.ts';
 
 const peak = new Date('2026-12-07T07:00:00Z'), offPeak = new Date('2026-12-06T07:00:00Z'); // a Monday, a Sunday
 
@@ -23,6 +23,11 @@ test('a Coding step never costs more than it reserves', () => {
   const est = codingEstimate(text);
   assert.ok(est >= deepseekCost({ prompt_cache_miss_tokens: 100_000, completion_tokens: 16_000 }, peak));
   assert.ok(codingEstimate(text, true) >= claudeCost({ cache_creation_input_tokens: 100_000, output_tokens: 16_000 }));
+});
+
+test('a PDF reserves at least what reading it can cost, and never more than a model can take in', () => {
+  assert.ok(pdfEstimate('A'.repeat(4_000)) >= geminiCost({ promptTokenCount: 1_000, totalTokenCount: 17_000 }));
+  assert.equal(pdfEstimate('A'.repeat(14_000_000)), pdfEstimate('A'.repeat(4_194_304)));
 });
 
 test('chat attachments count by size, so a huge file is refused on the free plan', () => {

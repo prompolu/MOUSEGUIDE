@@ -1563,6 +1563,14 @@ function App() {
   }, [refresh]);
   // A draft kept with the conversation comes back into the box.
   useEffect(() => { if (thread?.draft) setQuestion((q) => q || thread.draft); }, [thread?.draft]);
+  // So do the files of a message that couldn't be sent.
+  const unsent = useRef(null); // { files, before: the conversation as it was when they were sent }
+  useEffect(() => {
+    const u = unsent.current;
+    if (!u || !thread?.error || thread.draft === undefined || thread === u.before) return;
+    unsent.current = null;
+    setAttachments((a) => (a.length ? a : u.files));
+  }, [thread]);
   // Follow the newest message, unless you scrolled up to read (the agent adds to a conversation many times).
   const lastId = useRef(null);
   useEffect(() => {
@@ -1614,8 +1622,8 @@ function App() {
     if (thread?.agent?.pending) { await mg.invoke('agent:act', { id, what: 'answer', value: q }); return true; } // typed instead of a button
     if (thread?.pending) return false;
     if ((!id && !folder) || thread?.folderMissing) { setHint(S.needFolder); pickFolder(); return false; }
-    if (attachments.some((f) => f.mime === 'application/pdf')) { setAttachMsg(S.attachCodingType); return false; } // no Coding model reads PDFs
     if (!currentRef.current) seen.current = { id: null, n: 0, fresh: true };
+    unsent.current = { files: attachments, before: thread };
     const opened = await mg.invoke('agent:send', { id, text: q, folder, mode: agentMode, files: attachments });
     setAttachments([]); setAttachMsg('');
     if (opened) open(opened);
@@ -1624,7 +1632,8 @@ function App() {
   const send = async (e, text) => {
     e?.preventDefault();
     const q = (text ?? question).trim();
-    if (!q) return document.getElementById('question')?.focus(); // Send with nothing written: show where to write
+    // Files can go with nothing typed, except as the answer to the agent's question. Nothing at all: show where to write.
+    if (!q && (!attachments.length || thread?.agent?.pending)) return document.getElementById('question')?.focus();
     if (web) sessionStorage.removeItem('mg.ask');
     if (coding && (thread?.agent || !thread)) {
       setHint('');
@@ -1634,6 +1643,7 @@ function App() {
     if (thread?.pending) return; // one question at a time; the text stays in the box
     setQuestion(''); setFlights((n) => n + 1);
     const files = attachments;
+    unsent.current = { files, before: thread };
     setAttachments([]); setAttachMsg('');
     const sh = share;
     setShare(false);
@@ -1651,8 +1661,8 @@ function App() {
     setAttachments(next); setAttachMsg(msg);
     document.getElementById('question')?.focus();
   };
-  const openConv = async (id) => { setCoding(!!state.conversations.find((c) => c.id === id)?.coding); setMenuOpen(false); seen.current = { id: null, n: 0 }; open(id); setQuestion(''); await refresh(); go('home'); };
-  const newChat = () => { open(null); setThread(null); setQuestion(''); setShare(false); refresh(); go('home'); };
+  const openConv = async (id) => { unsent.current = null; setCoding(!!state.conversations.find((c) => c.id === id)?.coding); setMenuOpen(false); seen.current = { id: null, n: 0 }; open(id); setQuestion(''); await refresh(); go('home'); };
+  const newChat = () => { unsent.current = null; open(null); setThread(null); setQuestion(''); setShare(false); refresh(); go('home'); };
   const shareClick = async () => { if (!share && mg.beforeShare && !(await mg.beforeShare())) return; setShare(!share); };
   const slashList = slashItems(question, coding, state?.skills ?? []); // cheap, and after an early return: no hook
   const slashOn = slashList.length > 0 && !slash.off;

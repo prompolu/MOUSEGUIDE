@@ -513,6 +513,8 @@ export interface CalendarEvent { summary: string; start: string; end: string; lo
 export interface Attachment { name: string; mime: string; data: string } // data: base64
 export const ATTACH_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/plain'];
 export const MAX_ATTACHMENTS = 3;
+// A new conversation's title: what was typed, or the names of files sent alone.
+export const titleFor = (text: string, files: { name: string }[]) => (text || files.map((f) => f.name).join(', ')).slice(0, 80);
 export const MAX_ATTACH_BYTES = 10_000_000;
 // Files a page hands over for one message: at most 3, known types, base64, 10 MB each, sane names.
 export function cleanAttachments(v: unknown): Attachment[] | null {
@@ -638,10 +640,11 @@ export function skillsFor(text: string, skills: Skill[]): { name: string; instru
 // the last 59 messages and 40,000 characters (full answers are long; every question re-sends the history and
 // counts against the usage limits), always starting with the user's.
 const HISTORY_CHARS = 40_000;
-export function apiWindow(messages: ChatMsg[]): { role: 'user' | 'assistant'; text: string; image?: string }[] {
+// filesOnly: what a message of files alone asks (its own text is empty).
+export function apiWindow(messages: ChatMsg[], filesOnly = '…'): { role: 'user' | 'assistant'; text: string; image?: string }[] {
   const api = messages.map((m) => ({
     role: m.role,
-    text: (m.howto ? `${m.text}\n${m.howto.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}` : m.pdf ? `${m.text}\n[PDF "${m.pdf.title}"]\n${m.pdf.html}` : m.text).trim().slice(0, 8000) || '…',
+    text: (m.howto ? `${m.text}\n${m.howto.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}` : m.pdf ? `${m.text}\n[PDF "${m.pdf.title}"]\n${m.pdf.html}` : m.text).trim().slice(0, 8000) || (m.files?.length ? filesOnly : '…'),
   }));
   let start = Math.max(0, api.length - 59);
   for (let total = 0, i = api.length - 1; i >= start; i--) {

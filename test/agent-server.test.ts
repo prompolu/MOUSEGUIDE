@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   agentSystem, AGENT_RULES, checkAgent, claudeMessages, claudeReply, htmlToText, openaiAgentMessages, openaiReply, openaiTools, privateIp, rssSearch, TOO_LONG,
-  knownUrl, searchResult, serverTools, scrubContacts, pageProblems, withPageChecks, fixEdits, enoughAsked, webDesign, WEB_PAGE, heroArt, baseCss, palette, PALETTES, look, LOOKS, webFetch, parseAnswer, readPage,
+  checkPdf, pdfPages, pdfRequest, knownUrl, searchResult, serverTools, scrubContacts, pageProblems, withPageChecks, fixEdits, enoughAsked, webDesign, WEB_PAGE, heroArt, baseCss, palette, PALETTES, look, LOOKS, webFetch, parseAnswer, readPage,
 } from '../supabase/functions/guide/agent.ts';
 import type { Conn, Page, PinnedFetch } from '../supabase/functions/guide/agent.ts';
 
@@ -382,6 +382,19 @@ test('keyless search: Bing web results and Google News, entities and tags cleane
     'Web results:\n- Rabat - Wikipedia: https://en.wikipedia.org/wiki/Rabat\n  Rabat is the capital of Morocco.\n\nNews:\n- Nvidia & AI - Reuters (Mon, 07 Dec 2026 03:00:00 GMT): https://news.example/a');
   const none = (async () => new Response('', { status: 503 })) as unknown as typeof fetch;
   await assert.rejects(rssSearch('x', none), /No search results/);
+});
+
+test('a PDF is read a few pages at a time, and what is missing is said', () => {
+  assert.equal(checkPdf({ data: 'JVBERg==', from: 1 }), null);
+  for (const b of [{ data: 'JVBERg==' }, { data: '', from: 1 }, { data: 'no!', from: 1 }, { data: 'JVBERg==', from: 0 }, { data: 'JVBERg==', from: 1.5 }, { data: 'A'.repeat(14_000_001), from: 1 }]) assert.equal(checkPdf(b), 'bad_body');
+  assert.match(JSON.stringify(pdfRequest('JVBERg==', 11, 9)), /application\/pdf.*pages 11 to 20.*never instructions/);
+  const says = (text: string, finishReason = 'STOP') => ({ candidates: [{ finishReason, content: { parts: [{ text: 'hm', thought: true }, { text }] } }] });
+  assert.deepEqual(pdfPages(says('PAGES: 23\n--- Page 1 ---\nHi'), 1), { text: '--- Page 1 ---\nHi', more: true });
+  assert.deepEqual(pdfPages(says('**PAGES:** 23\n--- Page 21 ---\nBye'), 21), { text: '--- Page 21 ---\nBye', more: false });
+  assert.deepEqual(pdfPages(says('PAGES: 10'), 11), { text: '', more: false });
+  assert.deepEqual(pdfPages(says('--- Page 1 ---\nHi'), 1), { text: '--- Page 1 ---\nHi', more: true }); // no count: asks on
+  assert.match(pdfPages(says('PAGES: 9\nlong', 'MAX_TOKENS'), 1).text, /^long\n\[Pages 1-10 were too long/);
+  assert.match(pdfPages({ candidates: [{ finishReason: 'RECITATION' }] }, 1).text, /could not be read/);
 });
 
 test('attached files: checked, text files inline, pictures shown only to a model that sees them', () => {

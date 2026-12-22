@@ -10,10 +10,11 @@ export type AgentMsg =
   | { role: 'assistant'; text: string; calls?: Call[]; raw?: unknown[] } // raw: Claude's own blocks, replayed as they came
   | { role: 'tool'; results: Result[] };
 export interface ToolDef { name: string; description: string; input_schema: Record<string, unknown> }
-// A file the user attached: a picture (JPEG, PNG, WebP) or a text file, base64. Only the newest message's files are sent
-// with their data (a picture costs as much as a long file at every step); earlier ones are named, and stored without data.
+// A file the user attached: a picture (JPEG, PNG, WebP), a text file or a PDF (sent as its text, see pdfText), base64.
+// Only the newest message's files are sent with their data (a picture costs as much as a long file at every step);
+// earlier ones are named, and stored without data.
 export interface AgentFile { name: string; mime: string; data?: string }
-export const AGENT_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'text/plain'];
+export const AGENT_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'text/plain', 'application/pdf'];
 // What the screen sent, checked: at most 3 files of those types, each under 10 MB (as base64).
 export const cleanFiles = (v: unknown): AgentFile[] => (Array.isArray(v) ? v : [])
   .filter((f) => typeof f?.name === 'string' && f.name && AGENT_FILE_TYPES.includes(f.mime) && typeof f.data === 'string' && f.data && f.data.length <= 14_000_000 && /^[A-Za-z0-9+/=]+$/.test(f.data))
@@ -45,7 +46,7 @@ const PATH = S('File path, relative to the project folder.');
 const obj = (properties: Record<string, unknown>, required: string[]) => ({ type: 'object', properties, required });
 
 export const FILE_TOOLS: ToolDef[] = [
-  { name: 'Read', description: 'Reads a text file in the project folder and returns it with line numbers. For long files, read a part with offset and limit.', input_schema: obj({ path: PATH, offset: { type: 'integer', description: 'First line to read, from 1.' }, limit: { type: 'integer', description: 'How many lines (default 2000).' } }, ['path']) },
+  { name: 'Read', description: 'Reads a text file or a PDF (its text) in the project folder and returns it with line numbers. For long files, read a part with offset and limit.', input_schema: obj({ path: PATH, offset: { type: 'integer', description: 'First line to read, from 1.' }, limit: { type: 'integer', description: 'How many lines (default 2000).' } }, ['path']) },
   { name: 'Write', description: 'Creates a file, or replaces all of an existing one (read it first). Prefer Edit to change part of a file.', input_schema: obj({ path: PATH, content: S('The whole new content.') }, ['path', 'content']) },
   { name: 'Edit', description: 'Replaces exact text in a file. old_string must match the file exactly, indentation included, and occur once unless replace_all is true. Read the file first.', input_schema: obj({ path: PATH, old_string: S('The text to replace.'), new_string: S('The new text.'), replace_all: { type: 'boolean', description: 'Replace every occurrence.' } }, ['path', 'old_string', 'new_string']) },
   { name: 'Glob', description: 'Finds files by name pattern, like "**/*.ts" or "src/**/test_*.py" (a pattern without "/" matches file names anywhere). Skips .git, node_modules and build folders.', input_schema: obj({ pattern: S('The glob pattern.'), path: S('Folder to search in, relative to the project folder (default: all of it).') }, ['pattern']) },
@@ -239,6 +240,7 @@ export const IGNORED = new Set(['.git', 'node_modules', 'dist', 'build', 'out', 
 // ---------- file tools, over the desktop's disk or the website's opened folder ----------
 export interface Fs {
   read(rel: string): Promise<string>;                          // throws if it's missing ("… does not exist.") or not a file
+  base64(rel: string): Promise<string>;                        // a PDF, up to 10 MB
   write(rel: string, text: string | Uint8Array): Promise<void>; // creates folders on the way
   remove(rel: string): Promise<void>;
   list(rel: string): Promise<{ name: string; dir: boolean }[]>;
@@ -511,13 +513,16 @@ export interface Live {
   changes: { rel: string; before: string | null }[][];
   error?: string;
   draft?: string;
+  pdf?: { data: string; text: string }; // the last PDF read
 }
 export const newLive = (state: AgentState): Live => ({ state, running: false, stop: false, changes: [] });
 export interface TurnDeps {
   ws: Workspace;
   step: Host['step'];
+  pdf(data: string, from: number): Promise<{ text: string; more: boolean }>; // some of a PDF's pages as text (the server)
   save(): void | Promise<void>;
   userSkills: { name: string; instructions: string; description?: string }[]; // the skills saved in Settings
+  filesOnly: string; // what a message of files alone asks, in the user's language; the screen shows only the files
   errorText(e: unknown): string;
 }
 
@@ -530,18 +535,39 @@ export async function contextFor(ws: Workspace, mode: Mode, userSkills: TurnDeps
   return { context, skills, tools: toolsFor(!!ws.bash, ws.mcp?.tools() ?? [], !!ws.browser, !!ws.pdf) };
 }
 
+// A PDF's text: no Coding model reads PDFs, so the server has Gemini write it out, a few pages at a time. The last one is
+// kept: reading on in it with offset asks nothing again.
+// shortcut: the first 50 pages, raise MAX_PDF_PAGES if people work with longer ones.
+const PDF_PAGES = 10, MAX_PDF_PAGES = 50; // PDF_PAGES: as on the server
+async function pdfText(live: Live, d: TurnDeps, data: string): Promise<string> {
+  if (live.pdf?.data === data) return live.pdf.text;
+  const parts: string[] = [];
+  let more = true;
+  for (let from = 1; more && from <= MAX_PDF_PAGES && !live.stop; from += PDF_PAGES) {
+    const r = await d.pdf(data, from);
+    parts.push(r.text);
+    more = r.more;
+  }
+  if (more) parts.push(`[Only the first ${MAX_PDF_PAGES} pages were read.]`);
+  const text = parts.filter(Boolean).join('\n\n').replace(/(.{1000}\S*) /g, '$1\n') || '(no text in this PDF)'; // Read cuts very long lines
+  if (!live.stop) live.pdf = { data, text };
+  return text;
+}
+const textFile = (name: string, text: string): AgentFile => ({ name, mime: 'text/plain', data: btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join('')) });
+
 // The user sends a message: /init and /review become their prompts, and /skill-name sends that skill's instructions with
 // it, so every model follows them (a weaker one might not load the skill itself).
 export async function userTurn(live: Live, text: string, d: TurnDeps, files: AgentFile[] = []) {
   const s = live.state;
   const cmd = text.match(/^\/([a-z0-9-]+)\b\s*([\s\S]*)$/);
-  const prompt = cmd && SLASH_PROMPTS[cmd[1]] ? `${SLASH_PROMPTS[cmd[1]]}${cmd[2] ? `\n\n${cmd[2]}` : ''}` : text;
+  const prompt = !text ? d.filesOnly : cmd && SLASH_PROMPTS[cmd[1]] ? `${SLASH_PROMPTS[cmd[1]]}${cmd[2] ? `\n\n${cmd[2]}` : ''}` : text;
   s.messages.push({ role: 'user', text: prompt, ...(prompt !== text ? { shown: text } : {}), ...(files.length ? { files } : {}) });
   const mark = s.messages.length;
   Object.assign(live, { running: true, stop: false, error: undefined, draft: undefined });
   live.changes.push([]);
   await d.save();
   try {
+    for (const [i, f] of files.entries()) if (f.mime === 'application/pdf' && f.data) files[i] = textFile(f.name, await pdfText(live, d, f.data)); // the message holds this list
     await d.ws.prepare?.();
     const { context, skills, tools } = await contextFor(d.ws, s.mode, d.userSkills);
     const named = cmd && !SLASH_PROMPTS[cmd[1]] ? skills.find((k) => k.name === cmd[1]) : undefined;
@@ -599,6 +625,11 @@ function hostFor(live: Live, d: TurnDeps, skills: SkillInfo[]): Host {
       if (c.name.startsWith('mcp__')) {
         if (!d.ws.mcp) throw new Error('No MCP servers here.');
         return d.ws.mcp.call(c.name, c.input);
+      }
+      const pdf = c.name === 'Read' && /\.pdf$/i.test(String(c.input.path ?? '')) && relPath(d.ws.root, c.input.path);
+      if (pdf) {
+        const data = await d.ws.fs.base64(pdf);
+        try { return cap(numbered(await pdfText(live, d, data), Number(c.input.offset) || 1, Number(c.input.limit) || 2000)); } catch (e) { throw new Error(`This PDF can't be read now: ${d.errorText(e)}`); }
       }
       return fileTool(d.ws.fs, d.ws.root, c, (rel, before) => {
         const turn = live.changes[live.changes.length - 1];

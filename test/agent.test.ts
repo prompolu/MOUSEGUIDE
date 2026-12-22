@@ -10,6 +10,7 @@ function memFs(files: Record<string, string>): Fs & { files: Record<string, stri
   return {
     files,
     async read(rel) { if (!(rel in files)) throw new Error(`${rel} does not exist.`); if (files[rel] === 'TOO BIG') throw new Error('This file is over 5 MB.'); return files[rel]; },
+    async base64(rel) { if (!(rel in files)) throw new Error(`${rel} does not exist.`); return Buffer.from(files[rel]).toString('base64'); },
     async write(rel, text) { files[rel] = text; },
     async remove(rel) { delete files[rel]; },
     async list(rel) {
@@ -380,8 +381,46 @@ test('attached files: only the newest message sends their data; earlier ones are
   // stored without data (after a restart): named, not sent
   assert.deepEqual(forServer(storable(s)).at(-1), { role: 'user', text: 'and this\n\n[Attached: notes.txt]' });
   // from the screen: at most 3, known types, base64 only
-  assert.deepEqual(cleanFiles([pic, { ...txt, mime: 'application/pdf' }, { ...txt, data: 'not base64!' }, txt, txt, txt]).map((f) => f.name), ['shot.png', 'notes.txt', 'notes.txt']); // bad ones dropped first
+  assert.deepEqual(cleanFiles([pic, { ...txt, mime: 'application/zip' }, { ...txt, data: 'not base64!' }, txt, txt, txt]).map((f) => f.name), ['shot.png', 'notes.txt', 'notes.txt']); // bad ones dropped first
   assert.deepEqual(cleanFiles('nope'), []);
+});
+
+test('PDFs, attached or in the project: the AI gets their text, never the PDF; one is read once', async () => {
+  const asked: number[] = [], sent: { role: string; files?: { mime: string; data: string }[]; results?: { output: string; error?: boolean }[] }[][] = [];
+  const pages: Record<number, { text: string; more: boolean }> = { 1: { text: 'Total: 42 د.م.', more: true }, 11: { text: 'End', more: false } };
+  const w = ws({ 'spec.pdf': '%PDF-1.7 spec', 'bad.pdf': '%PDF-1.7 bad' });
+  const run = async (steps: StepReply[], files: { name: string; mime: string; data: string }[], pdf: (data: string, from: number) => Promise<{ text: string; more: boolean }>) => {
+    const live = newLive(newState());
+    await userTurn(live, 'build it', { ws: w, userSkills: [], errorText: () => 'Busy, try again', save: () => undefined, pdf, step: async (m: never) => { sent.push(structuredClone(m)); return steps.shift()!; } } as never, files);
+    return live;
+  };
+  const read = (path: string, id: string, more = {}) => call('Read', { path, ...more }, id);
+  const pdf = async (data: string, from: number) => { asked.push(from); if (Buffer.from(data, 'base64').toString().endsWith('bad')) throw new Error('busy'); return pages[from]; };
+  const live = await run([{ message: { text: '', calls: [read('spec.pdf', '1'), read('spec.pdf', '2', { offset: 3 }), read('bad.pdf', '3'), read('no.pdf', '4'), read('../x.pdf', '5')] } }, { message: { text: 'Done.' } }],
+    [{ name: 'brief.pdf', mime: 'application/pdf', data: Buffer.from('%PDF-1.7 brief').toString('base64') }], pdf);
+  const file = sent[0][0].files![0];
+  assert.equal(file.mime, 'text/plain');
+  assert.equal(Buffer.from(file.data, 'base64').toString(), 'Total: 42 د.م.\n\nEnd');
+  const out = sent[1].find((m) => m.role === 'tool')!.results!;
+  assert.match(out[0].output, /1\tTotal: 42 د\.م\.\n[\s\S]*3\tEnd/);
+  assert.match(out[1].output, /^\s+3\tEnd$/);
+  assert.deepEqual([out[2].error, out[2].output], [true, "This PDF can't be read now: Busy, try again"]);
+  assert.match(out[3].output, /no\.pdf does not exist/);
+  assert.match(out[4].output, /outside the project folder/);
+  assert.deepEqual(asked, [1, 11, 1, 11, 1]); // brief, spec (once for its two reads), bad
+  assert.equal(JSON.stringify(live.state).includes('JVBER'), false); // the PDF itself isn't kept
+  // one that can't be read: the message isn't sent without it, and comes back to the box
+  sent.length = 0;
+  const failed = await run([], [{ name: 'bad.pdf', mime: 'application/pdf', data: Buffer.from('bad').toString('base64') }], pdf);
+  assert.deepEqual([failed.error, failed.draft, failed.state.messages.length, sent.length], ['Busy, try again', 'build it', 0, 0]);
+  // files with nothing typed: the AI is asked about them, the screen shows only the files
+  const alone = newLive(newState());
+  await userTurn(alone, '', { ws: w, userSkills: [], errorText: String, save: () => undefined, filesOnly: 'Look at this', step: async (m: never) => { sent.push(structuredClone(m)); return { message: { text: 'A note.' } }; } } as never, [{ name: 'a.txt', mime: 'text/plain', data: 'aGk=' }]);
+  assert.equal((sent.at(-1)![0] as unknown as { text: string }).text, 'Look at this');
+  assert.equal((alone.state.messages[0] as { shown?: string }).shown, '');
+  // a very long one stops at 50 pages and says so
+  const long = await run([{ message: { text: 'ok' } }], [{ name: 'l.pdf', mime: 'application/pdf', data: 'TA==' }], async () => ({ text: 'x', more: true }));
+  assert.match(long.pdf!.text, /^(x\n\n){5}\[Only the first 50 pages were read\.\]$/);
 });
 
 test('Browser: an outside address is asked about unless the user named the site', () => {
