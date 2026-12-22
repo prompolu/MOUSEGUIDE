@@ -95,7 +95,8 @@ function fit() {
 // live guide's rule).
 function readable(wc?: WebContents): '' | 'yes' | 'private' {
   const url = wc?.getURL();
-  if (!wc || !url || url === HOME || !/^(https?|file):/.test(url)) return '';
+  // Google can add a ?… to its start page's address: it is still the start page.
+  if (!wc || !url || url.split(/[?#]/)[0] === HOME || !/^(https?|file):/.test(url)) return '';
   return isBlocked(new URL(url).hostname, wc.getTitle()) ? 'private' : 'yes';
 }
 function tell() {

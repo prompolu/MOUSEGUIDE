@@ -260,13 +260,23 @@ const quit = async (app) => {
   await main.screenshot({ path: path.join(OUT, 'ui-home.png') });
 
   // The browser button opens the browser as a panel beside the chat, with its tab and address bar; it closes again.
+  // A stand-in for Google, whose start page adds a ?zx=… to its own address a moment after it opens (seen on GitHub's
+  // computers, 22 Dec 2026): whether the real one had done it yet decided if this passed.
+  await app.evaluate(({ session }) => session.fromPartition('mouseguide-agent').protocol.handle('https', () =>
+    new Response('<title>Google</title><script>history.replaceState(null, "", "/?zx=1")</script>', { headers: { 'content-type': 'text/html' } })));
   await main.click('#browser');
   await main.waitForSelector('#address', { state: 'visible' });
   await main.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 1);
   await main.screenshot({ path: path.join(OUT, 'ui-browser.png') });
   // The chat reads the page in front there, and says so; not its fields, its address's private part, or a bank.
   const visit = async (p) => { await main.fill('#address', `localhost:${server.address().port}${p}`); await main.press('#address', 'Enter'); };
-  assert.equal(await main.$('#pageRead'), null); // nothing to read on the start page
+  const at = () => app.evaluate(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL()).find((u) => u.startsWith('https://www.google.com/')));
+  for (let i = 0; i < 50 && !(await at())?.includes('zx=1'); i++) await main.waitForTimeout(100);
+  assert.equal(await at(), 'https://www.google.com/?zx=1');
+  await main.waitForTimeout(500);
+  // Counted, not compared to null: a failure then wrote out the whole page object, which used up the memory.
+  assert.equal(await main.locator('#pageRead').count(), 0, 'nothing to read on the start page');
+  await app.evaluate(({ session }) => session.fromPartition('mouseguide-agent').protocol.unhandle('https'));
   await visit('/bank');
   await main.waitForFunction(() => /bank|banque/.test(document.getElementById('pageRead')?.textContent));
   await visit('/recipe?token=private-code');
