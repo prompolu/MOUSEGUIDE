@@ -179,6 +179,7 @@ async function mockGithub(route) {
   await p3.goto(URL_);
   await signIn(p3);
   await p3.waitForFunction(() => /isn't allowed/.test(document.getElementById('gateMsg').textContent));
+  await p3.waitForSelector('#signin', { state: 'visible' }); // the message comes first, then the sign-out
   check('other accounts are refused and signed out', await p3.isVisible('#signin') && await p3.isHidden('#dash'));
   state.admin = true; state.factors = [];
 
