@@ -33,7 +33,7 @@ async function once(name, start) {
   fs.rm(home, { recursive: true, force: true, maxRetries: 5 }, () => {});
   return { ok, slow };
 }
-const plain = (at) => once(`asked ${at} ms after it was ready`, async ({ exe, args }, hear) => {
+const plain = (at) => once(at === 'bubble' ? 'asked as the bubble is ready' : `asked ${at} ms after it was ready`, async ({ exe, args }, hear) => {
   const child = spawn(exe, args, { env: { ...env, QUIT_AT: String(at) } });
   child.stdout.on('data', hear); child.stderr.on('data', hear);
   return { child };
@@ -42,12 +42,13 @@ const driven = (i) => once(`through Playwright, ${i}`, async ({ exe, args }, hea
   const app = await electron.launch({ executablePath: exe, args, env, timeout: 60_000 });
   const child = app.process();
   child.stdout.on('data', hear); child.stderr.on('data', hear);
-  await app.evaluate(({ screen }) => screen.getPrimaryDisplay().id);
+  await app.evaluate(({ app: a }) => a.whenReady().then(() => true));
   return { child, quit: () => { app.close().catch(() => {}); } };
 });
 
 (async () => {
   const todo = [0, 25, 50, 100, 150, 200, 300, 400, 600, 900, 1300, 2000].flatMap((at, i) => [() => plain(at), () => driven(i + 1)]);
+  todo.unshift(() => plain('bubble'), () => plain('bubble'));
   const results = [];
   await Promise.all([1, 2].map(async () => { while (todo.length) results.push(await todo.shift()()); }));
   const stuck = results.filter((r) => !r.ok).length;

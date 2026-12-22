@@ -155,7 +155,12 @@ async function setBubbleHidden(hidden: boolean) {
   refreshTray();
 }
 
+// Quit while Lemai is still starting: the start went on, opened this window after the quit had closed the others, and
+// Lemai stayed for ever (December 2026). Nothing here cancels a quit, so it is never set back.
+let quitting = false;
+app.once('before-quit', () => { quitting = true; });
 function openMain() {
+  if (quitting) return;
   if (mainWin && !mainWin.isDestroyed()) { if (mainWin.webContents.isCrashed()) mainWin.webContents.reload(); mainWin.show(); mainWin.focus(); return; }
   const dark = nativeTheme.shouldUseDarkColors;
   const area = screen.getPrimaryDisplay().workAreaSize; // room for all three columns, but never bigger than the screen
