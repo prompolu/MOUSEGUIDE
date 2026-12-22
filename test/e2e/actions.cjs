@@ -92,6 +92,8 @@ const last = (part) => seen.filter((s) => s.url.includes(part)).at(-1);
   const pick = (i) => app.evaluate((_e, n) => { globalThis.__menu.items[n].click(); }, i);
   const link = (l) => app.evaluate(({ app: a }, u) => { a.emit('open-url', { preventDefault() {} }, u); }, l);
   const state = () => invoke('app:state');
+  // For a message that makes the window close: it can be gone before the page answers.
+  const sendAndClose = (w, ch, d) => w.evaluate(([c, x]) => window.mg.send(c, x), [ch, d]).catch((e) => { if (!/has been closed/.test(e.message)) throw e; });
 
   // ---------- account ----------
   check('a leaked password is refused when signing up', (await invoke('auth:submit', { email: 'sara@example.com', password: 'password', create: true })).error === true);
@@ -224,12 +226,12 @@ const last = (part) => seen.filter((s) => s.url.includes(part)).at(-1);
   await invoke('zones:open');
   let z = await win('zones');
   await z.waitForSelector('button');
-  await z.evaluate(() => window.mg.send('zones:save', [{ x: 0.1, y: 0.1, width: 0.2, height: 0.2 }, { x: 'bad' }]));
+  await sendAndClose(z, 'zones:save', [{ x: 0.1, y: 0.1, width: 0.2, height: 0.2 }, { x: 'bad' }]);
   await until(() => !app.windows().some((p) => p.url().endsWith('zones.html')));
   await invoke('zones:open');
   z = await win('zones');
   check('private zones are kept, and shown again', await until(() => z.evaluate(() => document.querySelectorAll('.zone').length === 1)));
-  await z.evaluate(() => window.mg.send('zones:cancel'));
+  await sendAndClose(z, 'zones:cancel');
   check('and can be closed', await until(() => !app.windows().some((p) => p.url().endsWith('zones.html'))));
 
   // ---------- settings, permissions, links ----------

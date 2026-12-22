@@ -10,6 +10,8 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const { _electron: electron, chromium } = require('playwright');
 
+require('./memory.cjs').watchMemory();
+
 const ROOT = path.join(__dirname, '..', '..');
 const OUT = process.env.E2E_OUT || path.join(os.tmpdir(), 'mouseguide-e2e');
 fs.mkdirSync(OUT, { recursive: true });
