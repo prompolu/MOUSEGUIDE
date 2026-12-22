@@ -260,13 +260,34 @@ const quit = async (app) => {
   await main.screenshot({ path: path.join(OUT, 'ui-home.png') });
 
   // The browser button opens the browser as a panel beside the chat, with its tab and address bar; it closes again.
+  // For the log only, it never fails: the addresses Google's real start page ends up on, in fresh sessions.
+  console.log('google start page:', JSON.stringify(await app.evaluate(async ({ BrowserWindow }) => {
+    const ends = await Promise.all(Array.from({ length: 8 }, async (_, i) => {
+      const w = new BrowserWindow({ show: false, webPreferences: { partition: `google-${i}` } }), seen = [];
+      for (const ev of ['did-navigate', 'did-navigate-in-page']) w.webContents.on(ev, () => seen.push(w.webContents.getURL().slice(0, 120)));
+      await Promise.race([w.loadURL('https://www.google.com/').catch((e) => seen.push(e.code)), new Promise((r) => setTimeout(r, 8000))]);
+      await new Promise((r) => setTimeout(r, 3000));
+      w.destroy();
+      return [...new Set(seen)].join(' > ');
+    }));
+    return ends.reduce((n, e) => ({ ...n, [e]: (n[e] ?? 0) + 1 }), {});
+  }).catch((e) => e.message)));
+  // A stand-in for Google, whose start page can add a ?… to its own address: the real one made this fail on Windows.
+  await app.evaluate(({ session }) => session.fromPartition('mouseguide-agent').protocol.handle('https', () =>
+    new Response('<title>Google</title><script>history.replaceState(null, "", "/?zx=1")</script>', { headers: { 'content-type': 'text/html' } })));
   await main.click('#browser');
   await main.waitForSelector('#address', { state: 'visible' });
   await main.waitForFunction(() => document.querySelectorAll('[role=tab]').length === 1);
   await main.screenshot({ path: path.join(OUT, 'ui-browser.png') });
   // The chat reads the page in front there, and says so; not its fields, its address's private part, or a bank.
   const visit = async (p) => { await main.fill('#address', `localhost:${server.address().port}${p}`); await main.press('#address', 'Enter'); };
-  assert.equal(await main.$('#pageRead'), null); // nothing to read on the start page
+  const at = () => app.evaluate(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL()).find((u) => u.startsWith('https://www.google.com/')));
+  for (let i = 0; i < 50 && !(await at())?.includes('zx=1'); i++) await main.waitForTimeout(100);
+  assert.equal(await at(), 'https://www.google.com/?zx=1');
+  await main.waitForTimeout(500);
+  // Counted, not compared to null: a failure then wrote out the whole page object, which used up the memory.
+  assert.equal(await main.locator('#pageRead').count(), 0, 'nothing to read on the start page');
+  await app.evaluate(({ session }) => session.fromPartition('mouseguide-agent').protocol.unhandle('https'));
   await visit('/bank');
   await main.waitForFunction(() => /bank|banque/.test(document.getElementById('pageRead')?.textContent));
   await visit('/recipe?token=private-code');
