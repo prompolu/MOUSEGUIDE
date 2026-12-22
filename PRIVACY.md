@@ -25,7 +25,7 @@ Lemai asks once whether you want the same conversations on every device you sign
 - **Attached files** (photos, PDFs, text files) go to Google Gemini with the message you attach them to, and aren't kept by Lemai: only their names stay in your conversation on your device. Photos are re-saved first, which removes hidden data such as their location.
 - **The web page open in Lemai's browser,** beside a chat (desktop app): its address, title and text go to Google Gemini with each message you send there, and aren't kept by Lemai. The line above the message box names the page, and its ✕ turns this off. What is typed in the page's fields isn't sent, nor the part of the address after the "?"; bank and password manager sites are never read.
 - **Skills** you write stay on your device and are sent with the messages they apply to.
-- **Google Calendar and Drive** (only if you connect them in Settings): Lemai's server keeps an encrypted Google access key for your account, readable only by the server, so it can read your calendar and Drive when you ask about them, and add an event only after you press "Add". What it reads goes to Google Gemini with your question and isn't kept. Disconnecting in Settings, or deleting your account, deletes that key and revokes Lemai's access at Google.
+- **Google Calendar** (only if you connect it in Settings): Lemai's server keeps an encrypted Google access key for your account, readable only by the server, so it can read your calendar when you ask about it, and add an event only after you press "Add". What it reads goes to Google Gemini with your question and isn't kept. Disconnecting in Settings, or deleting your account, deletes that key and revokes Lemai's access at Google.
 
 ## The Coding agent
 
@@ -68,7 +68,7 @@ Lemai also runs in a web browser at https://prompolu.github.io/lemai/ (chat and 
 | On a Mac, the names of the apps in your Dock and of the menus in the menu bar, so the guide points at the right one | With each step of a live guide | Our server, then Google Gemini | No |
 | Your like or dislike of a chat, and the reason if you choose one (nothing from the conversation) | When you answer "How is Lemai doing?" | Supabase | Yes, until you delete your account |
 | Error reports (error message, app version, operating system; no content) | When the app hits an error | Supabase | Yes, for fixing bugs |
-| An encrypted Google access key, and the Google email it belongs to | When you connect Google Calendar & Drive | Supabase | Yes, until you disconnect or delete your account |
+| An encrypted Google access key, and the Google email it belongs to | When you connect Google Calendar | Supabase | Yes, until you disconnect or delete your account |
 | Your email address, name, country, postal code and payment details (card or PayPal), and your Lemai account ID | When you buy, change or cancel a paid plan | Paddle.com, our online reseller and Merchant of Record, which processes the payment, tax and invoices. Lemai never sees your card number | Lemai keeps only your Paddle customer ID and your plan; Paddle keeps what the law requires for payments and tax |
 | The first 5 characters of a fingerprint (SHA-1 hash) of a new password, never the password | When you create an account or choose a new password | Have I Been Pwned (api.pwnedpasswords.com), to warn you if the password appeared in a data breach | No |
 

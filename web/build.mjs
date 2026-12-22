@@ -64,7 +64,7 @@ const ld = {
         'Documents as designed PDFs: CVs, letters, quotes, invoices and revision sheets',
         'Coding agent that builds and tests websites and apps (Pro and Max)',
         'Live guide: a cursor points to each click on your screen, step by step (desktop app)',
-        'Google Calendar and Drive',
+        'Google Calendar',
       ],
     },
     { '@type': 'FAQPage', mainEntity: faq },
@@ -222,9 +222,16 @@ copyFileSync(`${root}node_modules/@supabase/supabase-js/dist/umd/supabase.js`, `
 cpSync(`${root}renderer/ui`, `${out}ui`, { recursive: true, filter: (f) => !/[/\\](ask|bubble|overlay|zones)\.(js|css)$/.test(f) });
 for (const f of ['bridge.js', 'pdf.js']) copyFileSync(`${root}web/${f}`, out + f);
 for (const f of ['apple-touch-icon.png', 'email-header.jpg']) copyFileSync(`${root}web/${f}`, out + f); // the second: supabase/templates
-for (const f of ['connected.html', 'connected.js', 'pay.html', 'pay.js']) copyFileSync(`${root}web/${f}`, out + f); // where Google sends people back // iPhone "Add to Home Screen" ignores SVG icons
+for (const f of ['connected.html', 'connected.js', 'pay.js']) copyFileSync(`${root}web/${f}`, out + f); // where Google sends people back // iPhone "Add to Home Screen" ignores SVG icons
 copyFileSync(`${root}build/icon.svg`, `${out}icon.svg`); // the star, as on the app's own icon
+// The checkout page, with Lemai's own Paddle client token (public) when the repository variable is set.
+const paddle = process.env.PADDLE_CLIENT_TOKEN?.trim() ?? '';
+if (paddle && !/^(live|test)_\w+$/.test(paddle)) throw new Error('PADDLE_CLIENT_TOKEN must be a client-side token (live_… or test_…)');
+if (!read('web/pay.html').includes('__PADDLE_TOKEN__')) throw new Error('build: no place for the token in pay.html');
+writeFileSync(`${out}pay.html`, read('web/pay.html').replace('__PADDLE_TOKEN__', paddle));
 writeFileSync(`${out}.nojekyll`, '');
+// Cloudflare only: no page may be shown inside another site (a <meta> policy can't say this).
+writeFileSync(`${out}_headers`, "/*\n  Content-Security-Policy: frame-ancestors 'none'\n");
 
 // The owner dashboard: its own page, sharing the site's config, Supabase client and theme.
 mkdirSync(`${out}dashboard`);

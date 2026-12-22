@@ -52,8 +52,8 @@ test('attachments and skills: types, sizes, counts and only on user messages', (
   assert.equal(checkChat({ messages: [u('x')], tz: "'; drop table" }), 'bad_content');
   const req = geminiChatRequest([{ role: 'user', text: 'see', files: [f('application/pdf')] }], 'sys', true);
   assert.deepEqual(req.contents[0].parts.slice(1), [{ text: '[Attached file: a.pdf]' }, { inlineData: { mimeType: 'application/pdf', data: 'QUJD' } }]);
-  assert.ok(req.tools[0].functionDeclarations.some((d: any) => d.name === 'drive_read'));
-  assert.ok(!geminiChatRequest([{ role: 'user', text: 'x' }], 'sys').tools[0].functionDeclarations.some((d: any) => d.name === 'drive_read'));
+  assert.ok(req.tools[0].functionDeclarations.some((d: any) => d.name === 'calendar_list_events'));
+  assert.ok(!geminiChatRequest([{ role: 'user', text: 'x' }], 'sys').tools[0].functionDeclarations.some((d: any) => d.name === 'calendar_list_events'));
   const names = (r: any) => r.tools[0].functionDeclarations.map((d: any) => d.name);
   assert.deepEqual(names(geminiChatRequest([{ role: 'user', text: 'news?' }], 'sys', false, true)), ['offer_guide', 'make_pdf', 'web_search']);
   assert.ok(!names(geminiChatRequest([{ role: 'user', text: 'x' }], 'sys')).includes('web_search'));
@@ -90,7 +90,7 @@ test('Nemotron (Gemini overloaded) reads like Gemini: a guide offer, a tool call
   const { asGemini, chatStep, openaiChatTools } = await import('../supabase/functions/guide/chat.ts');
   const call = (name: string, args: string) => ({ choices: [{ message: { content: 'Sure.', tool_calls: [{ id: 'c1', type: 'function', function: { name, arguments: args } }] } }] });
   assert.deepEqual(openaiChatTools(false, true).map((t) => t.function.name), ['offer_guide', 'make_pdf', 'web_search']);
-  assert.equal(openaiChatTools(true, true).length, 7);
+  assert.equal(openaiChatTools(true, true).length, 5); // + calendar_list_events, propose_event
   const guide = chatStep(asGemini(call('offer_guide', '{"task":"Dark mode","steps":["Open View","Tick Dark"],"intro":"Here is how."}')));
   assert.deepEqual('reply' in guide && guide.reply, { kind: 'howto', task: 'Dark mode', steps: ['Open View', 'Tick Dark'], text: 'Here is how.' });
   const search = chatStep(asGemini(call('web_search', '{"query":"news"}')));

@@ -1,12 +1,12 @@
-// Google Calendar + Drive for the chat. The user's Google refresh token is kept on the server only, encrypted with
-// AES-GCM (key: the CONNECTOR_KEY secret). Calendar and Drive are only read here; an event is created only by
+// Google Calendar for the chat. The user's Google refresh token is kept on the server only, encrypted with
+// AES-GCM (key: the CONNECTOR_KEY secret). The calendar is only read here; an event is created only by
 // createEvent, which the connectors function calls after the user confirmed it in the app.
 // No imports, so Node tests can load it.
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
 
-export const GOOGLE_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/drive.readonly'];
+export const GOOGLE_SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/calendar.events'];
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
@@ -57,28 +57,6 @@ export async function runTool(name: string, args: Any, token: string): Promise<A
       const j = await (await api(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${q}`, token)).json();
       return { events: (j.items ?? []).map((e: Any) => ({ summary: e.summary ?? '(no title)', start: e.start?.dateTime ?? e.start?.date, end: e.end?.dateTime ?? e.end?.date, location: e.location, description: String(e.description ?? '').slice(0, 300) || undefined })) };
     }
-    if (name === 'drive_search') {
-      const words = String(args?.query ?? '').slice(0, 200).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-      const q = new URLSearchParams({ q: `fullText contains '${words}' and trashed = false`, fields: 'files(id,name,mimeType,modifiedTime)', pageSize: '10' });
-      const j = await (await api(`https://www.googleapis.com/drive/v3/files?${q}`, token)).json();
-      return { files: j.files ?? [] };
-    }
-    if (name === 'drive_read') {
-      const id = String(args?.file_id ?? '');
-      if (!/^[A-Za-z0-9_-]{10,200}$/.test(id)) return { error: 'unknown file id' };
-      const meta = await (await api(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,mimeType,size`, token)).json();
-      const exportAs: Record<string, string> = {
-        'application/vnd.google-apps.document': 'text/plain',
-        'application/vnd.google-apps.spreadsheet': 'text/csv',
-        'application/vnd.google-apps.presentation': 'text/plain',
-      };
-      const url = exportAs[meta.mimeType]
-        ? `https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=${encodeURIComponent(exportAs[meta.mimeType])}`
-        : /^(text\/|application\/json)/.test(meta.mimeType) && Number(meta.size ?? 0) < 2_000_000 ? `https://www.googleapis.com/drive/v3/files/${id}?alt=media` : null;
-      if (!url) return { name: meta.name, error: `Lemai can't read ${meta.mimeType} files from Drive; the user can attach the file to the chat instead` };
-      const text = await (await api(url, token)).text();
-      return { name: meta.name, text: text.slice(0, 30_000), truncated: text.length > 30_000 };
-    }
     return { error: 'unknown tool' };
   } catch (e) {
     return { error: (e as Error).message };
@@ -97,5 +75,5 @@ export async function createEvent(e: { summary: string; start: string; end: stri
 // email: the Lemai account's, chosen ahead on Google's page (the callback accepts only that account).
 export const authUrl = (c: GoogleConfig, state: string, email?: string) => `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
   client_id: c.clientId, redirect_uri: c.redirectUri, response_type: 'code', scope: GOOGLE_SCOPES.join(' '),
-  access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state, ...(email ? { login_hint: email } : {}),
+  access_type: 'offline', prompt: 'consent', state, ...(email ? { login_hint: email } : {}),
 })}`;

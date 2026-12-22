@@ -41,7 +41,7 @@ const DEEPSEEK_KEY = await key('DEEPSEEK_API_KEY');
 // screenshot and a short answer) and one Claude chat or guide step. Settled to the real cost when the call ends.
 const GEMINI_ESTIMATE = 3_000;
 const CLAUDE_ESTIMATE = 100_000;
-const MAX_SERVER_CALLS = 5;      // web searches, calendar and Drive reads per agent step
+const MAX_SERVER_CALLS = 5;      // web searches and calendar reads per agent step
 const SEARCH_ESTIMATE = 5_000;   // one web search's Gemini call
 const MAX_CHAT_SEARCHES = 3;     // web searches per chat message
 const CODING_KEYS = { nvidia: NVIDIA_KEY, deepseek: DEEPSEEK_KEY };
@@ -128,7 +128,7 @@ const TOOLS: Anthropic.Beta.BetaToolUnion[] = [
   },
 ];
 
-// Google Calendar + Drive, once the owner set the Google client secrets (see README) and the user connected Google.
+// Google Calendar, once the owner set the Google client secrets (see README) and the user connected Google.
 const [G_ID, G_SECRET, G_KEY] = await Promise.all(['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'CONNECTOR_KEY'].map(key));
 const GOOGLE: GoogleConfig | null = G_ID && G_SECRET && G_KEY
   ? { clientId: G_ID, clientSecret: G_SECRET, key: G_KEY, redirectUri: `${Deno.env.get('SUPABASE_URL')}/functions/v1/connectors-callback` } : null;
@@ -144,7 +144,7 @@ const ANTHROPIC_KEY = await key('ANTHROPIC_API_KEY');
 const anthropic = ANTHROPIC_KEY ? new Anthropic({ apiKey: ANTHROPIC_KEY }) : null;
 
 // The tools the chat AI may call, run by the server: web search (Gemini's, or keyless results without `key`), calendar
-// and Drive. Their tokens and cost are added to `spent`.
+// only. Their tokens and cost are added to `spent`.
 function chatTools(key: string | null, token: string | null, spent: { tokens: number; cost: number }) {
   let searches = 0;
   // deno-lint-ignore no-explicit-any
@@ -218,7 +218,7 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
     const req = geminiChatRequest(messages, CHAT_SYSTEM(RULES, skills, !!token, tz, true) + about + replyLanguage(messages), !!token, true);
     const spent = { tokens: 0, cost: 0 };
     const run = chatTools(key, token, spent);
-    // The AI may look things up (the web, calendar, Drive) a few times before answering; the server runs those itself.
+    // The AI may look things up (the web, calendar) a few times before answering; the server runs those itself.
     for (let round = 0; round < 5; round++) {
       const data = await callGemini(req, key, GEMINI_MODEL);
       spent.tokens += Number(data?.usageMetadata?.totalTokenCount) || 0;
@@ -317,7 +317,7 @@ async function agentStep(messages: AgentMsg[], tools: ToolDef[], system: string)
 const resolveHost = async (host: string) =>
   (await Promise.all((['A', 'AAAA'] as const).map((t) => Deno.resolveDns(host, t).catch(() => [] as string[])))).flat();
 
-// The tools the server runs for the agent: the web, and the user's Google Calendar and Drive (read only). Web
+// The tools the server runs for the agent: the web, and the user's Google Calendar (read only). Web
 // searches cost AI tokens too: they are added to `spent` (µ$).
 async function serverTool(c: Call, gtoken: string | null, spent: { cost: number }, messages: AgentMsg[]): Promise<Result> {
   try {

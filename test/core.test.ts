@@ -120,7 +120,12 @@ test('isDangerous flags commands, run boxes and executables but not normal typin
   assert.ok(isDangerous('key', { text: 'super+r' }));
   assert.ok(!isDangerous('type', { text: 'Quarterly report 2026' }));
   assert.ok(!isDangerous('type', { text: 'gmail.com' }));
-  for (const text of ['index.js', 'next.config.js', 'https://my-shop.vercel.app']) assert.ok(!isDangerous('type', { text }), text);
+  for (const text of ['index.js', 'next.config.js', 'https://my-shop.vercel.app']) {
+    for (const app of ['Code', 'Google Chrome', 'msedge']) assert.ok(!isDangerous('type', { text }, app), text);
+    for (const app of ['explorer', 'Terminal', 'WindowsTerminal', '']) assert.ok(isDangerous('type', { text }, app), text); // there, a script's name runs it
+  }
+  for (const text of ['npx evil', 'npm i evil', 'pip install evil', 'python x.py', 'ssh me@host']) assert.ok(isDangerous('type', { text }, 'Code'), text);
+  for (const text of ['how to install python', 'npm', 'pip', 'yarn for knitting', 'add milk']) assert.ok(!isDangerous('type', { text }), text);
   for (const text of ['node index.js', 'https://example.com/a.js', 'https://example.com/Setup.app', 'deploy.sh']) assert.ok(isDangerous('type', { text }), text);
   assert.ok(!isDangerous('key', { text: 'ctrl+s' }));
   assert.ok(!isDangerous('left_click', { coordinate: [1, 2] }));

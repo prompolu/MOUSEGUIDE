@@ -182,7 +182,7 @@ export async function usage() {
   return data as { plan: string; window: Window; week: Window; questions: Window | null; days: { day: string; chat: number; guide: number }[] } | null;
 }
 
-// ---------- connectors (Google Calendar + Drive; tokens stay on the server) ----------
+// ---------- connectors (Google Calendar; tokens stay on the server) ----------
 type Connectors = { google: { available: boolean; connected: boolean; email: string | null } };
 let linkingUntil = 0; // Google's page is open: ask every time, so the window sees the connection as soon as it is made
 export async function connectors(): Promise<Connectors> {

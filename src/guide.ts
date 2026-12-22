@@ -96,6 +96,7 @@ export async function runTask(question: string, ui: Ui, practice = 0, outside = 
   let last: Point | undefined; // where the guide pointer is, in screenshot pixels
   let clicked: Point | undefined; // the last step's target, when it was a click
   let taskId: string | null = null;
+  let app = ''; // the app in front in that screenshot
   let onlyLatestImage = false; // the server said older screenshots aren't read: stop uploading them
   let exact = false; // learning mode: after "Not working?" the pointer is exact again
   const record: GuideStep[] = [];
@@ -114,7 +115,9 @@ export async function runTask(question: string, ui: Ui, practice = 0, outside = 
         await ui.hideForCapture(true);
         let s: Shot, items: SystemItem[];
         try { [s, items] = await Promise.all([capture(display), systemItems.read()]); } finally { await ui.hideForCapture(false); }
-        if (!(await privacy.check()).paused) { // re-check: the window may have changed meanwhile
+        const after = await privacy.check();
+        if (!after.paused) { // re-check: the window may have changed meanwhile
+          app = after.app ?? '';
           bounds = display.bounds;
           targets = visibleTargets(items, bounds, s.sent, await zonesFor(display));
           return (shot = s);
@@ -165,7 +168,7 @@ export async function runTask(question: string, ui: Ui, practice = 0, outside = 
     }
     clicked = ins.mode === 'point' ? ins.at : undefined;
     if (ins.at) last = ins.at;
-    const danger = isDangerous(name, inp);
+    const danger = isDangerous(name, inp, app);
     ui.step({
       mode: ins.mode,
       at: ins.at && desktop(ins.at),

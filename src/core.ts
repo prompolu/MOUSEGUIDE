@@ -222,11 +222,15 @@ export function createDetector(ins: Instruction) {
 const DANGEROUS_TEXT = [
   /\b(powershell|pwsh|cmd(\.exe)?\s*\/[ck]|bash|zsh|sh\s+-c|curl|wget|iwr|irm|iex|invoke-(webrequest|restmethod|expression)|mshta|rundll32|regsvr32|certutil|bitsadmin|wscript|cscript|osascript|sudo|chmod|xattr|launchctl|schtasks|reg\s+(add|delete)|net\s+(user|localgroup)|set-mppreference|add-mppreference)\b/i,
   /\|\s*(sh|bash|zsh|iex|python3?|node)\b/i,     // piping into an interpreter
+  /^\s*(npx|bunx|uvx|pipx)\s+\S|\b(npm|pnpm|yarn|bun)\s+(i|install|add|exec|dlx|x|create)\s+\S|\b(pip3?|gem|brew|cargo|winget|choco|scoop)\s+install\b/i, // someone else's package, which runs its own code
+  /\b(python[\d.]*|py|ruby|perl|php|deno|bun)\s+(run\s+)?\S+\.(py|rb|pl|php|ts|mjs|cjs)\b|^\s*ssh\s+\S/i, // running a script, or someone else's computer
   /[A-Za-z0-9+/=]{60,}/,                         // long encoded blob
   /\.(exe|msi|bat|cmd|ps1|vbs|js|scr|hta|dmg|pkg|sh|command|app)(\s|$|["'?#])/i, // executable file names or links
 ];
-// Only a script's name (a new file in an editor) or a web app's address: nothing to run.
+// Only a script's name (a new file in an editor) or a web app's address: nothing to run there. In the Run box, a
+// terminal or a folder's address bar, the same name does run, so it counts only in these apps.
 const HARMLESS_TEXT = /^([\w-]+(\.[\w-]+)*\.js|https:\/\/[\w-]+(\.[\w-]+)*\.app\/?)$/i;
+const WRITING_APPS = /^(code|code - insiders|visual studio code.*|vscodium|cursor|windsurf|zed|sublime.*|webstorm\d*|idea\d*|intellij.*|pycharm\d*|notepad\+\+|(google )?chrome|chromium|msedge|microsoft edge|firefox|safari|brave( browser)?|arc|opera|vivaldi)$/i;
 const DANGEROUS_KEYS = new Set(['super+r', 'win+r', 'meta+r', 'super+x', 'win+x', 'ctrl+alt+t']); // Run box, admin menu, terminal
 
 // A "Have I Been Pwned" range answer (lines "SUFFIX:COUNT"): is this password's hash suffix listed?
@@ -236,9 +240,10 @@ export function inBreachList(suffix: string, body: string): boolean {
   return body.split('\n').some((line) => { const [s, n] = line.trim().split(':'); return s?.toUpperCase() === want && Number(n) > 0; });
 }
 
-export function isDangerous(name: string, input: Record<string, unknown>): boolean {
+// app: the app in front, as the privacy check names it.
+export function isDangerous(name: string, input: Record<string, unknown>, app = ''): boolean {
   const text = typeof input.text === 'string' ? input.text : '';
-  if (name === 'type') return !HARMLESS_TEXT.test(text.trim()) && DANGEROUS_TEXT.some((re) => re.test(text));
+  if (name === 'type') return !(HARMLESS_TEXT.test(text.trim()) && WRITING_APPS.test(app)) && DANGEROUS_TEXT.some((re) => re.test(text));
   if (name === 'key' || name === 'hold_key') return DANGEROUS_KEYS.has(text.toLowerCase().replace(/\s+/g, ''));
   return false;
 }

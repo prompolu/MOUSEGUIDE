@@ -112,12 +112,6 @@ jobs:
   package:
     needs: test
     timeout-minutes: 40
-    # A release's Mac build gets MouseGuide's signing key, so it waits until the owner approves it on GitHub (the
-    # "release" environment requires their review); other builds don't use the key and need no approval.
-    environment: ${{ matrix.os == 'macos-latest' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)) && 'release' || '' }}
-    permissions:
-      contents: read
-      id-token: write # a short-lived GitHub token that proves to MouseGuide's server this is the real build (Mac signing key)
     strategy:
       fail-fast: false
       matrix:
@@ -131,6 +125,8 @@ jobs:
               release/*.dmg
               release/*.zip
     runs-on: ${{ matrix.os }}
+    env:
+      UNSIGNED_APP: ${{ matrix.os == 'macos-latest' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)) }} # a release's Mac app: signed and packed by the next jobs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -149,13 +145,83 @@ jobs:
         run: |
           node -e "require('fs').writeFileSync('mouseguide.config.json', JSON.stringify({supabaseUrl: process.env.URL, supabaseAnonKey: process.env.KEY}, null, 2))"
       - run: npm run build
-      # macOS: sign with MouseGuide's own certificate (free, self-signed). The same signature on every version lets
-      # macOS keep the Screen Recording and Accessibility permissions, and lets the app install only updates signed
-      # with it. The key lives in Supabase's encrypted Vault; the signing-key function gives it only to this
-      # workflow's release runs, after the owner approved them (the "release" environment). Other builds are unsigned.
-      # The very first build creates the key and stores it; an existing key is never replaced.
+      - name: Build installer
+        shell: bash
+        env:
+          # Code signing: set these repository secrets to sign (and, on macOS, notarize). Unset: unsigned build.
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # Unset secrets arrive as empty strings, which electron-builder would treat as set.
+          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!v}" ]; then unset "$v"; fi
+          done
+          if [ -z "${CSC_LINK:-}" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+          npx electron-builder ${{ matrix.target }} ${{ env.UNSIGNED_APP == 'true' && 'dir --universal' || '' }} --publish never
+      # The in-app updater on Windows runs the new installer with "/S --updated --force-run": check, on a real Windows
+      # machine, that this installs over the existing app and opens it again.
+      - name: Check the Windows installer installs, updates in place and reopens the app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem release/*.exe | Select-Object -First 1).FullName
+          Start-Process -FilePath $exe -ArgumentList '/S' -Wait
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter MouseGuide.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { Write-Output "::error::The installer didn't install the app"; exit 1 }
+          Get-Process MouseGuide -ErrorAction SilentlyContinue | Stop-Process -Force
+          $before = $app.LastWriteTimeUtc
+          Start-Process -FilePath $exe -ArgumentList '/S', '--updated', '--force-run' -Wait
+          $p = $null
+          for ($i = 0; $i -lt 30 -and -not $p; $i++) { Start-Sleep 2; $p = Get-Process MouseGuide -ErrorAction SilentlyContinue }
+          if (-not $p) { Write-Output "::error::The app didn't open again after a silent update"; exit 1 }
+          $after = (Get-Item $app.FullName).LastWriteTimeUtc
+          if ($after -lt $before) { Write-Output "::error::The update didn't replace the installed app"; exit 1 }
+          Write-Output "Installed at $($app.FullName); a silent update over it reopened the app."
+          $p | Stop-Process -Force
+      - name: Pack the unsigned Mac app for the signing job
+        if: env.UNSIGNED_APP == 'true'
+        run: ditto -c -k --sequesterRsrc --keepParent release/mac-universal/MouseGuide.app unsigned.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.UNSIGNED_APP == 'true'
+        with:
+          name: mac-app-unsigned
+          path: unsigned.zip
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.UNSIGNED_APP != 'true'
+        with:
+          name: MouseGuide-${{ runner.os }}
+          path: ${{ matrix.files }}
+          retention-days: 14
+          if-no-files-found: error
+
+  # A release's Mac app is signed with MouseGuide's own certificate (free, self-signed). The same signature on every
+  # version lets macOS keep the Screen Recording and Accessibility permissions, and lets the app install only updates
+  # signed with it. The key lives in Supabase's encrypted Vault; the signing-key function gives it only to this
+  # workflow's release runs, after the owner approved them on GitHub (the "release" environment). Other builds are
+  # unsigned. The very first build creates the key and stores it; an existing key is never replaced.
+  # No npm package is installed in this job, so none ever runs where the key is.
+  sign-mac:
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
+    needs: package
+    runs-on: macos-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # a short-lived GitHub token that proves to MouseGuide's server this is the real build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-app-unsigned
       - name: Get MouseGuide's macOS signing key
-        if: runner.os == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release))
         shell: bash
         run: |
           set -euo pipefail
@@ -196,33 +262,55 @@ jobs:
           echo "MG_SIGN_IDENTITY=$id" >> "$GITHUB_ENV"
           echo "MG_KEYCHAIN=$kc" >> "$GITHUB_ENV"
           echo "Signing with certificate $id"
-      - name: Build installer
-        shell: bash
-        env:
-          # Code signing: set these repository secrets to sign (and, on macOS, notarize). Unset: unsigned build.
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: Sign the app
         run: |
-          # Unset secrets arrive as empty strings, which electron-builder would treat as set.
-          for v in CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID; do
-            if [ -z "${!v}" ]; then unset "$v"; fi
-          done
-          if [ -z "${CSC_LINK:-}" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
-          npx electron-builder ${{ matrix.target }} --publish never
+          ditto -x -k unsigned.zip app
+          node build/sign-mac.cjs app/MouseGuide.app
+          ditto -c -k --sequesterRsrc --keepParent app/MouseGuide.app signed.zip
+      - name: Remove the signing keychain
+        if: always()
+        shell: bash
+        run: if [ -n "${MG_KEYCHAIN:-}" ]; then security delete-keychain "$MG_KEYCHAIN" || true; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-app-signed
+          path: signed.zip
+          retention-days: 1
+          if-no-files-found: error
+
+  # The signed app's disk image and update zip. Without the key: a change to the app here would break its signature.
+  package-mac:
+    needs: sign-mac
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-app-signed
+      - name: Build the disk image and the update zip
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          ditto -x -k signed.zip signed
+          npx electron-builder --mac --universal --prepackaged signed/MouseGuide.app --publish never
       # The in-app updater installs a downloaded version only if it carries this same signature: check it does.
       - name: Check the Mac app's signature
-        if: runner.os == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)) # an unsigned release must never pass unnoticed
         shell: bash
         run: |
           set -euo pipefail
-          app=release/mac-universal/MouseGuide.app
+          app=signed/MouseGuide.app
           codesign --verify --deep --strict "$app"
           dr=$(codesign -d -r- "$app" 2>/dev/null | sed -n 's/^designated => //p')
           echo "Designated requirement: $dr"
-          echo "$dr" | grep -Eq 'certificate (leaf|root) = H"[0-9a-f]{40}"' || { echo "::error::App is not signed with MouseGuide's certificate"; exit 1; }
+          echo "$dr" | grep -Eq 'certificate (leaf|root) = H"350cb1f8b380a4b14282eba3e8315f0203190303"' || { echo "::error::App is not signed with MouseGuide's certificate"; exit 1; }
           zip=$(ls release/*-mac.zip)
           rm -rf "$RUNNER_TEMP/unzipped"; mkdir "$RUNNER_TEMP/unzipped"
           ditto -x -k "$zip" "$RUNNER_TEMP/unzipped"
@@ -236,34 +324,12 @@ jobs:
           pgrep -f "MouseGuide Helper" >/dev/null || { cat "$RUNNER_TEMP/launch.log"; echo "::error::The signed app's helper processes didn't start"; exit 1; }
           kill "$pid" || true
           echo "The signed app starts, and so do its helpers."
-      # The in-app updater on Windows runs the new installer with "/S --updated --force-run": check, on a real Windows
-      # machine, that this installs over the existing app and opens it again.
-      - name: Check the Windows installer installs, updates in place and reopens the app
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $exe = (Get-ChildItem release/*.exe | Select-Object -First 1).FullName
-          Start-Process -FilePath $exe -ArgumentList '/S' -Wait
-          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter MouseGuide.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $app) { Write-Output "::error::The installer didn't install the app"; exit 1 }
-          Get-Process MouseGuide -ErrorAction SilentlyContinue | Stop-Process -Force
-          $before = $app.LastWriteTimeUtc
-          Start-Process -FilePath $exe -ArgumentList '/S', '--updated', '--force-run' -Wait
-          $p = $null
-          for ($i = 0; $i -lt 30 -and -not $p; $i++) { Start-Sleep 2; $p = Get-Process MouseGuide -ErrorAction SilentlyContinue }
-          if (-not $p) { Write-Output "::error::The app didn't open again after a silent update"; exit 1 }
-          $after = (Get-Item $app.FullName).LastWriteTimeUtc
-          if ($after -lt $before) { Write-Output "::error::The update didn't replace the installed app"; exit 1 }
-          Write-Output "Installed at $($app.FullName); a silent update over it reopened the app."
-          $p | Stop-Process -Force
-      - name: Remove the signing keychain
-        if: always() && runner.os == 'macOS'
-        shell: bash
-        run: if [ -n "${MG_KEYCHAIN:-}" ]; then security delete-keychain "$MG_KEYCHAIN" || true; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: MouseGuide-${{ runner.os }}
-          path: ${{ matrix.files }}
+          name: MouseGuide-macOS
+          path: |
+            release/*.dmg
+            release/*.zip
           retention-days: 14
           if-no-files-found: error
 
@@ -271,7 +337,7 @@ jobs:
   # a permanent public download page. A manual run tags the commit itself (v + the package.json version).
   release:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
-    needs: [package, e2e-desktop] # never publish a build whose end-to-end run failed
+    needs: [package, package-mac, e2e-desktop] # never publish a build whose end-to-end run failed
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:

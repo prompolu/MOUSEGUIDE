@@ -125,6 +125,7 @@ const DESTRUCTIVE = /\bsudo\b|\bmkfs|\bdd\s+if=|:\(\)\s*\{|>\s*\/dev\/sd|\bchmod
 // What follows the first match, or ''. Word by word like this, a very long command takes no longer than reading it.
 const from = (s: string, ...words: RegExp[]) => words.reduce((r, w) => { const i = r.search(w); return i < 0 ? '' : r.slice(i); }, s);
 const destroys = (part: string) => /\s(--(force|mirror|delete|prune)|-[a-z]*[fd]\b|[+:]\S)/i.test(from(part, /\bgit\b/i, /\spush\b/i)) // "+main" forces, ":main" deletes
+  || /\s(--|\.\/?|-f|--force)(\s|$)/i.test(from(part, /\bgit\b/i, /\scheckout\b/i)) || (from(part, /\bgit\b/i, /\srestore\s/i) && !/\s--staged\b/i.test(part)) // uncommitted work is lost
   || /\s--hard/i.test(from(part, /\bgit\b/i, /\sreset\b/i)) || /\s-(-force|[a-z]*f)/i.test(from(part, /\bgit\b/i, /\sclean\b/i))
   || /\s(-delete|-(exec|ok)(dir)?\s(\S*\/)?rm)\b/i.test(from(part, /\bfind\b/i)) || /\brm\b/i.test(from(part, /\bxargs\b/i))
   || /\s-r\w*|\/s\b/i.test(from(part, /(?<![\w-])(remove-item|ri|del|erase|rd|rmdir)\b/i)) || /\bof=\/dev\//i.test(from(part, /\bdd\s/i));

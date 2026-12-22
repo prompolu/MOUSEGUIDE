@@ -185,7 +185,7 @@ test('an Edit sent again after "not found" loses the neighbouring lines it does 
 
 test('server tools: the web always (search needs Gemini), Google when connected', () => {
   assert.deepEqual(serverTools(false, false).map((t) => t.name), ['WebFetch']);
-  assert.deepEqual(serverTools(true, true).map((t) => t.name), ['WebSearch', 'WebFetch', 'calendar_list_events', 'drive_search', 'drive_read']);
+  assert.deepEqual(serverTools(true, true).map((t) => t.name), ['WebSearch', 'WebFetch', 'calendar_list_events']);
 });
 
 test('Claude gets its own blocks back, and tool results as tool_result', () => {

@@ -5,7 +5,7 @@ import { isBlocked } from './core';
 
 const run = promisify(execFile);
 
-export interface PrivacyState { paused: boolean; reason?: 'app' | 'password' | 'unknown' }
+export interface PrivacyState { paused: boolean; reason?: 'app' | 'password' | 'unknown'; app?: string }
 type Front = { app: string; title: string; password: boolean } | null; // null: couldn't check
 
 // Windows: one long-lived PowerShell answers each check with the foreground app, window title and whether
@@ -65,7 +65,7 @@ const OSA = `tell application "System Events"
   try
     set t to name of front window of p
   end try
-  return (name of p) & linefeed & t & linefeed & (unix id of p)
+  return ((unix id of p) as text) & linefeed & (name of p) & linefeed & t
 end tell`;
 
 async function macCheck(): Promise<Front> {
@@ -75,7 +75,8 @@ async function macCheck(): Promise<Front> {
     run('/usr/sbin/ioreg', ['-l', '-w', '0', '-d', '1'], { timeout: 5000, maxBuffer: 16 * 1024 * 1024 }).then((r) => r.stdout).catch(() => null),
   ]);
   if (front === null || io === null) return null; // permission missing or no answer: paused, never unchecked
-  const [app = '', title = '', pid = ''] = front.trim().split('\n');
+  const [pid = '', app = '', ...rest] = front.trim().split('\n');
+  const title = rest.join(' '); // last, because a window's title can hold line breaks
   // Secure Event Input is on while a password field has focus, but some apps (terminals, password managers) hold it
   // too. Only the app in front holding it means the user is typing a password where the guide would look.
   const holder = io.match(/"kCGSSessionSecureInputPID"\s*=\s*(\d+)/)?.[1];
@@ -90,7 +91,7 @@ export async function check(): Promise<PrivacyState> {
   if (!s) return { paused: true, reason: 'unknown' };
   if (s.password) return { paused: true, reason: 'password' };
   if (isBlocked(s.app, s.title)) return { paused: true, reason: 'app' };
-  return { paused: false };
+  return { paused: false, app: s.app };
 }
 
 export function stop(): void { ps?.kill(); ps = null; }

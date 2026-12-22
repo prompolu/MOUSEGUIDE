@@ -13,11 +13,12 @@ test('Google refresh tokens are encrypted, and only the right key opens them', a
   await assert.rejects(encrypt('x', Buffer.alloc(16).toString('base64')));
 });
 
-test('the Google sign-in link asks for exactly calendar events + Drive read-only', () => {
+test('the Google sign-in link asks for calendar events only (no Drive)', () => {
   const u = new URL(authUrl({ clientId: 'id', clientSecret: 's', key, redirectUri: 'https://x.supabase.co/functions/v1/connectors-callback' }, 'abc'));
   assert.equal(u.origin + u.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
   assert.deepEqual(u.searchParams.get('scope')!.split(' '), GOOGLE_SCOPES);
-  assert.ok(GOOGLE_SCOPES.includes('https://www.googleapis.com/auth/drive.readonly') && !GOOGLE_SCOPES.includes('https://www.googleapis.com/auth/drive'));
+  assert.ok(GOOGLE_SCOPES.includes('https://www.googleapis.com/auth/calendar.events') && !GOOGLE_SCOPES.some((s) => s.includes('/auth/drive')));
+  assert.equal(u.searchParams.get('include_granted_scopes'), null); // it would bring back Drive access given earlier
   assert.equal(u.searchParams.get('state'), 'abc');
   assert.equal(u.searchParams.get('client_secret'), null);
 });

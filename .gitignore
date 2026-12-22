@@ -6,4 +6,7 @@ site/
 renderer/ui/
 preview/
 test/guide/out/
+.claude/
+supabase/.temp/
+marketing/marketing-plan.md
 .DS_Store

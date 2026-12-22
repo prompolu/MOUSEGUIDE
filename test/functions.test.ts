@@ -154,7 +154,7 @@ test('paddle-webhook: only signed events, and the plan follows Paddle', async ()
 });
 
 const GOOGLE = { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'sec', CONNECTOR_KEY: KEY32 };
-const SCOPE = 'openid email https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.readonly';
+const SCOPE = 'openid email https://www.googleapis.com/auth/calendar.events';
 const idToken = (email: string, email_verified = true) => `x.${Buffer.from(JSON.stringify({ email, email_verified })).toString('base64url')}.x`;
 
 test('connectors: connecting Google, once, to the same person, then an event, then disconnecting', async () => {
@@ -176,6 +176,8 @@ test('connectors: connecting Google, once, to the same person, then an event, th
   assert.equal(await result(`?state=${await state()}&code=1`), 'scopes');
   google({ id_token: idToken('mallory@example.com') });
   assert.equal(await result(`?state=${await state()}&code=1`), 'mismatch'); // someone else's Google account
+  google({ id_token: idToken('alice@example.com', false) });
+  assert.equal(await result(`?state=${await state()}&code=1`), 'mismatch'); // an address Google didn't verify
   google();
   const old = await state();
   await pg.exec("update public.oauth_states set created_at = now() - interval '11 minutes'");
@@ -311,15 +313,12 @@ test('guide, chat tools: web search with its fallback, and Google when connected
     seen.push(u.split('?')[0]);
     if (u.includes('/token')) return { json: { access_token: 'at' } };
     if (u.includes('/calendar/')) return { json: { items: [{ summary: 'Dentist', start: { dateTime: 'a' }, end: { date: 'b' } }] } };
-    if (u.includes('/export')) return { text: 'Doc text' };
-    if (/files\/\w+$/.test(u.split('?')[0])) return { json: { name: 'Doc', mimeType: u.includes('bbbbbbbbbbb') ? 'image/png' : 'application/vnd.google-apps.document' } };
-    if (u.includes('/drive/')) return { json: { files: [{ id: 'aaaaaaaaaaa' }] } };
     if (round++) { seen.push(init.body); return gemini({ text: 'You see the dentist.' }); }
-    return gemini(fn('calendar_list_events', { time_min: '2026-12-22T00:00:00Z', time_max: '2026-12-23T00:00:00Z', query: 'd' }), fn('drive_search', { query: "it's" }), fn('drive_read', { file_id: 'aaaaaaaaaaa' }), fn('drive_read', { file_id: 'bbbbbbbbbbb' }));
+    return gemini(fn('calendar_list_events', { time_min: '2026-12-22T00:00:00Z', time_max: '2026-12-23T00:00:00Z', query: 'd' }));
   };
   assert.equal((await call(ask('My day?'), 'alice')).json.reply.text, 'You see the dentist.');
   const told = seen.at(-1)!;
-  for (const x of ['Dentist', 'Doc text', "can't read image/png", 'aaaaaaaaaaa']) assert.ok(told.includes(x), x);
+  assert.ok(told.includes('Dentist'), told);
 });
 
 test('guide, chat when Gemini is down: another provider answers, and both calls are settled', async () => {

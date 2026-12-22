@@ -28,13 +28,14 @@ Deno.serve(async (req) => {
   const t = await res.json().catch(() => ({}));
   if (!res.ok || !t.refresh_token) { console.error('google exchange', res.status, t.error); return back('error'); }
   const granted = String(t.scope ?? '').split(' ');
-  if (!GOOGLE_SCOPES.slice(2).every((s) => granted.includes(s))) return back('scopes'); // calendar + drive both needed
+  if (!GOOGLE_SCOPES.slice(2).every((s) => granted.includes(s))) return back('scopes'); // calendar access needed
 
   // The email in Google's id_token (received directly from Google over TLS). It must be the MouseGuide account's own
   // email: otherwise someone could start "Connect Google" in their account, send the link to another person, and get
-  // that person's calendar and Drive in their account once they approve.
+  // that person's calendar in their account once they approve.
   let email: string | null = null;
-  try { email = JSON.parse(atob(t.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email ?? null; } catch { /* checked below */ }
+  // Only an address Google itself verified counts.
+  try { const c = JSON.parse(atob(t.id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); email = c.email_verified === true ? c.email ?? null : null; } catch { /* checked below */ }
   const { data: owner } = await admin.auth.admin.getUserById(row.user_id);
   if (!email || !owner?.user?.email || email.toLowerCase() !== owner.user.email.toLowerCase()) return back('mismatch');
   const { error } = await admin.from('connector_tokens').upsert({ user_id: row.user_id, provider: 'google', refresh: await encrypt(t.refresh_token, KEY), email, connected_at: new Date().toISOString() });

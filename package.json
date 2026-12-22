@@ -1,6 +1,6 @@
 {
   "name": "mouseguide",
-  "version": "0.22.5",
+  "version": "0.22.6",
   "private": true,
   "description": "Live on-screen AI guide: a second cursor shows you where to click, step by step, inside any app.",
   "main": "dist/main.js",
@@ -112,7 +112,6 @@
         ]
       }
     ],
-    "afterPack": "build/name-mac.cjs",
-    "afterSign": "build/sign-mac.cjs"
+    "afterPack": "build/name-mac.cjs"
   }
 }

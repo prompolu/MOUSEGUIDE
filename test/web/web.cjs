@@ -707,7 +707,7 @@ async function mockServer(route) {
   check('phone: no sideways scrolling', noScroll);
 
   // ---------- another site can't frame it ----------
-  const evil = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(`<iframe id="f" src="${q.url.includes('home') ? HOME : URL_}" width="800" height="600"></iframe>`); });
+  const evil = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(`<iframe id="f" src="${q.url.includes('home') ? HOME : q.url.includes('pay') ? `${HOME}pay.html` : URL_}" width="800" height="600"></iframe>`); });
   await new Promise((r) => evil.listen(0, '127.0.0.1', r));
   const p3 = await ctx.newPage();
   await p3.goto(`http://localhost:${evil.address().port}/`);
@@ -719,6 +719,27 @@ async function mockServer(route) {
   await p4.waitForTimeout(1500);
   const framedHome = await p4.frames()[1]?.evaluate(() => !!document.querySelector('.hero')).catch(() => false);
   check('the home page refuses to run inside another site\'s frame', framedHome === false);
+
+  // ---------- the checkout page: Lemai's own Paddle token wins over the link's ----------
+  const PAY = `${HOME}pay.html?_ptxn=txn_1#token=live_stranger`;
+  const pay = async (own) => {
+    const p = await (await browser.newContext()).newPage();
+    await p.route('https://cdn.paddle.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: 'window.Paddle = { Environment: { set: (e) => { window.__env = e; } }, Initialize: (o) => { window.__token = o.token; } };' }));
+    await p.route('**/pay.html*', async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, body: (await res.text()).replace(/data-token="[^"]*"/, `data-token="${own}"`) }); });
+    await p.goto(PAY);
+    const got = await p.evaluate(() => [window.__token, window.__env].join());
+    await p.context().close();
+    return got;
+  };
+  check('checkout uses the site\'s own Paddle token, whatever the link says', await pay('test_lemai') === 'test_lemai,sandbox', await pay('test_lemai'));
+  check('checkout still opens from the app\'s link before that token is set', await pay('') === 'live_stranger,', await pay(''));
+  const p6 = await ctx.newPage();
+  await p6.route('https://cdn.paddle.com/**', (r) => r.abort());
+  await p6.goto(`http://localhost:${evil.address().port}/?pay`);
+  await p6.waitForTimeout(500);
+  const framedPay = await p6.frames()[1]?.evaluate(() => !!document.getElementById('title')).catch(() => false);
+  check('the checkout page refuses to run inside another site\'s frame', framedPay === false);
+  await p6.close();
   evil.close();
 
   // ---------- the home and download pages ----------

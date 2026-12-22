@@ -1,6 +1,8 @@
 // Paddle checkout for a Lemai plan. The billing function sends people here with ?_ptxn=<transaction> (Paddle.js opens
-// that checkout by itself) and #token=<client token>&env=<sandbox|production>. Shows the result only.
+// that checkout by itself) and #token=<client token>. Shows the result only.
 'use strict';
+// Never inside another site's frame: this page's GitHub Pages copy can't send frame-ancestors.
+if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Lemai refuses to run in a frame'); }
 const fr = navigator.language.toLowerCase().startsWith('fr');
 const say = ([title, text]) => {
   document.getElementById('title').textContent = title;
@@ -14,13 +16,14 @@ const msgs = {
 };
 document.documentElement.lang = fr ? 'fr' : 'en';
 const hash = new URLSearchParams(location.hash.slice(1));
-const token = hash.get('token') ?? '';
+// The site's own token (build.mjs) wins over the link's: anyone can write a link, with the token of another Paddle account.
+const token = document.currentScript.dataset.token || (hash.get('token') ?? '');
 const txn = new URLSearchParams(location.search).get('_ptxn') ?? '';
 let done = false;
 if (!window.Paddle || !/^(live|test)_\w+$/.test(token) || !/^txn_\w+$/.test(txn)) say(msgs.error);
 else {
   say(msgs.open);
-  if (hash.get('env') === 'sandbox') window.Paddle.Environment.set('sandbox');
+  if (token.startsWith('test_')) window.Paddle.Environment.set('sandbox');
   window.Paddle.Initialize({
     token,
     eventCallback: (e) => {
