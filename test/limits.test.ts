@@ -400,3 +400,32 @@ test('chat ratings: one per chat, changeable, known reasons only, 50 chats a day
   assert.equal(await can("has_function_privilege('authenticated', 'public.rate_chat(uuid, boolean, text)', 'execute')"), true);
   assert.equal(await can("has_table_privilege('authenticated', 'public.chat_ratings', 'select')"), false);
 });
+
+test('old AI calls become daily totals: what people and the owner see stays the same, and the limits too', async () => {
+  const pg = await db();
+  await pg.exec(`create or replace function auth.uid() returns uuid language sql as $$select '${ALICE}'::uuid$$`);
+  await pg.exec(`insert into public.ai_usage (user_id, kind, cost, tokens, at, settled)
+    select u::uuid, case when k % 3 = 0 then 'guide' else 'chat' end, k, k * 10, now() - k * interval '5 hours', true from generate_series(1, 200) k, unnest(array['${ALICE}', '${BOB}']) u`);
+  const seen = async () => {
+    const u = (await pg.query<any>('select public.my_usage() as v')).rows[0].v;
+    const a = (await pg.query<any>('select public.admin_stats(90) as v')).rows[0].v;
+    return { days: u.days, week: u.week.used, window: u.window.used, owner: a.daily.map((d: any) => [d.day, d.tokens, d.cost]) };
+  };
+  const rows = async (t: string, id: string) => Number((await pg.query<any>(`select count(*) n from public.${t} where user_id = $1`, [id])).rows[0].n);
+  const before = await seen();
+  assert.equal(before.days.length, 30);
+  assert.ok(before.days[5].chat > 0 && before.days[5].guide > 0);
+  for (let i = 0; i < 2; i++) { // twice: nothing is counted again
+    await pg.query('select public.sum_old_usage($1)', [ALICE]);
+    assert.deepEqual(await seen(), before);
+  }
+  assert.ok(await rows('ai_usage', ALICE) < 60);
+  assert.equal(await rows('ai_usage', BOB), 200); // only the person asking
+  // A call that lands on a day already added up joins it.
+  await pg.query(`insert into public.ai_usage (user_id, kind, cost, tokens, at, settled) values ($1, 'chat', 5, 7, now() - interval '20 days', true)`, [ALICE]);
+  const id = (await pg.query<any>(`select public.reserve_usage($1, 'chat', 0, false) as v`, [ALICE])).rows[0].v; // what every question does
+  assert.ok(Number(id) > 0);
+  const total = (days: any[]) => days.reduce((n, d) => n + d.chat, 0);
+  assert.equal(total((await seen()).days), total(before.days) + 7);
+  assert.equal(await rows('usage_days', BOB), 0);
+});
