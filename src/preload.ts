@@ -7,6 +7,7 @@ const SEND = new Set([
   'zones:save', 'zones:cancel',
   'bubble:press', 'bubble:drag', 'bubble:release', 'bubble:menu',
   'browser:go', 'browser:nav', 'browser:tab', 'browser:bounds',
+  'page:error',
 ]);
 const INVOKE = new Set([
   'app:state', 'auth:submit', 'auth:signout', 'chat:get', 'chat:send', 'chat:choose', 'chat:rate', 'guide:export', 'family', 'history:clear', 'billing:open', 'billing:switch',

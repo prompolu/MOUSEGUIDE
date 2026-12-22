@@ -3,7 +3,7 @@
 // Light by default, or dark; thin line icons (icons.jsx); short motion that switches off when the computer asks for
 // reduced motion. Reasons are in DESIGN.md.
 import React, { useEffect, useMemo, useState } from 'react';
-import { createTheme, CssBaseline, GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
+import { Box, Button, createTheme, CssBaseline, GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
 import { keyframes } from '@mui/system';
 import '@fontsource/ibm-plex-mono/400.css';
 import './photo.css';
@@ -147,6 +147,27 @@ const GLOBAL = (theme) => ({
   '@media (prefers-reduced-motion: reduce)': { '*, *::before, *::after': { animation: 'none !important', transition: 'none !important' } },
 });
 
+// An error while drawing would leave the whole window blank. Here it is reported, and the page offers to reload. A window
+// that floats over the desktop shows nothing (a card there would sit on top of everything): the app starts it again.
+class Safe extends React.Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(e) { window.mg?.send('page:error', { message: String(e?.message ?? e), stack: String(e?.stack ?? '') }); }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    if (this.props.floating) return null;
+    const S = window.mg?.strings ?? {};
+    return (
+      <Box id="pageError" role="alert" sx={{ minHeight: '100vh', display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 1.5, p: 3, textAlign: 'center', bgcolor: 'background.default', color: 'text.primary' }}>
+        <Logo size={44} />
+        <Box component="h1" sx={{ m: 0, fontSize: 20, fontWeight: 600 }}>{S.pageError ?? 'Something went wrong on this page.'}</Box>
+        {S.pageErrorText && <Box component="p" sx={{ m: 0, color: 'text.secondary' }}>{S.pageErrorText}</Box>}
+        <Button id="pageReload" variant="contained" color="secondary" onClick={() => location.reload()}>{S.reload ?? 'Reload'}</Button>
+      </Box>
+    );
+  }
+}
+
 // background={false}: a window that floats over the desktop (no picture, solid surfaces).
 export function Themed({ children, background }) {
   const dark = useDark();
@@ -157,7 +178,7 @@ export function Themed({ children, background }) {
     <ThemeProvider theme={theme}>
       <CssBaseline />
       <GlobalStyles styles={(t) => ({ ...GLOBAL(t), ...(floating ? { 'html, body': { background: 'transparent !important' } } : {}) })} />
-      {children}
+      <Safe floating={floating}>{children}</Safe>
     </ThemeProvider>
   );
 }

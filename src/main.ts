@@ -12,6 +12,7 @@ import os from 'node:os';
 import * as chat from './chat';
 import * as browser from './browser';
 import * as coder from './coder';
+import { endIfStuck } from './ending';
 import { cleanFiles, cleanMcpServers, Mode, MODES } from './agent';
 import { runTask, sendControl, TaskStatus } from './guide';
 import { Language, setLanguage, strings, t } from './i18n';
@@ -155,7 +156,7 @@ async function setBubbleHidden(hidden: boolean) {
 }
 
 function openMain() {
-  if (mainWin && !mainWin.isDestroyed()) { mainWin.show(); mainWin.focus(); return; }
+  if (mainWin && !mainWin.isDestroyed()) { if (mainWin.webContents.isCrashed()) mainWin.webContents.reload(); mainWin.show(); mainWin.focus(); return; }
   const dark = nativeTheme.shouldUseDarkColors;
   const area = screen.getPrimaryDisplay().workAreaSize; // room for all three columns, but never bigger than the screen
   mainWin = new BrowserWindow({
@@ -724,7 +725,7 @@ ipcMain.handle('perm:request', async (e, kind) => {
 // their own profile checks every address and has no permissions (browser.ts).
 app.on('web-contents-created', (_e, wc) => {
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
-  if (!browser.isTab(wc)) wc.on('will-navigate', (ev) => ev.preventDefault());
+  if (!browser.isTab(wc)) wc.on('will-navigate', (ev) => { if (ev.url !== wc.getURL()) ev.preventDefault(); }); // only its own Reload button
   wc.on('will-attach-webview', (ev) => ev.preventDefault());
 });
 
@@ -778,7 +779,28 @@ function reportError(kind: string, err: unknown) {
 }
 process.on('uncaughtException', (e) => { console.error(e); reportError('crash', e); });
 process.on('unhandledRejection', (e) => { console.error(e); reportError('rejection', e); });
-app.on('render-process-gone', (_e, wc, d) => reportError('page-gone', new Error(`${wc.getURL().split('/').pop()}: ${d.reason}`)));
+app.on('render-process-gone', (_e, wc, d) => {
+  reportError('page-gone', new Error(`${wc.getURL().split('/').pop()}: ${d.reason}`));
+  const w = [overlay, ask, bubble, mainWin, zones].find((x) => x && !x.isDestroyed() && x.webContents === wc);
+  if (w && d.reason !== 'clean-exit') revive(w);
+});
+// A page that failed while drawing: the main window shows its own Reload card (theme.jsx), the others start again.
+ipcMain.on('page:error', (e, d) => {
+  const w = [overlay, ask, bubble, mainWin, zones].find((x) => from(e, x ?? null));
+  if (!w) return;
+  reportError('page-error', Object.assign(new Error(str(d?.message, 500)), { stack: str(d?.stack, 2000) }));
+  if (w === mainWin) backend.forgetAnswers(); else revive(w);
+});
+// A window whose page died starts again, at most 3 times a minute: a page that always fails must not loop.
+const revived = new Map<BrowserWindow, number[]>();
+function revive(w: BrowserWindow) {
+  if (w === zones) return w.close(); // it covers the whole screen: nothing was saved, and it opens again from the menu
+  if (w === overlay) w.setIgnoreMouseEvents(true, { forward: true }); // never an unseen layer that takes the clicks
+  const lately = (revived.get(w) ?? []).filter((t) => t > Date.now() - 60_000);
+  if (lately.length >= 3) return;
+  revived.set(w, [...lately, Date.now()]);
+  setTimeout(() => { if (!w.isDestroyed()) w.webContents.reload(); }, 300);
+}
 app.on('child-process-gone', (_e, d) => { if (d.reason !== 'clean-exit') reportError('process-gone', new Error(`${d.type}: ${d.reason}`)); });
 
 // ---------- start ----------
@@ -826,3 +848,4 @@ app.on('open-url', (e, url) => { e.preventDefault(); handleLink(url); }); // mac
 app.on('activate', openMain); // macOS: clicking the Dock icon reopens the window
 app.on('window-all-closed', () => { /* keep running in the tray and the bubble */ });
 app.on('will-quit', () => { globalShortcut.unregisterAll(); privacy.stop(); coder.stopAll(); }); // agent commands and MCP servers stop too
+if (win) app.once('quit', () => endIfStuck(process.pid));

@@ -120,6 +120,7 @@ function keep<T>(key: string, ask: () => Promise<T>): Promise<T> {
   answer.catch(() => { if (kept.get(key)?.answer === answer) kept.delete(key); });
   return answer;
 }
+export const forgetAnswers = () => kept.clear(); // a page failed on one of them, perhaps: Reload must ask again
 
 // One guide step: the whole conversation so far goes up, Claude's next message comes back.
 // targets: what the system says is in the latest screenshot, by name (src/targets.ts).

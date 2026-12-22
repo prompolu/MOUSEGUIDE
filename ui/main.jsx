@@ -1624,7 +1624,7 @@ function App() {
   const send = async (e, text) => {
     e?.preventDefault();
     const q = (text ?? question).trim();
-    if (!q) return;
+    if (!q) return document.getElementById('question')?.focus(); // Send with nothing written: show where to write
     if (web) sessionStorage.removeItem('mg.ask');
     if (coding && (thread?.agent || !thread)) {
       setHint('');

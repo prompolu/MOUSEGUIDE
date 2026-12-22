@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
 const { _electron: electron, chromium } = require('playwright');
 
 require('./memory.cjs').watchMemory();
@@ -108,7 +109,17 @@ const lastImage = (msg) => {
   return blocks.filter((b) => b.type === 'image').pop()?.source.data;
 };
 
+// How long the app takes to quit: on Windows it sometimes stayed for ever (src/ending.ts ends it after 10 s).
+const quit = async (app) => { const t = Date.now(); await app.close(); console.log(`the app quit in ${((Date.now() - t) / 1000).toFixed(1)} s`); };
+
 (async () => {
+  if (process.platform === 'win32') {
+    const stuck = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+    const ended = new Promise((r) => stuck.once('exit', () => r(true)));
+    require(path.join(ROOT, 'dist', 'ending.js')).endIfStuck(stuck.pid, 1);
+    assert.ok(await Promise.race([ended, new Promise((r) => setTimeout(() => r(false), 30_000))]), 'a process that stays after Quit is ended');
+    console.log('a stuck process is ended: ok');
+  }
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}`;
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mg-home-'));
@@ -154,7 +165,7 @@ const lastImage = (msg) => {
   const displayId = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().id);
   shotScale = await app.evaluate(({ screen }) => { const { width: w, height: h } = screen.getPrimaryDisplay().size, k = screen.getPrimaryDisplay().scaleFactor; return Math.min(k, 1280 / Math.max(w, h), Math.sqrt(1.15e6 / (w * h))); }); // fitSize in src/core.ts
   const userData = await app.evaluate(({ app }) => app.getPath('userData'));
-  await app.close();
+  await quit(app);
   fs.mkdirSync(userData, { recursive: true });
   fs.writeFileSync(path.join(userData, 'mouseguide.json'), JSON.stringify({ zones: { [displayId]: [{ x: 0.7, y: 0.65, width: 0.3, height: 0.35 }] } }));
 
@@ -337,7 +348,7 @@ const lastImage = (msg) => {
   if (process.env.E2E_UI_ONLY) {
     // CI Macs can't grant Screen Recording, so there the run stops before the live guide.
     console.log(`E2E OK (interface only). Screenshots in ${OUT}`);
-    await app.close(); await browser.close(); server.close();
+    await quit(app); await browser.close(); server.close();
     return;
   }
   await main.click('#panelLive, #thread .choice .btn:not(.secondary)'); // ▶ Live guide on my screen
@@ -482,7 +493,7 @@ const lastImage = (msg) => {
   if (canEncrypt) assert.ok(!stored.includes(jwt), 'session token must be encrypted at rest');
 
   console.log(`E2E OK. Screenshots in ${OUT}`);
-  await app.close();
+  await quit(app);
   await browser.close();
   server.close();
 })().catch(async (e) => {

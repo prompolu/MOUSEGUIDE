@@ -46,8 +46,9 @@ const server = http.createServer((req, res) => {
     if (url.startsWith('/storage/v1/')) { if (req.method === 'GET') { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); return res.end(JPEG); } say.photo = req.method !== 'DELETE'; return send(200, { Key: 'x', Id: 'x' }); }
     if (url.startsWith('/rest/v1/rpc/')) {
       const fn = url.split('/').pop();
+      if (fn === 'my_usage' && say.usage) return send(200, say.usage);
       if (fn === 'family_inbox') return send(200, say.inbox.splice(0));
-      return send(200, { update_my_profile: true, rate_chat: true, set_chat_sync: true, family_code: 'ABCD-1234', family_join: 'Yassine', family_list: [{ id: 'h1', name: 'Yassine' }], family_send: true, sync_chats: { on: true, seq: 1, chats: [] } }[fn] ?? null);
+      return send(200, { update_my_profile: true, rate_chat: true, set_chat_sync: true, family_code: 'ABCD-1234', family_join: 'Yassine', family_list: { helpers: [], helping: [{ id: 'h1', name: 'Yassine' }] }, family_send: true, sync_chats: { on: true, seq: 1, chats: [] } }[fn] ?? null);
     }
     if (url.startsWith('/functions/v1/billing')) return send(200, p.action === 'status' ? { enabled: true } : p.action === 'switch' ? { ok: true, plan: p.plan } : { url: say.checkout });
     if (url.startsWith('/functions/v1/connectors')) return send(200, p.action === 'start' ? { url: 'https://accounts.google.com/o/oauth2/v2/auth?state=1' } : p.action === 'create_event' ? { ok: true, link: 'https://calendar.google.com/e/1' } : p.action === 'status' ? { google: { available: true, connected: say.google, email: 'sara@example.com' } } : { ok: true });
@@ -151,7 +152,7 @@ const last = (part) => seen.filter((s) => s.url.includes(part)).at(-1);
 
   // ---------- family help and shared guides ----------
   check('family: code, join, list, send, remove', (await invoke('family', { action: 'code' })).code === 'ABCD-1234' && (await invoke('family', { action: 'join', code: 'X' })).name === 'Yassine'
-    && (await invoke('family', { action: 'list' })).length === 1 && (await invoke('family', { action: 'send', id: 'h1', task: 'Update' })).ok && (await invoke('family', { action: 'remove', id: 'h1' })).ok);
+    && (await invoke('family', { action: 'list' })).helping.length === 1 && (await invoke('family', { action: 'send', id: 'h1', task: 'Update' })).ok && (await invoke('family', { action: 'remove', id: 'h1' })).ok);
   say.down = '/family_list';
   check('family: an error is told', (await invoke('family', { action: 'list' })).error === true && (await invoke('family', { action: 'nope' })) === null);
   say.down = null;
@@ -312,6 +313,15 @@ const last = (part) => seen.filter((s) => s.url.includes(part)).at(-1);
   check('an error is told', !!c.error, c);
   say.down = null;
 
+  // ---------- a page that fails ----------
+  say.usage = {}; // a reply without what the Usage page reads
+  await main.reload();
+  check('a page that fails shows a Reload card, not a blank window', await main.waitForSelector('#pageError', { timeout: 5000 }).then(() => true, () => false));
+  check('and it is reported', await until(() => last('/report')?.p.kind === 'page-error' && !!last('/report').p.message), last('/report')?.p);
+  say.usage = null;
+  await main.click('#pageReload');
+  check('Reload brings the page back', await main.waitForSelector('#account', { timeout: 5000 }).then(() => true, () => false) && !(await main.$('#pageError')));
+
   // ---------- leaving ----------
   await invoke('history:clear');
   check('history can be cleared', !(await state()).conversations.length);
@@ -330,6 +340,13 @@ const last = (part) => seen.filter((s) => s.url.includes(part)).at(-1);
   await until(() => !app.windows().some((p) => p.url().endsWith('main.html')));
   await pick(0);
   check('the tray opens the window again', !!(main = await win('main')));
+  // A crashed page can't be driven by the test any more, so the app itself looks at it.
+  const inPage = (n, code) => app.evaluate(({ BrowserWindow }, [f, c]) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith(`${f}.html`)); return !w || w.webContents.isCrashed() ? null : Promise.race([w.webContents.executeJavaScript(c), new Promise((r) => setTimeout(() => r(null), 1000))]).catch(() => null); }, [n, code]);
+  for (const n of ['main', 'bubble', 'ask', 'overlay']) {
+    await until(() => inPage(n, 'window.before = document.getElementById("root").childElementCount'));
+    await app.evaluate(({ BrowserWindow }, f) => BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith(`${f}.html`)).webContents.forcefullyCrashRenderer(), n);
+    check(`${n}: a crashed page starts again by itself`, await until(() => inPage(n, 'window.before === undefined && document.readyState === "complete" && document.getElementById("root").childElementCount > 0')));
+  }
 
   await app.evaluate(({ app: a }) => { setTimeout(() => a.quit(), 50); });
   await Promise.race([app.waitForEvent('close'), sleep(5000).then(() => app.process().kill())]);
