@@ -260,19 +260,8 @@ const quit = async (app) => {
   await main.screenshot({ path: path.join(OUT, 'ui-home.png') });
 
   // The browser button opens the browser as a panel beside the chat, with its tab and address bar; it closes again.
-  // For the log only, it never fails: the addresses Google's real start page ends up on, in fresh sessions.
-  console.log('google start page:', JSON.stringify(await app.evaluate(async ({ BrowserWindow }) => {
-    const ends = await Promise.all(Array.from({ length: 8 }, async (_, i) => {
-      const w = new BrowserWindow({ show: false, webPreferences: { partition: `google-${i}` } }), seen = [];
-      for (const ev of ['did-navigate', 'did-navigate-in-page']) w.webContents.on(ev, () => seen.push(w.webContents.getURL().slice(0, 120)));
-      await Promise.race([w.loadURL('https://www.google.com/').catch((e) => seen.push(e.code)), new Promise((r) => setTimeout(r, 8000))]);
-      await new Promise((r) => setTimeout(r, 3000));
-      w.destroy();
-      return [...new Set(seen)].join(' > ');
-    }));
-    return ends.reduce((n, e) => ({ ...n, [e]: (n[e] ?? 0) + 1 }), {});
-  }).catch((e) => e.message)));
-  // A stand-in for Google, whose start page can add a ?… to its own address: the real one made this fail on Windows.
+  // A stand-in for Google, whose start page adds a ?zx=… to its own address a moment after it opens (seen on GitHub's
+  // computers, 22 Dec 2026): whether the real one had done it yet decided if this passed.
   await app.evaluate(({ session }) => session.fromPartition('mouseguide-agent').protocol.handle('https', () =>
     new Response('<title>Google</title><script>history.replaceState(null, "", "/?zx=1")</script>', { headers: { 'content-type': 'text/html' } })));
   await main.click('#browser');
