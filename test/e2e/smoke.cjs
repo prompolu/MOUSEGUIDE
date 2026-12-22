@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { _electron: electron, chromium } = require('playwright');
 
 require('./memory.cjs').watchMemory();
@@ -110,7 +110,12 @@ const lastImage = (msg) => {
 };
 
 // How long the app takes to quit: on Windows it sometimes stayed for ever (src/ending.ts ends it after 10 s).
-const quit = async (app) => { const t = Date.now(); await app.close(); console.log(`the app quit in ${((Date.now() - t) / 1000).toFixed(1)} s`); };
+const quit = async (app) => {
+  const t = Date.now();
+  const gone = await Promise.race([app.close().then(() => true), new Promise((r) => setTimeout(() => r(false), 30_000))]);
+  if (!gone) { app.process().kill('SIGKILL'); throw new Error('the app was asked to quit and was still there 30 seconds later'); }
+  console.log(`the app quit in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+};
 
 (async () => {
   if (process.platform === 'win32') {
@@ -119,6 +124,7 @@ const quit = async (app) => { const t = Date.now(); await app.close(); console.l
     require(path.join(ROOT, 'dist', 'ending.js')).endIfStuck(stuck.pid, 1);
     assert.ok(await Promise.race([ended, new Promise((r) => setTimeout(() => r(false), 30_000))]), 'a process that stays after Quit is ended');
     console.log('a stuck process is ended: ok');
+    assert.equal(spawnSync(process.execPath, [path.join(__dirname, 'quit.cjs')], { stdio: 'inherit' }).status, 0, 'Lemai must be gone after Quit');
   }
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${server.address().port}`;
