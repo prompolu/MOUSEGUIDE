@@ -740,13 +740,15 @@ function SkillsSection({ state, saveSkills }) {
       <Typography id="skillsHelp" variant="body2" color="textSecondary">{S.skillsHelp}</Typography>
       <Box component="ul" id="skillList" sx={{ listStyle: 'none', m: '8px 0 12px', p: 0 }}>
         {skills.length ? skills.map((k, i) => (
-          <Stack component="li" key={k.id} sx={{ flexDirection: { xs: 'column', sm: 'row' }, gap: { xs: 1, sm: 2 }, alignItems: "flex-start", justifyContent: "space-between", py: '14px', borderTop: 1, borderColor: 'divider', ...enter(i) }}>
-            <div><Typography sx={{ fontFamily: FONTS.mono, fontSize: 13.5 }}>/{k.name}</Typography>
-              <Typography variant="body2" color="textSecondary" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{k.description || k.instructions}</Typography></div>
-            <Stack direction="row" sx={{ alignItems: "center", gap: 1 }}>
+          <Stack component="li" key={k.id} sx={{ flexDirection: 'row', flexWrap: 'wrap', gap: '8px 16px', alignItems: "flex-start", py: '14px', borderTop: 1, borderColor: 'divider', ...enter(i) }}>
+            <Box sx={{ flex: '1 1 200px', minWidth: 0 }}><Typography sx={{ fontFamily: FONTS.mono, fontSize: 13.5 }}>/{k.name}</Typography>
+              <Typography variant="body2" color="textSecondary" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{k.description || k.instructions}</Typography></Box>
+            <Stack direction="row" sx={{ alignItems: "center", flexWrap: 'wrap', gap: 1 }}>
               <FormControlLabel control={<Switch checked={k.always} onChange={(e) => saveSkills(skills.map((x) => (x.id === k.id ? { ...x, always: e.target.checked } : x)))} slotProps={{ input: { 'aria-label': `${S.skillAlways}: /${k.name}` } }} />} label={S.skillAlways} />
-              <Button className="btn skillSave" variant="outlined" aria-haspopup="menu" aria-label={`${S.saveSkill}: /${k.name}`} onClick={(e) => setSaving({ el: e.currentTarget, skill: k })}>{S.saveSkill}</Button>
-              <Button className="btn danger" variant="outlined" color="error" onClick={() => saveSkills(skills.filter((x) => x.id !== k.id))}>{S.deleteSkill}</Button>
+              <Stack direction="row" sx={{ gap: 1 }}>
+                <Button className="btn skillSave" variant="outlined" aria-haspopup="menu" aria-label={`${S.saveSkill}: /${k.name}`} onClick={(e) => setSaving({ el: e.currentTarget, skill: k })}>{S.saveSkill}</Button>
+                <Button className="btn danger" variant="outlined" color="error" onClick={() => saveSkills(skills.filter((x) => x.id !== k.id))}>{S.deleteSkill}</Button>
+              </Stack>
             </Stack>
           </Stack>
         )) : <Typography component="li" color="textSecondary" variant="body2">{S.noSkills}</Typography>}
