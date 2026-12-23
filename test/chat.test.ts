@@ -103,6 +103,8 @@ test('a request for a document brings the model of its kind, and what small mode
   assert.ok(pdfModel([{ role: 'user', text: 'Write my CV' }, { role: 'assistant', text: 'Done' }, { role: 'user', text: 'shorter please' }]).includes('doc-hero')); // a follow-up keeps it
   assert.ok(starts('now write my CV').startsWith('<div class="doc-hero">'));
   assert.match(pdfModel([{ role: 'user', text: 'make slides about bees' }, { role: 'user', text: 'now write my CV' }]), /<model>\n<div class="doc-hero">/); // the newest request wins
+  for (const [ask, blanks] of [['my cv', ['[your main task]', '[another skill]', '[company]']], ['a letter', ['[a skill or an experience']], ['an invoice', ['[number]', '[date]', '[how to pay']]] as const)
+    for (const b of blanks) assert.match(pdfModel([{ role: 'user', text: `make ${ask}` }]).split('<model>')[1], new RegExp(`(?<!\\[)\\${b}`), b); // blanks to copy, not slots to fill
   const html = (h: string) => { const s = chatStep({ candidates: [{ content: { parts: [{ functionCall: { name: 'make_pdf', args: { title: 't', html: h } } }] } }] }); return 'reply' in s && s.reply.kind === 'pdf' ? s.reply.pdf.html : null; };
   assert.equal(html('```html\n<p>a</p>\\n<p>**Key** point, [[date]]</p>\n```'), '<p>a</p>\n<p><strong>Key</strong> point, [date]</p>');
   const code = '<pre>print(2**3**2, [[1, 2]], "\\n")</pre>';

@@ -136,10 +136,13 @@ export const PDF_PARTS = `Design it with care; plain text is never enough.
 2. The app already styles headings, lists and tables. Pick the part that suits the content: <div class="doc-hero"><h1>Title</h1><p>one line about it</p></div> opens a document meant to catch the eye (a plain <h1> suits the others); <div class="doc-cards"> holding <div class="doc-card"><b>figure</b><span>label</span></div> for two to four figures the reader came for; a table to compare things; <ol class="doc-steps"> for steps in order; <div class="doc-note"> for the point to remember; <div class="doc-warn"> for a real risk; <div class="doc-cols"> holding two <div> for short content side by side; <span class="doc-tag"> for skills or labels; <mark> to highlight the words or figures that matter most.
 3. Hold back: one or two highlights of a few words per section, one or two boxes per page, no emoji, and only the parts that help. If everything stands out, nothing does. Let the subject decide how the document opens: a banner followed by cards is one way, not the rule; a short introduction, a question or a table can serve better.
 4. Color: black and grey suit most documents, so set nothing. Only when the subject calls for a color, set one deep shade with <style>:root{--doc:#7a2e3a}</style>, never a blue unless the user asks for blue. No other styles unless the user asks for a certain look.
-5. By kind: a report opens with its key figures and conclusion, then the detail, then what to do next. A CV has the name and role in the hero, then experience with results, skills as tags, on one page if it fits. A recipe or how-to has the facts in cards, what is needed as a list, then steps. A quiz, test or exercise ends with its answers under their own heading, after all the questions. A letter or other formal document stays sober: no hero, boxes, tags or highlights, just well-set text with the sender, date, greeting and signature.
+5. By kind: a report opens with its key figures and conclusion, then the detail, then what to do next. A CV has the name and role in the hero, then experience, skills as tags, on one page if it fits. A recipe or how-to has the facts in cards, what is needed as a list, then steps. A quiz, test or exercise ends with its answers under their own heading, after all the questions. A letter or other formal document stays sober: no hero, boxes, tags or highlights, just well-set text with the sender, date, greeting and signature.
 6. HTML only, never Markdown. Write formulas in plain characters (x², √, ×, ≤, <sup>, <sub>), never in LaTeX or between $ signs.`;
 // Small models skip written rules but copy an example well, so a request for a document brings the model of its kind. They use only the
 // parts that apps since 0.17 already draw. "words" are looked for without accents, in English, French, Arabic and Darija.
+// Told in words to leave out what it wasn't told, the AI still made up tasks, skills and an invoice number (real tries, 23 Dec 2026): in these
+// three models such facts are blanks to copy.
+const BLANKS = "Text in [single brackets] is a blank for the user to fill in. If the user gave that fact, write it there; if not, keep the blank, put in the user's language, and never guess. When blanks remain, say in intro that they are to fill in.";
 const PDF_MODELS: { words: RegExp; html: string; note?: string }[] = [
   { words: /\b(?<!lettre de )(presentation|power ?point|pptx?|slides?|slideshow|diapo(s|rama|sitives?)?|expose|soutenance|pitch deck)\b|عرض(?! ثمن)|شرائح|بوربوينت/, html: `<section class="doc-slide doc-cover"><h1>[[Title]]</h1><p>[[What it is about, in one line]]</p><p>[[Speaker]] · [[date]]</p></section>
 <section class="doc-slide"><h2>[[Plan]]</h2><ol class="doc-steps"><li>[[First part]]</li><li>[[Second part]]</li><li>[[Third part]]</li></ol></section>
@@ -155,29 +158,32 @@ const PDF_MODELS: { words: RegExp; html: string; note?: string }[] = [
 <p><strong>[[Subject]]: [[what the letter is for, in one line]]</strong></p>
 <p>[[Greeting]],</p>
 <p>[[Why you are writing, in one or two sentences]]</p>
-<p>[[What the user told you about their studies, work and skills, and nothing more]]</p>
+<p>[[Their studies or work, in the user's words]]. [a skill or an experience that fits, with an example]</p>
 <p>[[What you ask for]]</p>
 <p>[[Polite closing, as formal letters end in this language]]</p>
-<p style="margin-top:3em">[[Sender's full name]]</p>` },
+<p style="margin-top:3em">[[Sender's full name]]</p>`,
+    note: `${BLANKS} Never say that the sender has a skill, knows a tool or did a task that the user did not name.` },
   { words: /\b(cv|curriculum|resume(?! (de|du|des|d|dyal|of)\b))\b|سيرة/, html: `<div class="doc-hero"><h1>[[Full name]]</h1><p>[[Job title]] · [[City]] · [[Phone]] · [[Email]]</p></div>
-<p>[[Who the user is and what they look for, in two sentences, from what they told you]]</p>
+<p>[[Job title and years of experience, in the user's words]]. [what you are looking for]</p>
 <h2>[[Experience]]</h2>
-<h3>[[Job title]], [[Company]]</h3>
-<p>[[Start]] – [[End]] · [[City]]</p>
-<ul><li>[[A task or result the user told you about, or a blank to fill in]]</li><li>[[Another one, or a blank]]</li></ul>
+<h3>[[Job title]], [company]</h3>
+<p>[start year] – [end year] · [[City]]</p>
+<ul><li>[your main task]</li><li>[another task]</li><li>[a result you are proud of]</li></ul>
 <h2>[[Education]]</h2>
-<h3>[[Diploma]], [[School]]</h3>
-<p>[[Year]] · [[City]]</p>
-<div class="doc-cols"><div><h2>[[Skills]]</h2><p><span class="doc-tag">[[Skill the user named]]</span> <span class="doc-tag">[[Skill the user named]]</span></p></div><div><h2>[[Languages]]</h2><ul><li>[[Language]]: [[level, in the user's words]]</li></ul></div></div>` },
-  { words: /\b(invoice|quotation|facture|devis|fatoura|bon de commande)\b|فاتورة|عرض ثمن/, html: `<h1>[[Invoice or quotation]] [[number the user gave, or a blank]]</h1>
-<p>[[Date]]: [[date]] · [[Payment due]]: [[date the user gave, or a blank]]</p>
-<div class="doc-cols"><div><p><strong>[[From]]</strong><br>[[Seller]]<br>[[Address]]<br>[[Tax number, such as the ICE in Morocco]]</p></div><div><p><strong>[[To]]</strong><br>[[Customer]]<br>[[Address]]<br>[[Tax number]]</p></div></div>
+<h3>[[Diploma]], [school]</h3>
+<p>[[Year]]</p>
+<div class="doc-cols"><div><h2>[[Skills]]</h2><p><span class="doc-tag">[[Skill the user named]]</span> <span class="doc-tag">[another skill]</span></p></div><div><h2>[[Languages]]</h2><ul><li>[[Language]]: [level]</li></ul></div></div>`,
+    note: `${BLANKS} For example, from "I am a cook, 3 years in a hotel, I know pastry", the tasks are <li>[your main task]</li><li>[another task]</li> and the only skill named is pastry.` },
+  { words: /\b(invoice|quotation|facture|devis|fatoura|bon de commande)\b|فاتورة|عرض ثمن/, html: `<h1>[[Invoice or quotation]] [number]</h1>
+<p>[[Date]]: [[date]] · [[Payment due]]: [date]</p>
+<div class="doc-cols"><div><p><strong>[[From]]</strong><br>[[Seller]]<br>[address]<br>[tax number, such as the ICE in Morocco]</p></div><div><p><strong>[[To]]</strong><br>[[Customer]]<br>[address]<br>[tax number]</p></div></div>
 <table><thead><tr><th>[[Description]]</th><th style="text-align:end">[[Quantity]]</th><th style="text-align:end">[[Unit price]]</th><th style="text-align:end">[[Amount]]</th></tr></thead>
 <tbody><tr><td>[[Item]]</td><td style="text-align:end">[[quantity]]</td><td style="text-align:end">[[price]]</td><td style="text-align:end">[[quantity × unit price]]</td></tr>
 <tr><td colspan="3" style="text-align:end">[[Subtotal]]</td><td style="text-align:end">[[sum of the amounts]]</td></tr>
 <tr><td colspan="3" style="text-align:end">[[Tax and its rate]]</td><td style="text-align:end">[[tax]]</td></tr>
 <tr><td colspan="3" style="text-align:end"><strong>[[Total to pay]]</strong></td><td style="text-align:end"><strong>[[total and currency]]</strong></td></tr></tbody></table>
-<p>[[How to pay]]</p>` },
+<p>[[Payment]]: [how to pay, and to which account]</p>`,
+    note: BLANKS },
   { words: /\b(quiz|qcm|exercices?|exercises?|worksheet|exam|examen|test|controle|interro|tamarin|imti7an)\b|تمارين|تمرين|امتحان|اختبار|فرض/, html: `<h1>[[Subject and topic]]</h1>
 <p>[[Name]]: ______________________ · [[Date]]: ______________ · [[Time allowed]]</p>
 <h2>[[Exercise 1: what it practises]]</h2>
@@ -243,7 +249,7 @@ export function pdfModel(messages: { role: string; text?: string }[], coding = f
   const kind = asks.map(kindOf).find(Boolean) ?? (asks.some((a) => other.words.test(a)) ? other : undefined);
   return !kind ? '' : `
 
-A question or an explanation is still answered in the chat. But if you make a PDF for this request, call ${coding ? 'CreatePDF' : MAKE_PDF.name} (never write the call or the HTML in your answer) and start from this model. Keep its tags and classes, and replace every [[slot]] with real content in the user's language: none may remain. It shows the shape, not the length: repeat, add or drop parts until the document is complete. About people, companies and money, write only what the user told you. Told "I know Excel", write Excel, not advanced Excel. Told nothing about their tasks, their skills, an invoice number or a due date, leave a blank to fill in, such as [your tasks] or [date].${kind.note ? `
+A question or an explanation is still answered in the chat. But if you make a PDF for this request, call ${coding ? 'CreatePDF' : MAKE_PDF.name} (never write the call or the HTML in your answer) and start from this model. Keep its tags and classes, and replace every [[slot]] with real content in the user's language: none may remain. It shows the shape, not the length: repeat, add or drop parts until the document is complete. About people, companies and money, write only what the user told you, in their words (Excel is not advanced Excel), and leave a blank such as [date] for the rest.${kind.note ? `
 ${kind.note}` : ''}
 <model>
 ${kind.html}
