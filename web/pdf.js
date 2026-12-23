@@ -1,12 +1,14 @@
 // Makes the PDF file of a document the AI wrote, in the browser (the desktop app prints it itself, src/pdf.ts). A web
-// page can't print to a file, so: the document is laid out in a hidden frame where nothing runs, cut into A4 pages, and
+// page can't print to a file, so: the document is laid out in a hidden frame where nothing runs, cut into A4 pages or slides, and
 // each page is drawn as a picture (an SVG image of the same HTML) over its words, which stay selectable, searchable and in
 // reading order, and its links. Throws when the browser can't do it: the caller then prints instead.
 'use strict';
 
 window.mgPdf = async (title, html) => {
-  const MM = 96 / 25.4, MARGIN = 16 * MM, WIDTH = 210 * MM - 2 * MARGIN, HEIGHT = 297 * MM - 2 * MARGIN; // the page of PDF_STYLE, in CSS pixels
-  const PT = 0.75, SHARP = 3; // PDF points per CSS pixel; picture pixels per CSS pixel (288 dpi)
+  const slides = html.includes('@page{size:1280px 720px'); // SLIDES_STYLE in supabase/functions/guide/chat.ts
+  const MM = 96 / 25.4, MARGIN = slides ? 0 : 16 * MM, PAGE_W = slides ? 1280 : 210 * MM, PAGE_H = slides ? 720 : 297 * MM; // the page of PDF_STYLE, in CSS pixels
+  const WIDTH = PAGE_W - 2 * MARGIN, HEIGHT = PAGE_H - 2 * MARGIN;
+  const PT = 0.75, SHARP = slides ? 2 : 3; // PDF points per CSS pixel; picture pixels per CSS pixel (288 dpi; slides are larger)
   const f = document.createElement('iframe');
   f.setAttribute('sandbox', 'allow-same-origin'); // same origin so this page can measure it; no scripts
   f.style.cssText = `position:fixed;left:-9999px;top:0;width:${WIDTH}px;height:${HEIGHT}px;border:0;visibility:hidden`;
@@ -14,7 +16,7 @@ window.mgPdf = async (title, html) => {
   try {
     await new Promise((r) => { f.onload = r; document.body.append(f); });
     const doc = f.contentDocument, css = doc.createElement('style');
-    css.textContent = 'html{overflow:hidden}body{margin:0!important;padding:0!important}'; // the margins are the page's
+    css.textContent = 'html{overflow:hidden}body{margin:0!important;padding:0!important}.doc-slide{border:0!important}'; // the margins are the page's
     doc.head.append(css);
     await Promise.all([...doc.images].map((i) => i.decode().catch(() => undefined)));
     const w = Math.max(WIDTH, doc.documentElement.scrollWidth); // a table too wide for the page shrinks everything to fit
@@ -79,7 +81,7 @@ window.mgPdf = async (title, html) => {
     const pageOf = (y) => pages[starts.findLastIndex((t) => t <= y + 1)] ?? pages[0];
     const num = (v) => v.toFixed(2), hex = (v, n) => v.toString(16).padStart(n, '0');
     const utf16 = (s) => [...Array(s.length).keys()].map((i) => hex(s.charCodeAt(i), 4)).join('');
-    const px = (p, x, y) => [(MARGIN + x * fit) * PT, (297 * MM - MARGIN - (y - p.top) * fit) * PT]; // PDF counts up from the bottom
+    const px = (p, x, y) => [(MARGIN + x * fit) * PT, (PAGE_H - MARGIN - (y - p.top) * fit) * PT]; // PDF counts up from the bottom
     const letters = new Map();
     for (const { s, r } of words) {
       const p = pageOf(r.top), chars = [...s], size = r.height * fit * PT * 0.8, n = Math.max(1, [...s.trimEnd()].length), step = r.width / n;
@@ -124,7 +126,7 @@ window.mgPdf = async (title, html) => {
       const [x, y] = px(p, 0, p.top + p.h);
       const content = add('', `1 g BT\n${p.text}ET\nq ${num(WIDTH * PT)} 0 0 ${num(p.h * fit * PT)} ${num(x)} ${num(y)} cm /I Do Q`);
       const annots = p.links.map((l) => { const i = l.indexOf('|'); return `<</Type/Annot/Subtype/Link/Border[0 0 0]/Rect[${l.slice(0, i)}]/A<</S/URI/URI(${l.slice(i + 1)})>>>>`; });
-      return add(`/Type/Page/Parent 2 0 R/MediaBox[0 0 ${num(210 * MM * PT)} ${num(297 * MM * PT)}]/Contents ${content} 0 R/Resources<</XObject<</I ${image} 0 R>>/Font<<${fonts.join('')}>>>>${annots.length ? `/Annots[${annots.join('')}]` : ''}`);
+      return add(`/Type/Page/Parent 2 0 R/MediaBox[0 0 ${num(PAGE_W * PT)} ${num(PAGE_H * PT)}]/Contents ${content} 0 R/Resources<</XObject<</I ${image} 0 R>>/Font<<${fonts.join('')}>>>>${annots.length ? `/Annots[${annots.join('')}]` : ''}`);
     });
     put(1, '/Type/Catalog/Pages 2 0 R/ViewerPreferences<</DisplayDocTitle true>>');
     put(2, `/Type/Pages/Count ${kids.length}/Kids[${kids.map((k) => `${k} 0 R`).join(' ')}]`);

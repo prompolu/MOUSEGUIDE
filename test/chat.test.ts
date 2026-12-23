@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatReplyFromGemini, chatStep, checkChat, checkEvent, forApp, geminiChatRequest, howto, openaiChatTools } from '../supabase/functions/guide/chat.ts';
+import { chatReplyFromGemini, chatStep, checkChat, checkEvent, forApp, geminiChatRequest, howto, openaiChatTools, PDF_PARTS, pdfModel } from '../supabase/functions/guide/chat.ts';
 
 const u = (text: string, image?: string) => ({ role: 'user', text, ...(image ? { image } : {}) });
 const a = (text: string) => ({ role: 'assistant', text });
@@ -84,6 +84,34 @@ test('events: sane times only; tool calls vs final replies', () => {
   assert.deepEqual(forApp(cv, false), { kind: 'answer', text: 'Your CV:\n\n**My CV**\n\nAnn & Bo\n- Cook\n- Driver' }); // older apps: the text, readable
   const step3 = chatStep(parts([{ functionCall: { name: 'delete_everything', args: {} } }, { text: 'ok' }]));
   assert.deepEqual('reply' in step3 && step3.reply, { kind: 'answer', text: 'ok' }); // unknown tools are ignored, never run
+});
+
+test('a request for a document brings the model of its kind, and what small models leave in it is cleaned', () => {
+  const starts = (text: string, coding = false) => pdfModel([{ role: 'user', text }], coding).match(/<model>\n(.{0,40})/)?.[1] ?? '';
+  for (const [text, start] of [
+    ['Écris une lettre de motivation à partir de mon CV', '<p>[[Sender'], ['اكتب لي رسالة إلى المدير', '<p>[[Sender'],
+    ['bghit CV zwin', '<div class="doc-hero">'], ['Make my resume', '<div class="doc-hero">'], ['Fais une facture de 300 DH', '<h1>[[Invoice'],
+    ['Prépare des exercices sur ce cours', '<h1>[[Subject'], ['Fais un résumé de cours pour mon examen', '<h1>[[Topic'], ['اكتب ملخص الدرس', '<h1>[[Topic'],
+    ['Rédige un rapport de stage', '<h1>[[Title that says'], ['Give me my chebakia recipe as a PDF', '<h1>[[Title]]'],
+    ['Fais un exposé sur le cycle de l’eau', '<section class="doc-slide doc-cover">'], ['Turn my report into slides', '<section class="doc-slide doc-cover">'],
+    ['عرض حول التلوث', '<section class="doc-slide doc-cover">'], ['bghit powerpoint 3la lma', '<section class="doc-slide doc-cover">'],
+    ['Écris une lettre de présentation', '<p>[[Sender'], ['بغيت عرض ثمن', '<h1>[[Invoice'], ['How do I add a slide in PowerPoint?', ''],
+    ['Explain this PDF', ''], ['Explique-moi ce cours', ''], ['What is a median?', ''], ['write a thank-you note', ''],
+  ]) assert.ok(start ? starts(text).startsWith(start) : !starts(text), `${text}: ${starts(text)}`);
+  assert.equal(starts('write a test for this function', true), ''); // Coding: that is code
+  assert.ok(starts('write the project report as a PDF', true).startsWith('<h1>[[Title that says'));
+  assert.ok(pdfModel([{ role: 'user', text: 'Write my CV' }, { role: 'assistant', text: 'Done' }, { role: 'user', text: 'shorter please' }]).includes('doc-hero')); // a follow-up keeps it
+  assert.ok(starts('now write my CV').startsWith('<div class="doc-hero">'));
+  assert.match(pdfModel([{ role: 'user', text: 'make slides about bees' }, { role: 'user', text: 'now write my CV' }]), /<model>\n<div class="doc-hero">/); // the newest request wins
+  const html = (h: string) => { const s = chatStep({ candidates: [{ content: { parts: [{ functionCall: { name: 'make_pdf', args: { title: 't', html: h } } }] } }] }); return 'reply' in s && s.reply.kind === 'pdf' ? s.reply.pdf.html : null; };
+  assert.equal(html('```html\n<p>a</p>\\n<p>**Key** point, [[date]]</p>\n```'), '<p>a</p>\n<p><strong>Key</strong> point, [date]</p>');
+  const code = '<pre>print(2**3**2, [[1, 2]], "\\n")</pre>';
+  assert.equal(html(code), code); // code stays as written
+  const slide = '<section class="doc-slide"><h2>Bees</h2></section>', deck = html(slide)!;
+  assert.ok(deck.startsWith(slide) && deck.includes('@page{size:1280px 720px'));
+  assert.equal(html(deck), deck); // a deck sent back and changed gets its design once
+  for (const ask of ['my cv', 'a letter', 'an invoice', 'a quiz', 'a course', 'a report', 'a recipe', 'slides']) // only parts that have a design
+    for (const c of pdfModel([{ role: 'user', text: `make ${ask}` }]).match(/doc-[a-z]+/g) ?? []) assert.ok((PDF_PARTS + deck).includes(c), c);
 });
 
 test('Nemotron (Gemini overloaded) reads like Gemini: a guide offer, a tool call to run, or an answer', async () => {

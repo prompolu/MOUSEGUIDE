@@ -7,7 +7,7 @@ import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoi
 import { DEV_TOOLS, GEMINI_SYSTEM, GUIDE_MODELS, RULES } from './prompts.ts';
 import { withCors } from '../_shared/cors.ts';
 import { json, secret } from '../_shared/http.ts';
-import { aboutUser, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, checkChat, CLAUDE_MAKE_PDF, CLAUDE_OFFER_GUIDE, forApp, geminiChatRequest, howto, pdfReply, openaiChatTools, replyLanguage, Skill, WEB_SEARCH } from './chat.ts';
+import { aboutUser, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, checkChat, CLAUDE_MAKE_PDF, CLAUDE_OFFER_GUIDE, forApp, geminiChatRequest, howto, pdfModel, pdfReply, openaiChatTools, replyLanguage, Skill, tidyPdf, WEB_SEARCH } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
 import { callCoding, codingMessages, CODING_MODEL, CODING_SYSTEM, CodingBusy, codingCost, FastProvider, NEMOTRON_FAST_MODEL, NEMOTRON_MODEL, NEMOTRON_URL, post, postCoding, postFast, textOnly } from './nvidia.ts';
 import { Ask, codingSkills } from './skills.ts';
@@ -400,7 +400,7 @@ Deno.serve(withCors(async (req) => {
     const gtoken = await googleToken(user.id);
     const build = enoughAsked(body.messages);
     const tools: ToolDef[] = [...body.tools.filter((t: ToolDef) => !build || t.name !== 'AskUserQuestion'), ...serverTools(!!GEMINI_KEY, !!gtoken)];
-    const system = agentSystem(body.context, AGENT_RULES) + about + await codingSkills(lastAsk(body.messages), askSkills) + webDesign(allAsks(body.messages), body.messages[0].text) + (build ? BUILD_NOW : '');
+    const system = agentSystem(body.context, AGENT_RULES) + about + await codingSkills(lastAsk(body.messages), askSkills) + webDesign(allAsks(body.messages), body.messages[0].text) + pdfModel(body.messages, true) + (build ? BUILD_NOW : '');
     const useClaude = !NVIDIA_KEY && !DEEPSEEK_KEY;
     const estimate = codingEstimate(system + JSON.stringify(tools) + JSON.stringify(body.messages, noData), useClaude)
       + MAX_SERVER_CALLS * SEARCH_ESTIMATE;
@@ -408,7 +408,8 @@ Deno.serve(withCors(async (req) => {
     if (id instanceof Response) return id;
     try {
       const step = await agentStep(withPageChecks(body.messages, allAsks(body.messages)), tools, system);
-      step.message.calls = fixEdits(step.message.calls, body.messages);
+      step.message.calls = fixEdits(step.message.calls, body.messages)
+        .map((c) => c.name === 'CreatePDF' && typeof c.input.html === 'string' ? { ...c, input: { ...c.input, html: tidyPdf(c.input.html) } } : c);
       if (webDesign(allAsks(body.messages))) step.message.calls = scrubContacts(step.message.calls, allAsks(body.messages));
       // At most MAX_SERVER_CALLS server tools per step, so a step can't cost more than it reserved; the rest are refused.
       const spent = { cost: 0 };
@@ -457,7 +458,7 @@ Deno.serve(withCors(async (req) => {
     if (badChat) return json({ error: badChat }, 400);
     if (body.coding === true && !paid) return json({ error: 'pro_only' }, 403); // older apps' Coding chats
     // A Coding chat follows the built-in skills that fit it, whichever model answers.
-    const about = aboutUser(profile) + (body.coding === true ? await codingSkills(lastAsk(body.messages), askSkills, true) + webDesign(allAsks(body.messages), body.messages[0].text) : '');
+    const about = aboutUser(profile) + (body.coding === true ? await codingSkills(lastAsk(body.messages), askSkills, true) + webDesign(allAsks(body.messages), body.messages[0].text) : pdfModel(body.messages));
     // Lemai's own NVIDIA or DeepSeek key, so it counts against the limits even for someone with their own Gemini key.
     const codingModel = body.coding === true && !!(NVIDIA_KEY || DEEPSEEK_KEY) && textOnly(body.messages);
     const estimate = codingModel ? codingEstimate(CODING_SYSTEM + savedSkills(body.skills) + about + JSON.stringify(body.messages)) : useGemini ? chatEstimate(body.messages, body.skills) + MAX_CHAT_SEARCHES * SEARCH_ESTIMATE : CLAUDE_ESTIMATE;
