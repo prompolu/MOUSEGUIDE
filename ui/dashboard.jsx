@@ -52,14 +52,14 @@ function Gate({ stage, msg, setMsg, signedIn, faceId, onSignedIn, onUnlock, sign
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [p1, setP1] = useState(''), [p2, setP2] = useState(''), [p, setP] = useState('');
   return (
     <Box id="gate" sx={{ minHeight: '100vh', display: 'grid', placeItems: 'center', p: 2 }}>
-      <Paper elevation={0} sx={{ width: '100%', maxWidth: 400, p: 4, borderRadius: 4, border: 1, borderColor: 'divider', boxShadow: 3, ...enter(0) }}>
+      <Paper elevation={0} sx={{ width: '100%', maxWidth: 400, p: 4, boxShadow: (t) => t.palette.shadow, ...enter(0) }}>
         <Logo size={48} sx={{ display: 'block', marginBottom: 12, animation: `${motion.float} 2.4s ease-in-out 2` }} />
         <Typography variant="h5" component="h1" sx={{ fontWeight: 700, mb: 2 }}>Lemai dashboard</Typography>
         <Stack component="form" id="signin" className={hide(stage === 'signin')} onSubmit={async (e) => { e.preventDefault(); setMsg('…'); const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password }); setPassword(''); setMsg(error ? error.message : ''); if (!error) onSignedIn(); }} sx={{ gap: 2 }}>
-          <Typography color="text.secondary">Sign in with your Lemai account.</Typography>
+          <Typography color="textSecondary">Sign in with your Lemai account.</Typography>
           <TextField id="email" label="Email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <TextField id="password" label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          <Button type="submit" variant="contained" color="secondary" size="large">Sign in</Button>
+          <Button type="submit" variant="contained" size="large">Sign in</Button>
         </Stack>
         <Stack component="form" id="newpin" className={hide(stage === 'newpin')} onSubmit={async (e) => {
             e.preventDefault();
@@ -71,11 +71,11 @@ function Gate({ stage, msg, setMsg, signedIn, faceId, onSignedIn, onUnlock, sign
           <Typography>Choose a 6-digit PIN. You'll use it to open the dashboard when Face ID isn't available.</Typography>
           <TextField id="pin1" label="New PIN" type="password" required value={p1} onChange={(e) => setP1(e.target.value)} slotProps={{ htmlInput: { inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6, autoComplete: 'new-password' } }} />
           <TextField id="pin2" label="Same PIN again" type="password" required value={p2} onChange={(e) => setP2(e.target.value)} slotProps={{ htmlInput: { inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6, autoComplete: 'new-password' } }} />
-          <Button type="submit" variant="contained" color="secondary">Save PIN</Button>
+          <Button type="submit" variant="contained">Save PIN</Button>
         </Stack>
         <Box id="unlock" className={hide(stage === 'unlock')}>
           <Typography sx={{ mb: 2 }}>Confirm it's you.</Typography>
-          <Button id="faceid" className={hide(faceId)} variant="contained" color="secondary" fullWidth sx={{ mb: 2 }}
+          <Button id="faceid" className={hide(faceId)} variant="contained" fullWidth sx={{ mb: 2 }}
             onClick={async () => {
               const [factor] = await faceIdFactors();
               if (!factor) return setMsg('Face ID is not set up for this account.');
@@ -89,7 +89,7 @@ function Gate({ stage, msg, setMsg, signedIn, faceId, onSignedIn, onUnlock, sign
           </Stack>
         </Box>
         <Typography id="gateMsg" role="alert" color="error" variant="body2" sx={{ minHeight: '1.2em', mt: 1.5 }}>{msg}</Typography>
-        <Button id="gateSignout" className={`link ${hide(signedIn)}`} color="secondary" onClick={signOut}>Sign out</Button>
+        <Button id="gateSignout" className={`link ${hide(signedIn)}`} onClick={signOut}>Sign out</Button>
       </Paper>
     </Box>
   );
@@ -115,11 +115,11 @@ function Chart({ def, d, setTip, i: idx }) {
   const w = Math.min(24, Math.max(2, band - 2));
   const pts = d.map((row, i) => `${x(i)},${y(row[k])}`).join('L');
   return (
-    <Card className="card chart-card" sx={{ borderRadius: '18px', ...enter(idx) }}>
+    <Card className="card chart-card" sx={{ ...enter(idx) }}>
       <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 600, px: 2.5, py: 1.6 }}>{def.title}</Typography>
       <Divider />
       <Box sx={{ px: 2.5, py: 1.5 }}>
-        {def.sub && <Typography className="sub-title" variant="body2" color="text.secondary" sx={{ mb: 1 }}>{def.sub}</Typography>}
+        {def.sub && <Typography className="sub-title" variant="body2" color="textSecondary" sx={{ mb: 1 }}>{def.sub}</Typography>}
         <div className="chart">
           <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${def.title}, last ${n} days. The numbers are in the table below.`} style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible' }}>
             {[0, max / 2, max].map((v) => <g key={v}><line className="gridline" x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke={theme.palette.divider} /><text className="axis" x={L - 6} y={y(v) + 4} textAnchor="end" {...axis}>{fmt(v)}</text></g>)}
@@ -214,28 +214,28 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
       <Paper component="header" square elevation={0} className="top" sx={{ borderBottom: 1, borderColor: 'divider', mb: 1 }}>
         <Stack direction="row" sx={{ alignItems: "center", flexWrap: "wrap", gap: 2, ...section, py: 1.5 }}>
           <Stack direction="row" sx={{ alignItems: "center", gap: 1.5, flex: 1 }}><Logo size={32} /><Typography variant="h6" component="h1" sx={{ fontWeight: 700 }}>Lemai dashboard</Typography></Stack>
-          <Stack id="range" role="radiogroup" aria-label="Period" direction="row" sx={{ p: 0.4, gap: 0.3, bgcolor: 'action.hover', borderRadius: 2 }}>
+          <Stack id="range" role="radiogroup" aria-label="Period" direction="row" sx={{ p: 0.4, gap: 0.3, bgcolor: 'segbg', borderRadius: 99 }}>
             {[7, 30, 90].map((v, i, all) => (
               <Box component="button" key={v} type="button" role="radio" data-days={v} aria-checked={days === v} tabIndex={days === v ? 0 : -1}
                 onClick={() => setDays(v)} onKeyDown={(e) => { const dd = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (dd) { const nv = all[(i + dd + 3) % 3]; setDays(nv); setTimeout(() => document.querySelector(`#range [data-days="${nv}"]`)?.focus()); } }}
-                sx={{ border: 0, borderRadius: 1.5, px: 1.5, minHeight: 32, font: 'inherit', fontSize: 14, cursor: 'pointer', transition: 'background-color .2s, color .2s',
-                  bgcolor: days === v ? 'background.paper' : 'transparent', color: days === v ? 'text.primary' : 'text.secondary', boxShadow: days === v ? 1 : 0, '@media (pointer: coarse)': { minHeight: 44 } }}>{v} days</Box>
+                sx={{ border: 0, borderRadius: 99, px: 1.5, minHeight: 32, font: 'inherit', fontSize: 14, cursor: 'pointer', transition: 'background-color .2s, color .2s',
+                  bgcolor: days === v ? 'seg' : 'transparent', color: days === v ? 'text.primary' : 'text.secondary', boxShadow: days === v ? 1 : 0, '@media (pointer: coarse)': { minHeight: 44 } }}>{v} days</Box>
             ))}
           </Stack>
           <Button id="refresh" variant="outlined" startIcon={<RefreshIcon />} onClick={reload}>Refresh</Button>
           <Button id="lock" variant="outlined" startIcon={<LockIcon />} onClick={lock}>Lock</Button>
         </Stack>
       </Paper>
-      <Typography id="updated" variant="body2" color="text.secondary" aria-live="polite" sx={{ ...section, mb: 1.5 }}>{updated}</Typography>
+      <Typography id="updated" variant="body2" color="textSecondary" aria-live="polite" sx={{ ...section, mb: 1.5 }}>{updated}</Typography>
       <Stack id="health" component="section" aria-label="Health" direction="row" sx={{ flexWrap: "wrap", gap: 1, ...section, mb: 2 }}>
         {chips.map(([st, label], i) => <HealthChip key={label} state={st} label={label} i={i} />)}
       </Stack>
       <Box id="tiles" component="section" aria-label="Totals" sx={{ ...section, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 1.5, mb: 2 }}>
         {tiles.map(([label, value, sub], i) => (
-          <Card className="tile" key={label} sx={{ p: 2, borderRadius: '18px', transition: 'transform .2s, box-shadow .2s', '&:hover': { transform: 'translateY(-3px)', boxShadow: 3 }, ...enter(i) }}>
-            <Typography className="label" variant="body2" color="text.secondary">{label}</Typography>
+          <Card className="tile" key={label} sx={{ p: 2, transition: 'transform .2s, box-shadow .2s', '&:hover': { transform: 'translateY(-3px)', boxShadow: 3 }, ...enter(i) }}>
+            <Typography className="label" variant="body2" color="textSecondary">{label}</Typography>
             <Typography className="value" sx={{ fontSize: 26, fontWeight: 500, lineHeight: 1.3, fontVariantNumeric: 'tabular-nums' }}>{fmt(value)}</Typography>
-            <Typography className="sub" variant="caption" color="text.secondary">{sub}</Typography>
+            <Typography className="sub" variant="caption" color="textSecondary">{sub}</Typography>
           </Card>
         ))}
       </Box>
@@ -249,17 +249,17 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
           rows={dl ? [...dl.map(([tag, file, c]) => [tag, file, { num: fmt(c) }]), ['Total', '', { num: fmt(dl.reduce((t, r) => t + r[2], 0)) }]] : []} />],
       ].map(([title, body], i) => (
         <Box key={title} sx={section}>
-          <Card className="card" sx={{ mb: 2, borderRadius: '18px', ...enter(i + 4) }}>
+          <Card className="card" sx={{ mb: 2, ...enter(i + 4) }}>
             <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 600, px: 2.5, py: 1.6 }}>{title}</Typography><Divider />
             <Box sx={{ p: 2 }}>{body}</Box>
           </Card>
         </Box>
       ))}
       <Box sx={section}>
-        <Card className="card" sx={{ borderRadius: '18px', ...enter(7) }}>
+        <Card className="card" sx={{ ...enter(7) }}>
           <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 600, px: 2.5, py: 1.6 }}>Security</Typography><Divider />
           <Box sx={{ p: 2.5 }}>
-            <Typography id="faceidState" color="text.secondary" sx={{ mb: 1.5 }}>
+            <Typography id="faceidState" color="textSecondary" sx={{ mb: 1.5 }}>
               {faceN === null ? '' : faceN ? `Face ID / Touch ID / Windows Hello is set up on ${faceN} device${faceN > 1 ? 's' : ''}. Your PIN stays as the backup.` : "Face ID isn't set up yet: you're using your PIN."}
             </Typography>
             <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap" }}>
@@ -287,7 +287,7 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
                 setSecMsg('PIN changed.');
               }} sx={{ gap: 1, mt: 1.5, maxWidth: 380 }}>
               <TextField id="newPin" label="New 6-digit PIN" type="password" required size="small" value={newPin} onChange={(e) => setNewPin(e.target.value)} slotProps={{ htmlInput: { inputMode: 'numeric', pattern: '[0-9]{6}', maxLength: 6, autoComplete: 'new-password' } }} />
-              <Button type="submit" variant="contained" color="secondary">Save</Button>
+              <Button type="submit" variant="contained">Save</Button>
             </Stack>
             <Typography id="securityMsg" role="alert" variant="body2" color="error" sx={{ mt: 1, minHeight: '1.2em' }}>{secMsg}</Typography>
           </Box>
@@ -295,7 +295,7 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
       </Box>
       <Paper id="tip" className={`tip ${hide(!!tip)}`} role="status" elevation={6}
         style={tip ? { left: Math.max(8, Math.min(tip.x + 14, innerWidth - 180)), top: Math.min(tip.y + 14, innerHeight - 70) } : undefined}
-        sx={{ position: 'fixed', zIndex: 50, pointerEvents: 'none', px: 1.2, py: 0.8, fontSize: 13, borderRadius: 2 }}>
+        sx={{ position: 'fixed', zIndex: 50, pointerEvents: 'none', px: 1.2, py: 0.8, fontSize: 13, borderRadius: '8px' }}>
         {tip?.rows.map(([v, name]) => <div key={name}><strong style={{ fontSize: 14 }}>{fmt(v)}</strong> <span style={{ opacity: 0.75 }}>{name}</span></div>)}
         <div style={{ opacity: 0.75, fontSize: 12 }}>{tip?.title}</div>
       </Paper>

@@ -1,18 +1,18 @@
-// Buttons with a bit of life (after the kinds of buttons in the Tweakit library, written for Lemai): a glass button
-// that squashes when pressed, one that turns into a spinner and a check, one you hold to confirm, and a paper plane
-// that flies off when a message is sent. All stop moving under "reduce motion" (theme.jsx).
+// Buttons with a bit of life (after the kinds of buttons in the Tweakit library, written for Lemai): one that squashes
+// when pressed, one that turns into a spinner and a check, one you hold to confirm, and an arrow that flies off when a
+// message is sent. All stop moving under "reduce motion" (theme.jsx).
 import React, { useRef, useState } from 'react';
 import { Box, Button, IconButton } from '@mui/material';
 import { keyframes } from '@mui/system';
-import { CheckIcon, SendIcon } from './icons.jsx';
+import { SendIcon } from './icons.jsx';
 
 const WOBBLE = keyframes`0% { transform: scale(1.06, .9); } 30% { transform: scale(.96, 1.06); } 55% { transform: scale(1.03, .97); } 80% { transform: scale(.99, 1.01); } 100% { transform: none; }`;
 const SPIN = keyframes`to { transform: rotate(360deg); }`;
 const DRAW = keyframes`from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; }`;
-const FLY = keyframes`0% { transform: none; opacity: 1; } 40% { transform: translate(22px, -22px) rotate(8deg) scale(.75); opacity: 0; } 41% { transform: translate(-16px, 16px) scale(.6); opacity: 0; } 100% { transform: none; opacity: 1; }`;
+const FLY = keyframes`0% { transform: none; opacity: 1; } 40% { transform: translateY(-30px) scale(.75); opacity: 0; } 41% { transform: translateY(20px) scale(.6); opacity: 0; } 100% { transform: none; opacity: 1; }`;
 const TRAIL = keyframes`0% { stroke-dashoffset: 30; opacity: 0; } 20% { opacity: .9; } 100% { stroke-dashoffset: 0; opacity: 0; }`;
 
-// Glass press: leans a little toward the pointer, squashes while pressed (mouse or keyboard), wobbles back on release.
+// Leans a little toward the pointer, squashes while pressed (mouse or keyboard), wobbles back on release.
 export function PressButton({ sx, ...props }) {
   const lean = (e) => {
     const b = e.currentTarget, r = b.getBoundingClientRect();
@@ -29,10 +29,7 @@ export function PressButton({ sx, ...props }) {
   const key = (f) => (e) => { if (e.key === ' ' || e.key === 'Enter') f(e); };
   return <Button {...props} onPointerMove={lean} onPointerDown={down} onPointerUp={up} onPointerLeave={up} onKeyDown={key(down)} onKeyUp={key(up)}
     sx={{
-      borderRadius: 999, px: 2.2, py: 0.9, transform: 'translate(var(--tx, 0px), var(--ty, 0px))',
-      transition: 'transform .25s cubic-bezier(.2,.8,.2,1.2), background-color .2s, box-shadow .2s',
-      boxShadow: 'inset 0 1px 0 rgba(255,255,255,.35), 0 6px 18px rgba(30,40,34,.12)',
-      '&.MuiButton-outlined': { backdropFilter: 'blur(14px) saturate(170%)', WebkitBackdropFilter: 'blur(14px) saturate(170%)', background: (t) => `linear-gradient(180deg, rgba(255,255,255,${t.palette.mode === 'dark' ? '.12' : '.55'}), rgba(255,255,255,0))` },
+      transform: 'translate(var(--tx, 0px), var(--ty, 0px))', transition: 'transform .25s cubic-bezier(.2,.8,.2,1.2), background-color .2s',
       '&:hover': { transform: 'translate(var(--tx, 0px), var(--ty, 0px)) scale(1.03)' },
       '&.squash': { transform: 'translate(var(--tx, 0px), var(--ty, 0px)) scale(1.05, .9)', transitionDuration: '.08s' },
       '&.wobble': { animation: `${WOBBLE} .55s cubic-bezier(.3,.7,.4,1)` },
@@ -44,7 +41,7 @@ export function PressButton({ sx, ...props }) {
 export function MorphButton({ busy, done, doneLabel, children, sx, ...props }) {
   return <Button {...props} aria-busy={busy || undefined}
     sx={{
-      borderRadius: 999, minWidth: busy ? 36 : 64, px: busy ? 0 : 2, transition: 'min-width .3s cubic-bezier(.3,.7,.3,1), padding .3s, background-color .3s, color .3s',
+      minWidth: busy ? 42 : 64, px: busy ? 0 : '20px', transition: 'min-width .3s cubic-bezier(.3,.7,.3,1), padding .3s, background-color .3s, color .3s',
       ...(done ? { '&&': { bgcolor: 'secondary.main', color: 'secondary.contrastText' } } : {}),
       ...sx,
     }}>
@@ -73,16 +70,14 @@ export function HoldButton({ onHold, ms = 1200, children, sx, ...props }) {
   </Button>;
 }
 
-// Send with a paper plane: each time `flights` goes up (a message went), the plane loops away along a dotted trail and
-// a new one slides back in.
-export function SendButton({ flights, size = 34, iconSize = 18, sx, ...props }) {
-  return <IconButton type="submit" {...props}
-    sx={{ width: size, height: size, overflow: 'visible', color: 'primary.contrastText', bgcolor: 'primary.main', transition: 'transform .15s, background-color .15s', '&:hover': { bgcolor: 'primary.dark', transform: 'scale(1.06)' }, '&:active': { transform: 'scale(.95)' }, ...sx }}>
-    <SendIcon key={flights} sx={{ fontSize: iconSize, ml: '-2px', mb: '-2px', ...(flights ? { animation: `${FLY} .7s cubic-bezier(.4,.1,.3,1)` } : {}) }} />
-    {flights > 0 && <Box key={`t${flights}`} component="svg" viewBox="0 0 40 40" aria-hidden="true"
-      sx={{ position: 'absolute', left: -4, bottom: -4, width: size + 14, height: size + 14, overflow: 'visible', pointerEvents: 'none', color: 'secondary.main' }}>
-      <Box component="path" d="M6 34 C 14 30, 20 22, 26 16 S 36 6, 42 2" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round"
-        sx={{ strokeDasharray: '2 4', opacity: 0, animation: `${TRAIL} .7s ease-out` }} />
+// Send, and Stop in its place: a black circle that grows a little under the pointer.
+export const roundSx = { flex: 'none', width: 40, height: 40, bgcolor: 'main', color: 'onmain', transition: 'transform .15s, background-color .15s', '&:hover': { bgcolor: 'press', transform: 'scale(1.06)' }, '&:active': { transform: 'scale(.95)' } };
+// Each time `flights` goes up (a message went), the arrow flies off along a dotted trail and a new one slides in.
+export const SendButton = ({ flights, sx, ...props }) => (
+  <IconButton type="submit" {...props} sx={{ ...roundSx, overflow: 'visible', ...sx }}>
+    <SendIcon key={flights} strokeWidth={2.2} sx={{ fontSize: 21, ...(flights ? { animation: `${FLY} .7s cubic-bezier(.4,.1,.3,1)` } : {}) }} />
+    {flights > 0 && <Box key={`t${flights}`} component="svg" viewBox="0 0 40 40" aria-hidden="true" sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none', color: 'main' }}>
+      <Box component="path" d="M20 20 C 15 10, 25 2, 20 -8 S 18 -20, 20 -26" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" sx={{ strokeDasharray: '2 4', opacity: 0, animation: `${TRAIL} .7s ease-out` }} />
     </Box>}
-  </IconButton>;
-}
+  </IconButton>
+);

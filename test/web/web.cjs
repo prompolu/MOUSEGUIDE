@@ -287,7 +287,7 @@ async function mockServer(route) {
   check('share note says a screenshot is attached', /attached/i.test(await page.textContent('#shareNote')));
   await page.fill('#question', 'How do I insert a heading?');
   await page.press('#question', 'Enter');
-  await page.waitForSelector('figure.shot img'); // beside the chat in the guide panel on wide screens, in the chat on narrow ones
+  await page.waitForSelector('figure.shot img'); // in the guide card of the answer
   const req = JSON.parse(sent.filter((s) => s.path === '/functions/v1/guide').pop().body);
   const img = req.messages[req.messages.length - 1].image ?? '';
   check('the screenshot went with the message as a JPEG', img.startsWith('/9j/') && img.length > 1000, `${img.length} chars`);
@@ -297,7 +297,7 @@ async function mockServer(route) {
   await page.screenshot({ path: path.join(OUT, 'web-shot-marker.png') });
 
   // ---------- live guide → desktop app; written steps work ----------
-  check('on a wide window the answer points to the guide panel instead of repeating its buttons', await page.isVisible('#thread .in-panel') && !(await page.$('#thread .choice')));
+  check('the newest answer holds its guide: one card with the steps and the buttons', await page.isVisible('#thread #guidePanel') && !(await page.$('#thread .choice')));
   const liveLabel = await page.textContent('#panelLive, #thread .choice .btn:not(.secondary)');
   await page.click('#panelLive, #thread .choice .btn:not(.secondary)');
   const opened = await page.evaluate(() => window.__opened.splice(0));
@@ -458,6 +458,7 @@ async function mockServer(route) {
   await page.waitForSelector('#plan-max');
   check('Plans shows the four plans, each paid one with its buy button', (await page.$$eval('#plansSection [id^="plan-"] button', (b) => b.map((x) => x.textContent))).join() === 'Your current plan,Get Plus,Get Pro,Get Max');
   await page.screenshot({ path: path.join(OUT, 'web-plans.png') });
+  await page.click('#settingsClose'); // Settings is a window over the app
   await page.click('#account');
 
   // ---------- desktop-only settings are hidden ----------
@@ -507,6 +508,7 @@ async function mockServer(route) {
   check('phone: every button of a skill is on the screen', await page.evaluate(() => [...document.querySelectorAll('#skillList button')].every((b) => b.getBoundingClientRect().right <= document.getElementById('skillsSection').getBoundingClientRect().right)));
   await page.setViewportSize(size);
   check('a .zip imports as a skill; a broken one is named', (await grill.textContent()).includes('Interview the user about a plan.') && /broken\.zip/.test(await page.textContent('#skillMsg')));
+  await page.click('#settingsClose');
   await page.click('#chatNav');
   await page.click('#new');
   await page.fill('#question', '/gri');
@@ -554,7 +556,7 @@ async function mockServer(route) {
   await page.fill('#question', '');
   // ---------- usage and profile ----------
   await page.click('#usageRing');
-  check('the usage ring under the message box opens the usage page', await page.isVisible('#usageSection'));
+  check('the usage ring beside your name opens the usage page', await page.isVisible('#usageSection'));
   const win = await page.textContent('#usageWindow .usageDetail'), week = await page.textContent('#usageWeek .usageDetail');
   check('usage: the 4-hour limit is reached and says when it frees up; the week is 40% used and says when it resets', win.startsWith('100% used · frees up at')
     && (await page.getAttribute('#usageWindow .meter', 'aria-valuenow')) === '100' && /^40% used · resets \w{3}/.test(week) && (await page.getAttribute('#usageWeek .meter', 'aria-valuenow')) === '40', `${win} | ${week}`);
@@ -709,7 +711,7 @@ async function mockServer(route) {
   await p2.click('[data-cat="general"]'); await p2.waitForTimeout(300);
   await p2.selectOption('#theme', 'dark');
   await p2.waitForFunction(() => localStorage.getItem('mg.theme') === '"dark"', null, { timeout: 3000 }).catch(() => {}); // the wipe saves it a moment later
-  check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundImage.includes('rgba(8, 12, 20') && localStorage.getItem('mg.theme') === '"dark"'));
+  check('phone: Appearance switches to dark and is remembered', await p2.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(0, 0, 0)' && localStorage.getItem('mg.theme') === '"dark"'));
   await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-dark-settings.png') });
   await p2.selectOption('#theme', 'system');
@@ -724,7 +726,7 @@ async function mockServer(route) {
   await p2.waitForTimeout(900); // let entrance animations finish
   await p2.screenshot({ path: path.join(OUT, 'web-phone-menu.png') });
   await p2.mouse.click(370, 400); // tap outside the sidebar
-  // wait for the slide-out to end: the frosted (blurred) menu animates slower on a test machine without a GPU
+  // wait for the slide-out to end
   await p2.waitForFunction(() => document.querySelector('aside').getBoundingClientRect().right <= 0, null, { timeout: 3000 }).catch(() => {});
   const sideClosed = await p2.evaluate(() => document.querySelector('aside').getBoundingClientRect().right);
   check('phone: tapping outside closes the sidebar', sideClosed <= 0, `right edge at ${sideClosed}`);

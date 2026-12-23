@@ -25,7 +25,7 @@ function Zones() {
   const rect = (e) => ({ x: Math.min(start.current.x, e.clientX), y: Math.min(start.current.y, e.clientY), width: Math.abs(e.clientX - start.current.x), height: Math.abs(e.clientY - start.current.y) });
   return (
     <Box
-      sx={{ position: 'fixed', inset: 0, bgcolor: 'rgba(22, 21, 29, .45)', cursor: 'crosshair' }}
+      sx={{ position: 'fixed', inset: 0, bgcolor: 'rgba(0,0,0,.45)', cursor: 'crosshair' }}
       onMouseDown={(e) => { if (e.target.closest('#bar') || e.target.closest('.zone')) return; start.current = { x: e.clientX, y: e.clientY }; setDrawing({ x: e.clientX, y: e.clientY, width: 0, height: 0 }); }}
       onMouseMove={(e) => { if (start.current) setDrawing(rect(e)); }}
       onMouseUp={(e) => {
@@ -42,10 +42,10 @@ function Zones() {
           sx={{ position: 'absolute', bgcolor: 'rgba(128,128,128,.85)', border: '2px dashed #fff', cursor: 'pointer', ...enter(0, 'pop', 220) }} />
       ))}
       {drawing && <Box className="zone drawing" style={{ left: drawing.x, top: drawing.y, width: drawing.width, height: drawing.height }} sx={{ position: 'absolute', bgcolor: 'rgba(128,128,128,.6)', border: '2px dashed #fff' }} />}
-      <Paper id="bar" elevation={8} sx={{ position: 'absolute', top: screenTop() + 12, left: '50%', translate: '-50% 0', display: 'flex', gap: 1.2, alignItems: 'center', maxWidth: 780, p: '10px 14px', borderRadius: 3, border: 2, borderColor: 'secondary.main', cursor: 'default', ...enter(0, 'rise') }}>
-        <Typography id="help" variant="body2">{S.zonesHelp}</Typography>
-        <Button id="save" variant="contained" color="secondary" onClick={() => mg.send('zones:save', zones)}>{S.save}</Button>
-        <Button id="cancel" variant="outlined" onClick={() => mg.send('zones:cancel')}>{S.cancel}</Button>
+      <Paper id="bar" sx={{ position: 'absolute', top: screenTop() + 12, left: '50%', translate: '-50% 0', display: 'flex', gap: 1, alignItems: 'center', width: 'max-content', maxWidth: 'min(780px, calc(100vw - 32px))', p: '12px 12px 12px 20px', borderRadius: '14px', boxShadow: (t) => t.palette.pop, cursor: 'default', ...enter(0, 'rise') }}>
+        <Typography id="help" variant="body2" sx={{ mr: 1 }}>{S.zonesHelp}</Typography>
+        <Button id="save" variant="contained" sx={{ flex: 'none' }} onClick={() => mg.send('zones:save', zones)}>{S.save}</Button>
+        <Button id="cancel" variant="outlined" sx={{ flex: 'none' }} onClick={() => mg.send('zones:cancel')}>{S.cancel}</Button>
       </Paper>
     </Box>
   );

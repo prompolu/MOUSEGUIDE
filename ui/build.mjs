@@ -1,5 +1,5 @@
-// Bundles the React + MUI screens into renderer/ui/ (one script and one stylesheet per window, plus the Roboto
-// font files), so the pages load only local files under their strict Content-Security-Policy.
+// Bundles the React + MUI screens into renderer/ui/ (one script and one stylesheet per window, plus the font
+// files for code), so the pages load only local files under their strict Content-Security-Policy.
 import { build } from 'esbuild';
 import { rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,7 @@ await build({
   target: ['chrome120', 'safari16'],
   jsx: 'automatic',
   define: { 'process.env.NODE_ENV': '"production"' },
-  loader: { '.woff2': 'file', '.woff': 'file', '.webp': 'file' },
+  loader: { '.woff2': 'file', '.woff': 'file' },
   assetNames: 'fonts/[name]',
   legalComments: 'none',
   logLevel: 'warning',

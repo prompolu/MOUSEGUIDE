@@ -2,11 +2,11 @@
 // an edit, a command and its output), its plan, the approvals and questions it waits on, and the bar with the
 // project folder, the permission mode and undo. The agent itself runs in the app (src/agent.ts).
 import React, { useState } from 'react';
-import { Box, Button, ButtonBase, Chip, CircularProgress, InputBase, NativeSelect, Stack, Tooltip, Typography } from '@mui/material';
-import { ANSWER_SX, FONTS, Formatted, Logo, enter, glass, motion, shimmer } from './theme.jsx';
+import { Box, Button, ButtonBase, Card, CircularProgress, IconButton, NativeSelect, Stack, TextField, Tooltip, Typography } from '@mui/material';
+import { FONTS, Formatted, Logo, StepList, enter, motion, shimmer } from './theme.jsx';
+import { roundSx } from './fx.jsx';
 import {
-  AskIcon, AttachFileIcon, CheckIcon, ChecklistIcon, ChevronRightIcon, EditFileIcon, ErrorIcon, EventIcon, FileIcon, FindIcon, FolderIcon, GlobeIcon, PlugIcon,
-  SearchIcon, ShieldIcon, SkillIcon, StopIcon, TerminalIcon, TodoIcon, UndoIcon,
+  AttachFileIcon, CheckIcon, ChevronRightIcon, DesktopIcon, EditFileIcon, ErrorIcon, EventIcon, FileIcon, FindIcon, FolderIcon, GlobeIcon, PlugIcon, SearchIcon, SkillIcon, TerminalIcon, UndoIcon,
 } from './icons.jsx';
 import { PdfPreview } from './pdf.jsx';
 import { RatingPill, secondAnswer } from './rating.jsx';
@@ -14,21 +14,35 @@ import { RatingPill, secondAnswer } from './rating.jsx';
 const mg = window.mg;
 const S = mg.strings;
 
-export const ProChip = () => <Chip label={S.proBadge} size="small" color="secondary" variant="outlined" sx={{ height: 18, fontSize: 10.5, ml: 1, '& .MuiChip-label': { px: 0.75 } }} />;
+const text16 = { fontSize: 16, lineHeight: 1.6 };
+const cardTitle = { fontSize: 16, fontWeight: 700, letterSpacing: '-0.01em' };
+
+// A message you sent (in Chat and in Coding): its bubble, and under it the screen and the files that went with it.
+export function Sent({ text, shared, files = [] }) {
+  const under = (Icon, name, k) => <Stack key={k} component="span" className="tag" direction="row" sx={{ alignItems: 'center', gap: '7px', maxWidth: '100%', px: '8px', color: 'text.secondary', fontSize: 13, overflowWrap: 'anywhere' }}><Icon sx={{ fontSize: 15 }} />{name}</Stack>;
+  return (
+    <Stack className="msg user" sx={{ alignItems: 'flex-end', gap: '8px', ...enter(0) }}>
+      {text && <Box dir="auto" sx={{ ...text16, maxWidth: { xs: 328, sm: 576 }, p: '11px 18px', borderRadius: '22px', bgcolor: 'bubble', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{text}</Box>}
+      {shared && under(DesktopIcon, S.screenShared, 'screen')}
+      {files.map((f, k) => under(AttachFileIcon, f, k))}
+    </Stack>
+  );
+}
+
+export const ProChip = () => <Box component="span" sx={{ p: '1px 7px', border: '1px solid', borderColor: 'edge', borderRadius: 99, color: 'text.secondary', fontSize: 11.5, fontWeight: 500, lineHeight: '15px' }}>{S.proBadge}</Box>;
 // Coding for a free account: what it is, and the way to upgrade to Pro or Max (the server refuses it anyway).
 export function ProGate({ billing }) {
   return (
-    <Stack id="codingPro" role="region" aria-labelledby="codingProTitle" sx={(t) => ({ ...glass(t.palette.mode), borderRadius: '20px', p: 3, alignItems: 'center', textAlign: 'center', gap: 1.25, flex: 'none', ...enter(4, 'rise') })}>
-      <ShieldIcon sx={{ fontSize: 26, color: 'secondary.main' }} />
-      <Typography id="codingProTitle" component="h2" sx={{ fontWeight: 600, fontSize: 16 }}>{S.codingProTitle}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460 }}>{S.codingProText}</Typography>
+    <Card id="codingPro" role="region" aria-labelledby="codingProTitle" sx={{ p: '18px', ...enter(4, 'rise') }}>
+      <Typography id="codingProTitle" component="h2" sx={{ ...cardTitle, mb: '6px' }}>{S.codingProTitle}</Typography>
+      <Typography sx={{ color: 'text.secondary', fontSize: 14.5, lineHeight: 1.5 }}>{S.codingProText}</Typography>
       {billing
-        ? <Stack direction="row" sx={{ gap: 1, mt: 0.5, flexWrap: 'wrap', justifyContent: 'center' }}>
-          <Button id="codingUpgrade" className="btn" variant="contained" color="secondary" onClick={() => mg.invoke('billing:open', { plan: 'pro' })}>{S.upgrade}</Button>
-          <Button id="codingUpgradeMax" className="btn secondary" variant="outlined" color="secondary" onClick={() => mg.invoke('billing:open', { plan: 'max' })}>{S.upgradeMax}</Button>
+        ? <Stack direction="row" sx={{ gap: 1, mt: '14px', flexWrap: 'wrap' }}>
+          <Button id="codingUpgrade" className="btn" variant="contained" onClick={() => mg.invoke('billing:open', { plan: 'pro' })}>{S.upgrade}</Button>
+          <Button id="codingUpgradeMax" className="btn secondary" variant="outlined" onClick={() => mg.invoke('billing:open', { plan: 'max' })}>{S.upgradeMax}</Button>
         </Stack>
-        : mg.platform === 'web' && <Typography id="codingProWeb" variant="body2" color="text.secondary">{S.codingProWeb}</Typography>}
-    </Stack>
+        : mg.platform === 'web' && <Typography id="codingProWeb" variant="body2" color="textSecondary" sx={{ mt: 1 }}>{S.codingProWeb}</Typography>}
+    </Card>
   );
 }
 const act = (c, what, value) => mg.invoke('agent:act', { id: c.id, what, value });
@@ -50,30 +64,32 @@ function label(call) {
   return [EventIcon, S.toolGoogle, call.name.replace(/_/g, ' ')];
 }
 
-const mono = { fontFamily: FONTS.mono, fontSize: 12.5, lineHeight: 1.55 };
-const pre = { ...mono, m: 0, px: 1.5, py: 1, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 320, overflowY: 'auto' };
+const mono = { fontFamily: FONTS.mono, fontSize: 13 };
+const pre = { ...mono, m: 0, p: '10px 18px', lineHeight: 1.65, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 320, overflowY: 'auto' };
+const diff = { ...pre, p: 0, lineHeight: 1.9 };
 // An edit as removed and added lines; a new file as added lines; a command as the shell shows it.
 function Preview({ call }) {
   const i = call.input ?? {};
   const lines = (text, sign, color) => String(text ?? '').split('\n').slice(0, 400).map((l, k) => (
-    <Box component="span" key={`${sign}${k}`} sx={{ display: 'block', bgcolor: color, px: 0.5 }}>{sign} {l}</Box>
+    <Box component="span" key={`${sign}${k}`} sx={{ display: 'block', px: '18px', bgcolor: color }}>{sign} {l}</Box>
   ));
-  if (call.name === 'Edit') return <Box component="pre" className="diff" sx={pre}>{lines(i.old_string, '-', 'rgba(185,28,28,.12)')}{lines(i.new_string, '+', 'rgba(10,122,69,.16)')}</Box>;
-  if (call.name === 'Write') return <Box component="pre" className="diff" sx={pre}>{lines(i.content, '+', 'rgba(10,122,69,.12)')}</Box>;
+  if (call.name === 'Edit') return <Box component="pre" className="diff" sx={diff}>{lines(i.old_string, '-', 'del')}{lines(i.new_string, '+', 'add')}</Box>;
+  if (call.name === 'Write') return <Box component="pre" className="diff" sx={diff}>{lines(i.content, '+', 'add')}</Box>;
   if (call.name === 'Bash') return <Box component="pre" sx={pre}>$ {i.command}</Box>;
-  if (call.name === 'CreatePDF') return <Stack sx={{ gap: 1, p: 1.25 }}><PdfPreview title={String(i.title || folderName(i.path))} html={String(i.html ?? '')} /></Stack>;
+  if (call.name === 'CreatePDF') return <Box sx={{ p: '18px' }}><PdfPreview title={String(i.title || folderName(i.path))} html={String(i.html ?? '')} /></Box>;
   return <Box component="pre" sx={{ ...pre, color: 'text.secondary' }}>{JSON.stringify(i, null, 2)}</Box>;
 }
 
 function Approval({ c, call }) {
   const always = call.name === 'Write' || call.name === 'Edit' ? S.allowEdits : S.allowAlways;
   return (
-    <Stack className="approval" role="group" aria-label={S.approveTitle} direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, px: 1.25, py: 1, borderTop: 1, borderColor: 'divider', bgcolor: 'action.hover' }}>
-      <ShieldIcon sx={{ fontSize: 16, color: 'secondary.main' }} />
-      <Typography sx={{ fontSize: 13, fontWeight: 600, mr: 'auto' }}>{S.approveTitle}</Typography>
-      <Button id="allowOnce" size="small" variant="contained" color="secondary" onClick={() => act(c, 'answer', 'once')}>{S.allowOnce}</Button>
-      <Button id="allowAlways" size="small" variant="outlined" color="inherit" onClick={() => act(c, 'answer', 'always')}>{always}</Button>
-      <Button id="deny" size="small" color="inherit" onClick={() => act(c, 'answer', 'deny')}>{S.deny}</Button>
+    <Stack className="approval" role="group" aria-label={S.approveTitle} direction="row" sx={{ alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '8px', p: '14px 14px 14px 18px' }}>
+      <Typography sx={{ mr: 'auto', fontWeight: 600 }}>{S.approveTitle}</Typography>
+      <Stack direction="row" sx={{ flexWrap: 'wrap', justifyContent: 'flex-end', gap: '8px', ml: 'auto' }}>
+        <Button id="deny" onClick={() => act(c, 'answer', 'deny')}>{S.deny}</Button>
+        <Button id="allowAlways" variant="outlined" onClick={() => act(c, 'answer', 'always')}>{always}</Button>
+        <Button id="allowOnce" variant="contained" onClick={() => act(c, 'answer', 'once')}>{S.allowOnce}</Button>
+      </Stack>
     </Stack>
   );
 }
@@ -83,77 +99,62 @@ function ToolCard({ c, call, result, running, waiting }) {
   const [open, setOpen] = useState(['Edit', 'Write', 'CreatePDF'].includes(call.name));
   const shown = open || waiting;
   return (
-    <Box className="tool" data-tool={call.name} sx={(t) => ({ border: 1, borderColor: waiting ? 'secondary.main' : 'divider', borderRadius: '12px', overflow: 'hidden', bgcolor: t.palette.mode === 'dark' ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,.55)', ...enter(0, 'fade') })}>
-      <ButtonBase onClick={() => setOpen(!open)} aria-expanded={shown} sx={{ width: '100%', justifyContent: 'flex-start', gap: 1, px: 1.25, py: 0.8, fontSize: 13, textAlign: 'left' }}>
-        <ChevronRightIcon sx={{ fontSize: 14, color: 'text.secondary', transform: shown ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} />
-        <Icon sx={{ fontSize: 15, color: 'text.secondary' }} />
-        <Box component="span" sx={{ fontWeight: 600, flex: 'none' }}>{verb}</Box>
-        <Box component="span" sx={{ ...mono, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{short(String(what ?? ''))}</Box>
-        <Box component="span" sx={{ ml: 'auto', display: 'flex', flex: 'none' }}>
-          {result ? (result.error ? <Tooltip title={S.toolFailed}><span><ErrorIcon sx={{ fontSize: 15, color: 'error.main' }} /></span></Tooltip> : <CheckIcon sx={{ fontSize: 15, color: 'secondary.main' }} />)
-            : running && !waiting ? <CircularProgress size={13} color="secondary" aria-label={S.agentWorking} /> : null}
-        </Box>
-      </ButtonBase>
-      {shown && (
-        <Box sx={{ borderTop: 1, borderColor: 'divider' }}>
-          <Preview call={call} />
-          {result && <Box component="pre" className="tool-output" sx={{ ...pre, borderTop: 1, borderColor: 'divider', color: result.error ? 'error.main' : 'text.secondary' }}>{result.output}</Box>}
-        </Box>
-      )}
-      {waiting && <Approval c={c} call={call} />}
-    </Box>
-  );
-}
-
-function TodoList({ todos }) {
-  return (
-    <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-      {(Array.isArray(todos) ? todos : []).map((t, k) => (
-        <Stack component="li" key={k} direction="row" sx={{ gap: 1, alignItems: 'flex-start', fontSize: 13, py: 0.25, color: t.status === 'completed' ? 'text.secondary' : 'text.primary' }}>
-          {t.status === 'completed' ? <CheckIcon sx={{ fontSize: 15, mt: '2px', color: 'secondary.main' }} /> : t.status === 'in_progress' ? <Box className="todo-running" sx={{ display: 'flex', flex: 'none', mt: '2px', animation: `${motion.spin} 2.8s linear infinite`, '@media (prefers-reduced-motion: reduce)': { animation: 'none' } }}><Logo size={15} /></Box> : <TodoIcon sx={{ fontSize: 15, mt: '2px' }} />}
-          <Box component="span" sx={{ textDecoration: t.status === 'completed' ? 'line-through' : 'none', fontWeight: t.status === 'in_progress' ? 600 : 400 }}>{t.content}</Box>
+    <Card className="tool" data-tool={call.name} sx={{ fontSize: 15, lineHeight: 1.45, ...enter(0, 'fade') }}>
+      <ButtonBase onClick={() => setOpen(!open)} aria-expanded={shown} sx={{ justifyContent: 'flex-start', gap: '9px', width: '100%', minHeight: 47, px: '18px', textAlign: 'start', '&:focus-visible': { outlineOffset: '-2px' } }}>
+        <Icon sx={{ fontSize: 18 }} />
+        <Box component="span" sx={{ flex: 'none', fontWeight: 700 }}>{verb}</Box>
+        <Box component="span" sx={{ ...mono, minWidth: 0, color: 'text.secondary', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{short(String(what ?? ''))}</Box>
+        <Stack component="span" direction="row" sx={{ flex: 'none', alignItems: 'center', gap: '8px', ml: 'auto', color: 'text.secondary' }}>
+          {result ? (result.error ? <Tooltip title={S.toolFailed}><span><ErrorIcon sx={{ fontSize: 16, color: 'error.main' }} /></span></Tooltip> : <CheckIcon sx={{ fontSize: 16 }} />)
+            : running && !waiting ? <CircularProgress size={14} aria-label={S.agentWorking} /> : null}
+          {!waiting && <ChevronRightIcon sx={{ fontSize: 16, transform: shown ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} />}
         </Stack>
-      ))}
-    </Box>
+      </ButtonBase>
+      {shown && <>
+        <Preview call={call} />
+        {result && <Box component="pre" className="tool-output" sx={{ ...pre, borderTop: 1, borderColor: 'divider', color: result.error ? 'error.main' : 'text.secondary' }}>{result.output}</Box>}
+      </>}
+      {waiting && <Approval c={c} call={call} />}
+    </Card>
   );
 }
 
-function Todos({ todos }) {
-  return (
-    <Box className="todos" sx={{ border: 1, borderColor: 'divider', borderRadius: '12px', px: 1.5, py: 1 }}>
-      <Stack direction="row" sx={{ alignItems: 'center', gap: 1, fontSize: 13, fontWeight: 600, mb: 0.5 }}><ChecklistIcon sx={{ fontSize: 15 }} />{S.toolTodo}</Stack>
-      <TodoList todos={todos} />
-    </Box>
-  );
-}
+// The agent's plan, in a card: beside the conversation, or in it when there's no room.
+const TODO = { completed: 'done', in_progress: 'now' };
+const Plan = ({ todos, ...props }) => (
+  <Card {...props} sx={{ p: '18px', fontSize: 15 }}>
+    <Typography component="h2" sx={{ ...cardTitle, mb: '10px' }}>{S.toolTodo}</Typography>
+    {Array.isArray(todos) && todos.length ? <Box sx={{ pl: '5px' }}><StepList list={todos.map((t) => [TODO[t.status] ?? 'later', t.content])} /></Box> : <Typography variant="body2" color="textSecondary">{S.planEmpty}</Typography>}
+  </Card>
+);
 
 function Question({ c, call, result, waiting }) {
   const [text, setText] = useState('');
   const options = Array.isArray(call.input?.options) ? call.input.options : [];
   return (
-    <Box className="agent-question" sx={{ border: 1, borderColor: waiting ? 'secondary.main' : 'divider', borderRadius: '12px', px: 1.5, py: 1.25 }}>
-      <Stack direction="row" sx={{ gap: 1, alignItems: 'flex-start' }}><AskIcon sx={{ fontSize: 16, mt: '2px', color: 'secondary.main' }} /><Typography sx={{ fontSize: 14, fontWeight: 600, whiteSpace: 'pre-wrap' }}>{call.input?.question}</Typography></Stack>
+    <Card className="agent-question" sx={{ p: '18px', fontSize: 15, lineHeight: 1.45 }}>
+      <Typography sx={{ fontWeight: 600, whiteSpace: 'pre-wrap' }}>{call.input?.question}</Typography>
       {waiting ? (
-        <Stack sx={{ gap: 1, mt: 1 }}>
-          {options.length > 0 && <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>{options.map((o) => <Button key={o} size="small" variant="outlined" color="inherit" onClick={() => act(c, 'answer', o)}>{o}</Button>)}</Stack>}
+        <Stack sx={{ gap: '12px', mt: '14px' }}>
+          {options.length > 0 && <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>{options.map((o) => <Button key={o} variant="outlined" onClick={() => act(c, 'answer', o)}>{o}</Button>)}</Stack>}
           <Stack component="form" direction="row" sx={{ gap: 1 }} onSubmit={(e) => { e.preventDefault(); if (text.trim()) act(c, 'answer', text.trim()); }}>
-            <InputBase id="agentAnswer" value={text} onChange={(e) => setText(e.target.value)} placeholder={S.answerPlaceholder} inputProps={{ 'aria-label': S.answerPlaceholder }} sx={{ flex: 1, fontSize: 14, border: 1, borderColor: 'divider', borderRadius: '10px', px: 1.25 }} />
-            <Button type="submit" size="small" variant="contained" color="secondary">{S.answerSend}</Button>
+            <TextField id="agentAnswer" fullWidth value={text} onChange={(e) => setText(e.target.value)} placeholder={S.answerPlaceholder} slotProps={{ htmlInput: { 'aria-label': S.answerPlaceholder } }} />
+            <Button type="submit" variant="contained" sx={{ flex: 'none', minHeight: 46 }}>{S.answerSend}</Button>
           </Stack>
         </Stack>
-      ) : result && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, pl: 3 }}>{result.output.replace(/^The user answered: /, '→ ')}</Typography>}
-    </Box>
+      ) : result && <Typography color="textSecondary" sx={{ mt: '4px' }}>{result.output.replace(/^The user answered: /, '→ ')}</Typography>}
+    </Card>
   );
 }
 
 // What the agent is doing now ("Edit hello.py"), shown instead of a card per tool call (the owner, 15 Dec 2026: the cards
 // were too repetitive). A card still shows while a change waits for approval, so the user sees what they approve.
-export function Working({ call }) {
+export function Working({ call, text }) {
   const [, verb, what] = call ? label(call) : [];
   return (
-    <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, ...enter(0) }}>
+    <Box className="msg assistant typing" sx={{ display: 'flex', alignItems: 'center', gap: '10px', ...enter(0) }}>
       <Box sx={{ display: 'flex', animation: `${motion.spin} 2.8s linear infinite` }}><Logo size={22} color="currentColor" /></Box>
-      <Box component="span" sx={(t) => ({ fontSize: 14, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{verb ? `${verb} ${short(String(what ?? ''))}` : S.agentWorking}</Box>
+      <Box component="span" sx={(t) => ({ fontSize: 15, ...shimmer(t.palette.text.secondary, t.palette.text.primary) })}>{text ?? (verb ? `${verb} ${short(String(what ?? ''))}` : S.agentWorking)}</Box>
     </Box>
   );
 }
@@ -170,13 +171,13 @@ function Steps({ c, calls, results }) {
   const [open, setOpen] = useState(false);
   const failed = calls.some((call) => results.get(call.id)?.error);
   return (
-    <Box className="steps" sx={ANSWER_SX}>
-      <ButtonBase onClick={() => setOpen(!open)} aria-expanded={open} sx={{ gap: 0.5, py: 0.25, fontSize: 13.5, color: 'text.secondary', textAlign: 'left', '&:hover': { color: 'text.primary' } }}>
+    <Box className="steps" sx={{ my: '-10px' }}>
+      <ButtonBase onClick={() => setOpen(!open)} aria-expanded={open} sx={{ gap: '6px', minHeight: 40, borderRadius: '8px', color: 'text.secondary', fontSize: 15, textAlign: 'start', '&:hover': { color: 'text.primary' } }}>
         <span>{stepsText(calls)}</span>
-        {failed && <ErrorIcon sx={{ fontSize: 14, color: 'error.main' }} aria-label={S.toolFailed} />}
+        {failed && <ErrorIcon sx={{ fontSize: 16, color: 'error.main' }} aria-label={S.toolFailed} />}
         <ChevronRightIcon sx={{ fontSize: 16, transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} />
       </ButtonBase>
-      {open && <Stack sx={{ gap: 1, mt: 1 }}>{calls.map((call) => <ToolCard key={call.id} c={c} call={call} result={results.get(call.id)} running={c.pending} waiting={false} />)}</Stack>}
+      {open && <Stack sx={{ gap: '10px', p: '6px 0 14px' }}>{calls.map((call) => <ToolCard key={call.id} c={c} call={call} result={results.get(call.id)} running={c.pending} waiting={false} />)}</Stack>}
     </Box>
   );
 }
@@ -194,23 +195,21 @@ export function AgentThread({ c, planAside = false }) {
   let group = [];
   const flush = (key) => { if (group.length) out.push(<Steps key={`g${key}`} c={c} calls={group} results={results} />); group = []; };
   st.messages.forEach((m, i) => {
-    if (st.summary && i === st.from) { flush(`s${i}`); out.push(<Typography key={`s${i}`} className="agent-note" variant="body2" color="text.secondary" align="center">{S.agentNote}</Typography>); }
+    if (st.summary && i === st.from) { flush(`s${i}`); out.push(<Typography key={`s${i}`} className="agent-note" variant="body2" color="textSecondary" align="center">{S.agentNote}</Typography>); }
     if (m.role === 'tool') return;
     if (m.role === 'user') {
       flush(i);
       out.push(m.note
-        ? <Typography key={i} className="agent-note" variant="body2" color="text.secondary" align="center" sx={{ fontSize: 12.5 }}>{m.text.replace(/^\[|\]$/g, '')}</Typography>
-        : <Box key={i} className="msg user" sx={(t) => ({ ...glass(t.palette.mode), boxShadow: 'none', alignSelf: 'flex-end', maxWidth: { xs: '92%', sm: '80%' }, borderRadius: '18px', px: 2, py: 1.2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', ...enter(0) })}>{m.shown ?? m.text}
-          {(m.files ?? []).map((f, k) => <Box component="span" key={k} className="tag" sx={{ display: 'flex', alignItems: 'center', gap: 0.7, fontSize: 13, opacity: 0.8, mt: 0.7 }}><AttachFileIcon sx={{ fontSize: 16 }} />{f.name}</Box>)}
-        </Box>);
+        ? <Typography key={i} className="agent-note" variant="body2" color="textSecondary" align="center">{m.text.replace(/^\[|\]$/g, '')}</Typography>
+        : <Sent key={i} text={m.shown ?? m.text} files={(m.files ?? []).map((f) => f.name)} />);
       return;
     }
-    if (m.text) { flush(i); out.push(<Box key={`t${i}`} className="msg assistant agent-step" sx={ANSWER_SX}><Formatted text={m.text} /></Box>); }
+    if (m.text) { flush(i); out.push(<Box key={`t${i}`} className="msg assistant agent-step" sx={text16}><Formatted text={m.text} /></Box>); }
     for (const call of m.calls ?? []) {
       if (inPanel(call)) continue;
       if (!own(call)) { group.push(call); continue; }
       flush(call.id);
-      out.push(<Stack key={call.id} className="msg assistant agent-step" sx={ANSWER_SX}>{call.name === 'TodoWrite' ? <Todos todos={call.input?.todos} />
+      out.push(<Stack key={call.id} className="msg assistant agent-step">{call.name === 'TodoWrite' ? <Plan className="todos" todos={call.input?.todos} />
         : call.name === 'AskUserQuestion' ? <Question c={c} call={call} result={results.get(call.id)} waiting={waitingId === call.id} />
           : <ToolCard c={c} call={call} result={results.get(call.id)} running={c.pending} waiting={waitingId === call.id} />}</Stack>);
     }
@@ -229,44 +228,42 @@ export function AgentThread({ c, planAside = false }) {
 export function PlanPanel({ c, openBrowser }) {
   const todos = [...c.agent.messages].reverse().flatMap((m) => (m.role === 'assistant' ? m.calls ?? [] : [])).find((call) => call.name === 'TodoWrite')?.input?.todos;
   return (
-    <Stack id="planPanel" sx={{ height: '100%', gap: 2 }}>
-      <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 1, fontSize: 13, fontWeight: 600, mb: 1 }}><ChecklistIcon sx={{ fontSize: 15 }} />{S.toolTodo}</Stack>
-        {Array.isArray(todos) && todos.length ? <TodoList todos={todos} /> : <Typography variant="body2" color="text.secondary" sx={{ fontSize: 13 }}>{S.planEmpty}</Typography>}
-      </Box>
-      {openBrowser && <Button id="panelBrowser" variant="outlined" color="inherit" startIcon={<GlobeIcon sx={{ fontSize: 16 }} />} onClick={openBrowser}
-        sx={{ justifyContent: 'flex-start', borderRadius: '12px', borderColor: 'divider', fontSize: 13, fontWeight: 600 }}>{S.browserOpen}</Button>}
+    <Stack id="planPanel" sx={{ gap: '14px' }}>
+      <Plan todos={todos} />
+      {openBrowser && <Button id="panelBrowser" variant="outlined" startIcon={<GlobeIcon />} onClick={openBrowser}>{S.browserOpen}</Button>}
     </Stack>
   );
 }
 
-// Under the message box in Coding: the project folder, the permission mode, and undo.
-export function CodingBar({ c, folder, pickFolder, mode, setMode, busy, children }) {
+// In the message box in Coding: the project folder, the permission mode, and undo.
+export function CodingBar({ c, folder, pickFolder, mode, setMode, busy }) {
   const agentConv = !!c?.agent;
   const f = agentConv ? c.folder : folder;
   const m = agentConv ? c.agent.mode : mode;
   const canPick = !agentConv || c.folderMissing;
   return (
-    <Stack id="codingBar" direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1, m: '8px 4px 0', fontSize: 13 }}>
+    <Stack id="codingBar" direction="row" sx={{ flex: 1, minWidth: 0, alignItems: 'center', gap: '0 6px', [TIGHT]: { flex: '1 1 100%', order: -1 } }}>
       <Tooltip title={f && !c?.folderMissing ? f : S.openFolder}>
-        <span><Button id="folder" size="small" color="inherit" startIcon={<FolderIcon sx={{ fontSize: 15 }} />} disabled={!canPick} onClick={pickFolder}
-          sx={{ color: f ? 'text.primary' : 'secondary.main', fontWeight: 600, maxWidth: 240, '& .MuiButton-startIcon': { mr: 0.75 }, '&.Mui-disabled': { color: 'text.primary' } }}>
+        <Box component="span" sx={{ minWidth: 0 }}><Button id="folder" startIcon={<FolderIcon sx={{ fontSize: '17px !important' }} />} disabled={!canPick} onClick={pickFolder}
+          sx={{ ...barSx, maxWidth: 240, color: 'text.primary', '&.Mui-disabled': { color: 'text.primary' } }}>
           <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f && !c?.folderMissing ? folderName(f) : S.openFolder}</Box>
-        </Button></span>
+        </Button></Box>
       </Tooltip>
-      <NativeSelect value={m} disableUnderline inputProps={{ id: 'agentMode', 'aria-label': S.modeLabel }} onChange={(e) => (agentConv ? act(c, 'mode', e.target.value) : setMode(e.target.value))} sx={{ fontSize: 13, color: 'text.secondary' }}>
+      <NativeSelect value={m} inputProps={{ id: 'agentMode', 'aria-label': S.modeLabel }} onChange={(e) => (agentConv ? act(c, 'mode', e.target.value) : setMode(e.target.value))}
+        sx={{ minWidth: 0, color: 'text.secondary', '&& .MuiNativeSelect-select': { height: 40, minWidth: 0, pl: '12px', pr: '32px', border: 0, borderRadius: 99, bgcolor: 'transparent', color: 'text.secondary', fontSize: 14, textOverflow: 'ellipsis', '&:hover': { bgcolor: 'soft' } }, '& .MuiNativeSelect-icon': { right: 10, top: 'calc(50% - 8px)', width: 16, height: 16 } }}>
         {MODES.map(([k, s]) => <option key={k} value={k}>{S[s]}</option>)}
       </NativeSelect>
       {agentConv && (
-        <Button id="undo" size="small" color="inherit" startIcon={<UndoIcon sx={{ fontSize: 15 }} />} disabled={busy} onClick={() => act(c, 'undo')} sx={{ ml: 'auto', color: 'text.secondary' }}>{S.undoChanges}</Button>
+        <Button id="undo" startIcon={<UndoIcon sx={{ fontSize: '17px !important' }} />} disabled={busy} aria-label={S.undoChanges} onClick={() => act(c, 'undo')} sx={{ ...barSx, flex: 'none', minWidth: 40, ml: 'auto', color: 'text.secondary', fontWeight: 400, [TIGHT]: { '& .MuiButton-startIcon': { m: 0 } } }}><Box component="span" sx={{ [TIGHT]: { display: 'none' } }}>{S.undoChanges}</Box></Button>
       )}
-      {children && <Box sx={{ ml: agentConv ? 0.5 : 'auto', display: 'flex' }}>{children}</Box>}
     </Stack>
   );
 }
+const TIGHT = '@container (max-width: 600px)'; // a phone, or a narrow conversation: the bar gets its own row
+const barSx = { minHeight: 40, px: '12px', fontSize: 14, '&.Mui-disabled': { bgcolor: 'transparent' }, '& .MuiButton-startIcon': { ml: 0 } };
 
-export const StopButton = ({ c }) => (
+export const StopButton = ({ c, sx }) => (
   <Tooltip title={S.stopAgent}>
-    <Button id="stop" variant="outlined" color="inherit" size="small" startIcon={<StopIcon sx={{ fontSize: 16 }} />} onClick={() => act(c, 'stop')} sx={{ ml: 0.5, borderRadius: 99, minHeight: 34 }}>{S.stopAgent}</Button>
+    <IconButton id="stop" aria-label={S.stopAgent} onClick={() => act(c, 'stop')} sx={{ ...roundSx, ...sx }}><Box component="span" sx={{ width: 13, height: 13, borderRadius: '3px', bgcolor: 'currentColor' }} /></IconButton>
   </Tooltip>
 );

@@ -1,32 +1,32 @@
-// Every icon in the app: thin line icons (Lucide, 1.5 px stroke), under the names the screens already use.
+// Every icon in the app: thin line icons (Lucide, 1.8 px stroke), under the names the screens already use.
 // They take the same sx and fontSize as MUI icons; sx.fontSize sets their size in px.
 // Most move a little when the button they sit in is hovered (after Animate UI's animated Lucide icons); the moves
 // are keyframes in theme.jsx (ICON_MOVES), and stop under "reduce motion".
 import React from 'react';
 import { Box } from '@mui/material';
 import {
-  CalendarDays, ChartColumn, Check, ChevronLeft, House, ChevronRight, ChevronsUpDown, Circle, CircleAlert, CircleCheck, CircleDot, CircleHelp, CirclePlay, CircleStop, CircleX,
-  Clock, Code, Copy, Eye, EyeOff, FilePen, FileSearch, FileText, FolderOpen, Globe, Link, ListChecks, ListOrdered, Lock, LogOut, MapPin, Menu,
-  MessageSquare, Monitor, MousePointerClick, PanelLeft, Paperclip, Plug, Plus, RefreshCw, Search, Send, Settings, ShieldCheck, Sparkles, SquarePen,
+  ArrowUp, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, CreditCard, House, IdCard, KeyRound, ChevronRight, CircleAlert, CircleCheck, CirclePlay, CircleX,
+  Clock, Code, Copy, Eye, EyeOff, FilePen, FileSearch, FileText, FolderOpen, Globe, Link, ListOrdered, Lock, LogOut, MapPin, Menu,
+  MessageSquare, Monitor, MousePointerClick, PanelLeft, Paperclip, Plug, Plus, RefreshCw, Search, Settings, ShieldCheck, Sparkles, SquarePen,
   SquareTerminal, ThumbsDown, ThumbsUp, TriangleAlert, Undo2, User, X,
 } from 'lucide-react';
 
 const SIZES = { small: 18, medium: 20, large: 26, inherit: '1em' };
 const thin = (Glyph, move) => function ThinIcon({ sx, fontSize = 'medium', ...props }) {
   const { fontSize: px, ...rest } = sx ?? {};
-  return <Box component={Glyph} size={typeof px === 'number' ? px : SIZES[fontSize] ?? 20} strokeWidth={1.5} aria-hidden="true" data-move={move} sx={{ flex: 'none', ...rest }} {...props} />;
+  return <Box component={Glyph} size={typeof px === 'number' ? px : SIZES[fontSize] ?? 20} strokeWidth={1.8} aria-hidden="true" data-move={move} sx={{ flex: 'none', ...rest }} {...props} />;
 };
 
 export const AddIcon = thin(Plus, 'turn');
-export const SendIcon = thin(Send, 'fly');
+export const SendIcon = thin(ArrowUp, 'lift');
 export const AttachFileIcon = thin(Paperclip, 'wiggle');
-export const AskIcon = thin(CircleHelp);
 export const ChevronLeftIcon = thin(ChevronLeft);
 export const ChevronRightIcon = thin(ChevronRight);
+export const ExpandIcon = thin(ChevronDown);
 export const ChatIcon = thin(MessageSquare, 'pop');
+export const CardIcon = thin(CreditCard, 'pop');
 export const CheckCircleIcon = thin(CircleCheck);
 export const CheckIcon = thin(Check);
-export const ChevronsIcon = thin(ChevronsUpDown);
 export const CloseIcon = thin(X, 'turn');
 export const CodeIcon = thin(Code, 'nudge');
 export const CopyIcon = thin(Copy, 'nudge');
@@ -39,11 +39,12 @@ export const FindIcon = thin(FileSearch);
 export const FolderIcon = thin(FolderOpen, 'lift');
 export const GlobeIcon = thin(Globe);
 export const HighlightOffIcon = thin(CircleX);
+export const IdIcon = thin(IdCard, 'pop');
+export const KeyIcon = thin(KeyRound, 'wiggle');
 export const LikeIcon = thin(ThumbsUp, 'lift');
 export const DislikeIcon = thin(ThumbsDown, 'lift');
 export const LinkIcon = thin(Link, 'wiggle');
 export const ListIcon = thin(ListOrdered);
-export const ChecklistIcon = thin(ListChecks);
 export const LockIcon = thin(Lock);
 export const HomeIcon = thin(House);
 export const LogoutIcon = thin(LogOut, 'nudge');
@@ -61,10 +62,7 @@ export const SearchIcon = thin(Search);
 export const SettingsIcon = thin(Settings, 'spin');
 export const ShieldIcon = thin(ShieldCheck);
 export const SkillIcon = thin(Sparkles, 'pop');
-export const StopIcon = thin(CircleStop, 'pop');
 export const TerminalIcon = thin(SquareTerminal);
-export const TodoIcon = thin(Circle);
-export const TodoNowIcon = thin(CircleDot);
 export const UndoIcon = thin(Undo2, 'turn');
 export const UsageIcon = thin(ChartColumn, 'pop');
 export const VisibilityIcon = thin(Eye);

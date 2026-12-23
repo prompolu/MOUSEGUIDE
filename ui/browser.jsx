@@ -25,7 +25,7 @@ export function BrowserPane({ close, hidden }) {
   const nav = (what) => mg.send('browser:nav', what);
   const tab = (what, id) => mg.send('browser:tab', { what, id });
   const btn = (label, onClick, Icon, on = true) => (
-    <Tooltip title={label}><span><IconButton aria-label={label} disabled={!on} onClick={onClick} size="small"><Icon sx={{ fontSize: 18 }} /></IconButton></span></Tooltip>
+    <Tooltip title={label}><span><IconButton aria-label={label} disabled={!on} onClick={onClick} sx={{ width: 34, height: 34 }}><Icon sx={{ fontSize: 18 }} /></IconButton></span></Tooltip>
   );
   const secure = /^https:/.test(at.url);
   // The page's place, sent to the main process whenever it moves or changes size; none while hidden, or while a
@@ -46,7 +46,7 @@ export function BrowserPane({ close, hidden }) {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
     <Box sx={{ flex: 'none', display: 'flex', flexDirection: 'column', borderBottom: 1, borderColor: 'divider' }}>
-      <Box role="tablist" sx={{ height: 40, display: 'flex', alignItems: 'flex-end', gap: 0.5, px: 1, pt: 0.75, overflow: 'hidden' }}>
+      <Box role="tablist" sx={{ height: 40, display: 'flex', alignItems: 'flex-end', gap: 0.5, px: 1, pt: 0.75, overflow: 'hidden', bgcolor: 'soft' }}>
         {at.tabs.map((t) => {
           const on = t.id === at.active, name = t.title || host(t.url) || S.browserNewTab;
           return (
@@ -54,23 +54,23 @@ export function BrowserPane({ close, hidden }) {
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tab('select', t.id); } }}
               onAuxClick={(e) => { if (e.button === 1) tab('close', t.id); }}
               sx={{ flex: '0 1 220px', minWidth: 60, height: 33, display: 'flex', alignItems: 'center', gap: 0.75, pl: 1.25, pr: 0.5, cursor: 'default',
-                borderRadius: '10px 10px 0 0', bgcolor: on ? 'background.paper' : 'transparent', '&:hover': { bgcolor: on ? 'background.paper' : 'action.selected' } }}>
-              {t.loading ? <CircularProgress size={13} color="secondary" sx={{ flex: 'none' }} /> : <GlobeIcon sx={{ fontSize: 14, flex: 'none', color: 'text.secondary' }} />}
+                borderRadius: '8px 8px 0 0', bgcolor: on ? 'card' : 'transparent', '&:hover': { bgcolor: on ? 'card' : 'track' } }}>
+              {t.loading ? <CircularProgress size={13} sx={{ flex: 'none' }} /> : <GlobeIcon sx={{ fontSize: 14, flex: 'none', color: 'text.secondary' }} />}
               <Box component="span" sx={{ flex: 1, fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</Box>
-              <IconButton aria-label={S.browserCloseTab} size="small" onClick={(e) => { e.stopPropagation(); tab('close', t.id); }} sx={{ p: 0.25 }}><CloseIcon sx={{ fontSize: 14 }} /></IconButton>
+              <IconButton aria-label={S.browserCloseTab} onClick={(e) => { e.stopPropagation(); tab('close', t.id); }} sx={{ flex: 'none', width: 24, height: 24 }}><CloseIcon sx={{ fontSize: 14 }} /></IconButton>
             </Box>
           );
         })}
-        <Tooltip title={S.browserNewTab}><IconButton aria-label={S.browserNewTab} size="small" onClick={() => tab('new')} sx={{ mb: 0.5 }}><AddIcon sx={{ fontSize: 17 }} /></IconButton></Tooltip>
-        <Tooltip title={S.browserClose}><IconButton id="browserClose" aria-label={S.browserClose} size="small" onClick={close} sx={{ mb: 0.5, ml: 'auto' }}><PanelIcon sx={{ fontSize: 17 }} /></IconButton></Tooltip>
+        <Tooltip title={S.browserNewTab}><IconButton aria-label={S.browserNewTab} onClick={() => tab('new')} sx={{ width: 30, height: 30, mb: '2px' }}><AddIcon sx={{ fontSize: 17 }} /></IconButton></Tooltip>
+        <Tooltip title={S.browserClose}><IconButton id="browserClose" aria-label={S.browserClose} onClick={close} sx={{ width: 30, height: 30, mb: '2px', ml: 'auto' }}><PanelIcon sx={{ fontSize: 17 }} /></IconButton></Tooltip>
       </Box>
       <Box component="form" onSubmit={go} sx={{ height: 46, display: 'flex', alignItems: 'center', gap: 0.25, px: 1 }}>
         {btn(S.browserBack, () => nav('back'), ChevronLeftIcon, at.back)}
         {btn(S.browserForward, () => nav('forward'), ChevronRightIcon, at.forward)}
         {at.loading ? btn(S.browserStop, () => nav('stop'), CloseIcon) : btn(S.browserReload, () => nav('reload'), RefreshIcon, !!shown(at.url))}
         {btn(S.browserHome, () => nav('home'), HomeIcon)}
-        <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1, ml: 0.5, px: 1.5, height: 34, borderRadius: 99, bgcolor: 'action.hover',
-          '&:focus-within': { outline: 2, outlineColor: 'secondary.main', bgcolor: 'background.paper' } }}>
+        <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1, ml: 0.5, px: 1.5, height: 34, borderRadius: 99, bgcolor: 'soft',
+          '&:focus-within': { outline: '2px solid', outlineColor: 'focus', bgcolor: 'card' } }}>
           {secure ? <LockIcon sx={{ fontSize: 14, color: 'text.secondary' }} /> : <GlobeIcon sx={{ fontSize: 14, color: 'text.secondary' }} />}
           <InputBase id="address" inputRef={ref} value={text} placeholder={S.browserAddress} inputProps={{ 'aria-label': S.browserAddress, spellCheck: false }}
             onChange={(e) => { typing.current = true; setText(e.target.value); }} onFocus={(e) => e.target.select()}

@@ -468,6 +468,7 @@ const quit = async (app) => {
     process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result:r})+'\\n');}});`);
   plan = 'pro';
   await main.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await main.click('#settingsClose'); // Settings is a window over the app
   await main.click('#account'); await main.click('#menuSettings'); await main.click('[data-cat="skills"]');
   await main.fill('#mcpJson', JSON.stringify({ mcpServers: { calc: { command: process.execPath, args: [mcpScript] } } }));
   await main.click('#mcpSave');
@@ -476,6 +477,7 @@ const quit = async (app) => {
   await main.waitForFunction(() => /Connected: calc/.test(document.getElementById('mcpStatus')?.textContent ?? ''), null, { timeout: 40000 });
   log('mcp connected');
   await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, project);
+  await main.click('#settingsClose');
   await main.click('#codingNav');
   await main.waitForSelector('#compose:not(.hidden)');
   await main.click('#folder');

@@ -1,4 +1,0 @@
-/* The picture behind every window that has a background (Themed in theme.jsx puts the class on the page): the Atlas
-   under a light haze, so dark text reads on the sky; at night, under a dark one. */
-.photo-light { background: linear-gradient(rgba(178,212,240,.62), rgba(214,232,246,.5) 45%, rgba(255,255,255,.12) 75%), url("./atlas.webp") center / cover no-repeat fixed; }
-.photo-dark { background: linear-gradient(rgba(8,12,20,.72), rgba(8,12,20,.6) 50%, rgba(8,12,20,.72)), url("./atlas.webp") center / cover no-repeat fixed; }

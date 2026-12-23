@@ -32,8 +32,9 @@ const webPreferences = {
 };
 // macOS: a non-activating panel takes typing without stealing focus from the app the user is working in.
 const panel = mac ? { type: 'panel' as const } : {};
-const BUBBLE = 64;
-const ASK = { width: 460, height: 164 };
+// Both windows are see-through and a little bigger than what they show, to leave room for its shadow.
+const BUBBLE = 76;
+const ASK = { width: 580, height: 310 };
 
 
 let overlay: BrowserWindow;
@@ -142,7 +143,7 @@ async function createBubble() {
   if (onScreen) bubble.setPosition(saved.x, saved.y);
   else {
     const wa = screen.getPrimaryDisplay().workArea;
-    bubble.setPosition(wa.x + wa.width - BUBBLE - 12, Math.round(wa.y + wa.height * 0.6));
+    bubble.setPosition(wa.x + wa.width - BUBBLE - 6, Math.round(wa.y + wa.height * 0.6));
   }
   if (!(await store.get<boolean>('bubbleHidden'))) bubble.showInactive();
 }
@@ -163,14 +164,14 @@ function openMain() {
   if (quitting) return;
   if (mainWin && !mainWin.isDestroyed()) { if (mainWin.webContents.isCrashed()) mainWin.webContents.reload(); mainWin.show(); mainWin.focus(); return; }
   const dark = nativeTheme.shouldUseDarkColors;
-  const area = screen.getPrimaryDisplay().workAreaSize; // room for all three columns, but never bigger than the screen
+  const area = screen.getPrimaryDisplay().workAreaSize; // never bigger than the screen
   mainWin = new BrowserWindow({
     width: Math.min(1280, area.width), height: Math.min(800, area.height), minWidth: 760, minHeight: 520, show: false, title: 'Lemai',
     acceptFirstMouse: true, // macOS: the first click on the window (e.g. Live guide) works, not just brings it forward
-    backgroundColor: dark ? '#111312' : '#f2f4f1',
+    backgroundColor: dark ? '#000000' : '#f5f5f5',
     ...(mac
       ? { titleBarStyle: 'hiddenInset' as const }
-      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: dark ? '#111312' : '#f2f4f1', symbolColor: dark ? '#eef1ee' : '#1a1f1c', height: 36 } }),
+      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { color: dark ? '#000000' : '#f5f5f5', symbolColor: dark ? '#cdcdcd' : '#0d0d0d', height: 36 } }),
     webPreferences,
   });
   mainWin.loadFile(page('main'));
@@ -183,7 +184,7 @@ function openMain() {
 nativeTheme.on('updated', () => {
   if (!mainWin || mainWin.isDestroyed() || mac) return;
   const dark = nativeTheme.shouldUseDarkColors;
-  mainWin.setTitleBarOverlay({ color: dark ? '#111312' : '#f2f4f1', symbolColor: dark ? '#eef1ee' : '#1a1f1c' });
+  mainWin.setTitleBarOverlay({ color: dark ? '#000000' : '#f5f5f5', symbolColor: dark ? '#cdcdcd' : '#0d0d0d' });
 });
 
 // Mini-question: next to the bubble when opened from it, else near the top of the screen the mouse is on.
@@ -194,7 +195,7 @@ async function showAsk(near?: Rectangle) {
   if (near) {
     const wa = screen.getDisplayMatching(near).workArea;
     const onLeft = near.x + near.width / 2 < wa.x + wa.width / 2;
-    x = onLeft ? near.x + near.width + 6 : near.x - ASK.width - 6;
+    x = onLeft ? near.x + near.width - 6 : near.x - ASK.width + 6;
     y = Math.min(Math.max(near.y + near.height / 2 - ASK.height / 2, wa.y), wa.y + wa.height - ASK.height);
   } else {
     const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;

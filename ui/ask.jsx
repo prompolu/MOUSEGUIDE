@@ -1,7 +1,7 @@
 // The mini-question, opened from the bubble or the keyboard shortcut.
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Box, InputBase, Paper, Typography } from '@mui/material';
+import { Box, InputBase, Typography } from '@mui/material';
 import { Themed, enter } from './theme.jsx';
 import { SendButton } from './fx.jsx';
 
@@ -22,16 +22,16 @@ function Ask() {
   const [flights, setFlights] = useState(0);
   const submit = (e) => { e?.preventDefault(); const t = q.trim(); if (!t) return; setFlights((n) => n + 1); mg.send('ask:submit', t); setQ(''); };
   return (
-    <Box sx={{ p: 1.2 }}>
-      <Paper component="form" id="ask" key={round} onSubmit={submit} elevation={8} sx={{ p: 1.8, borderRadius: 4, ...enter(0, 'pop', 320) }}>
-        <Typography component="label" htmlFor="question" id="title" sx={{ fontWeight: 600, display: 'block', mx: 0.3, mb: 1, WebkitAppRegion: 'drag', cursor: 'default' }}>{S.trayAsk}</Typography>
-        <Paper variant="outlined" sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, p: '8px 8px 8px 14px', borderRadius: 3, '&:focus-within': { borderColor: 'secondary.main' } }}>
-          <InputBase id="question" inputRef={ref} fullWidth multiline maxRows={5} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={S.homePlaceholder} sx={{ fontSize: 16 }}
+    <Box sx={{ p: '20px' }}>
+      <Box component="form" id="ask" key={round} onSubmit={submit} sx={{ p: '18px', borderRadius: '14px', bgcolor: 'card', color: 'text.primary', boxShadow: '0 0 0 1px rgba(0,0,0,.1), 0 14px 26px -12px rgba(0,0,0,.45)', ...enter(0, 'pop', 320) }}>
+        <Typography component="label" htmlFor="question" id="title" sx={{ display: 'block', m: '0 4px 10px', fontSize: 16, fontWeight: 700, letterSpacing: '-0.01em', WebkitAppRegion: 'drag', cursor: 'default' }}>{S.trayAsk}</Typography>
+        <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1, p: '6px 6px 6px 18px', border: '1px solid', borderColor: 'edge', borderRadius: '27px', outline: '4px solid transparent', '&:focus-within': { borderColor: 'focus', outlineColor: (t) => t.palette.halo } }}>
+          <InputBase id="question" inputRef={ref} fullWidth multiline maxRows={3} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={S.homePlaceholder} sx={{ p: 0, fontSize: 16, lineHeight: '24px', '& textarea': { p: '8px 0', '&:focus-visible': { outline: 0 } } }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
-          <SendButton id="go" aria-label={S.go} flights={flights} size={40} iconSize={20} />
-        </Paper>
-        <Typography id="note" variant="caption" color="text.secondary" sx={{ display: 'block', m: '8px 4px 0', lineHeight: 1.35 }}>{S.privacyNote}</Typography>
-      </Paper>
+          <SendButton id="go" aria-label={S.go} flights={flights} />
+        </Box>
+        <Typography id="note" color="textSecondary" sx={{ m: '12px 4px 0', fontSize: 12.5, lineHeight: 1.5 }}>{S.privacyNote}</Typography>
+      </Box>
     </Box>
   );
 }
