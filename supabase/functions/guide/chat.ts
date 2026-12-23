@@ -140,36 +140,37 @@ export const PDF_PARTS = `Design it with care; plain text is never enough.
 6. HTML only, never Markdown. Write formulas in plain characters (x², √, ×, ≤, <sup>, <sub>), never in LaTeX or between $ signs.`;
 // Small models skip written rules but copy an example well, so a request for a document brings the model of its kind. They use only the
 // parts that apps since 0.17 already draw. "words" are looked for without accents, in English, French, Arabic and Darija.
-const PDF_MODELS: { words: RegExp; html: string }[] = [
+const PDF_MODELS: { words: RegExp; html: string; note?: string }[] = [
   { words: /\b(?<!lettre de )(presentation|power ?point|pptx?|slides?|slideshow|diapo(s|rama|sitives?)?|expose|soutenance|pitch deck)\b|عرض(?! ثمن)|شرائح|بوربوينت/, html: `<section class="doc-slide doc-cover"><h1>[[Title]]</h1><p>[[What it is about, in one line]]</p><p>[[Speaker]] · [[date]]</p></section>
 <section class="doc-slide"><h2>[[Plan]]</h2><ol class="doc-steps"><li>[[First part]]</li><li>[[Second part]]</li><li>[[Third part]]</li></ol></section>
 <section class="doc-slide"><h2>[[One idea, said as a full statement]]</h2><ul><li>[[A few words]]</li><li>[[A few words]]</li><li>[[A few words]]</li></ul></section>
 <section class="doc-slide"><h2>[[What the figures show]]</h2><div class="doc-cards"><div class="doc-card"><b>[[figure you are sure of]]</b><span>[[what it measures]]</span></div><div class="doc-card"><b>[[figure you are sure of]]</b><span>[[what it measures]]</span></div></div><p>[[What it means, in one sentence]]</p></section>
 <section class="doc-slide"><h2>[[Two sides compared]]</h2><div class="doc-cols"><div><h3>[[First side]]</h3><ul><li>[[A few words]]</li><li>[[A few words]]</li></ul></div><div><h3>[[Second side]]</h3><ul><li>[[A few words]]</li><li>[[A few words]]</li></ul></div></div></section>
 <section class="doc-slide"><h2>[[To remember]]</h2><div class="doc-note"><p>[[The one sentence people should leave with]]</p></div></section>
-<section class="doc-slide doc-cover"><h1>[[Thank you]]</h1><p>[[Questions?]]</p></section>` },
+<section class="doc-slide doc-cover"><h1>[[Thank you]]</h1><p>[[Questions?]]</p></section>`,
+    note: 'This is a presentation, read from the back of a room: one idea per slide, at most five points of a few words each, eight to twelve slides unless the user says how many. Keep the slide of figures only for real figures you are sure of, and leave it out otherwise. In intro, say that it is a PDF to show full screen, not a file to edit in PowerPoint.' },
   { words: /\b(letter|lettre|(une|la|ma) demande|demande d[e'’] ?\w+|attestation|reclamation|resiliation|risala|talab)\b|رسالة|طلب|شهادة/, html: `<p>[[Sender's full name]]<br>[[Address]]<br>[[Phone]] · [[Email]]</p>
 <p style="text-align:end">[[Recipient or department]]<br>[[Company or office]]<br>[[City]]</p>
 <p style="text-align:end">[[City]], [[date]]</p>
 <p><strong>[[Subject]]: [[what the letter is for, in one line]]</strong></p>
 <p>[[Greeting]],</p>
 <p>[[Why you are writing, in one or two sentences]]</p>
-<p>[[The facts that support it, one idea per paragraph]]</p>
+<p>[[What the user told you about their studies, work and skills, and nothing more]]</p>
 <p>[[What you ask for]]</p>
 <p>[[Polite closing, as formal letters end in this language]]</p>
 <p style="margin-top:3em">[[Sender's full name]]</p>` },
   { words: /\b(cv|curriculum|resume(?! (de|du|des|d|dyal|of)\b))\b|سيرة/, html: `<div class="doc-hero"><h1>[[Full name]]</h1><p>[[Job title]] · [[City]] · [[Phone]] · [[Email]]</p></div>
-<p>[[Who you are, your strongest point and what you look for, in two sentences]]</p>
+<p>[[Who the user is and what they look for, in two sentences, from what they told you]]</p>
 <h2>[[Experience]]</h2>
 <h3>[[Job title]], [[Company]]</h3>
 <p>[[Start]] – [[End]] · [[City]]</p>
-<ul><li>[[What you did and what it changed]]</li><li>[[Another result]]</li></ul>
+<ul><li>[[A task or result the user told you about, or a blank to fill in]]</li><li>[[Another one, or a blank]]</li></ul>
 <h2>[[Education]]</h2>
 <h3>[[Diploma]], [[School]]</h3>
 <p>[[Year]] · [[City]]</p>
-<div class="doc-cols"><div><h2>[[Skills]]</h2><p><span class="doc-tag">[[Skill]]</span> <span class="doc-tag">[[Skill]]</span> <span class="doc-tag">[[Skill]]</span></p></div><div><h2>[[Languages]]</h2><ul><li>[[Language]]: [[level]]</li></ul></div></div>` },
-  { words: /\b(invoice|quotation|facture|devis|fatoura|bon de commande)\b|فاتورة|عرض ثمن/, html: `<h1>[[Invoice or quotation]] [[number]]</h1>
-<p>[[Date]]: [[date]] · [[Payment due]]: [[date]]</p>
+<div class="doc-cols"><div><h2>[[Skills]]</h2><p><span class="doc-tag">[[Skill the user named]]</span> <span class="doc-tag">[[Skill the user named]]</span></p></div><div><h2>[[Languages]]</h2><ul><li>[[Language]]: [[level, in the user's words]]</li></ul></div></div>` },
+  { words: /\b(invoice|quotation|facture|devis|fatoura|bon de commande)\b|فاتورة|عرض ثمن/, html: `<h1>[[Invoice or quotation]] [[number the user gave, or a blank]]</h1>
+<p>[[Date]]: [[date]] · [[Payment due]]: [[date the user gave, or a blank]]</p>
 <div class="doc-cols"><div><p><strong>[[From]]</strong><br>[[Seller]]<br>[[Address]]<br>[[Tax number, such as the ICE in Morocco]]</p></div><div><p><strong>[[To]]</strong><br>[[Customer]]<br>[[Address]]<br>[[Tax number]]</p></div></div>
 <table><thead><tr><th>[[Description]]</th><th style="text-align:end">[[Quantity]]</th><th style="text-align:end">[[Unit price]]</th><th style="text-align:end">[[Amount]]</th></tr></thead>
 <tbody><tr><td>[[Item]]</td><td style="text-align:end">[[quantity]]</td><td style="text-align:end">[[price]]</td><td style="text-align:end">[[quantity × unit price]]</td></tr>
@@ -194,15 +195,19 @@ const PDF_MODELS: { words: RegExp; html: string }[] = [
 <div class="doc-note"><p><strong>[[To remember]]</strong></p><ul><li>[[Key point]]</li><li>[[Key point]]</li><li>[[Key point]]</li></ul></div>
 <h2>[[First idea, said as a full statement]]</h2>
 <p>[[The idea in simple words, then why it is true]]</p>
-<p><strong>[[Example]]:</strong> [[a worked example, step by step]]</p>
-<h2>[[Next idea, one section each until the topic is covered]]</h2>
+<p><strong>[[Example]]:</strong> [[a problem with its own numbers or facts]]</p>
+<ol><li>[[First step of the working]]</li><li>[[Next step]]</li><li>[[Result, and how to check it]]</li></ol>
+<h2>[[Next thing to know or to know how to do]]</h2>
 <p>[[Explanation]]</p>
+<p><strong>[[Example]]:</strong> [[another problem]]</p>
+<ol><li>[[First step]]</li><li>[[Next step]]</li><li>[[Result]]</li></ol>
 <table><thead><tr><th>[[Term]]</th><th>[[Meaning]]</th></tr></thead><tbody><tr><td><strong>[[Term]]</strong></td><td>[[Meaning in a few words]]</td></tr></tbody></table>
 <div class="doc-warn"><p><strong>[[Common mistake]]:</strong> [[the mistake, and how to avoid it]]</p></div>
 <h2>[[Test yourself]]</h2>
-<ol><li>[[Question]]</li><li>[[Question]]</li><li>[[Question]]</li></ol>
+<ol><li>[[Question on an idea]]</li><li>[[Exercise to solve]]</li><li>[[Harder exercise to solve]]</li></ol>
 <h2>[[Answers]]</h2>
-<ol><li>[[Answer and why]]</li><li>[[Answer and why]]</li><li>[[Answer and why]]</li></ol>` },
+<ol><li>[[Answer and why]]</li><li>[[Working and result]]</li><li>[[Working and result]]</li></ol>`,
+    note: 'Teach the whole topic, not only its definitions: four to eight sections, one for each thing the student must know or know how to do, each with its example worked out step by step.' },
   { words: /\b(report|(?<!par )rapport|compte[- ]rendu|bilan|proposal|proposition|business plan|analysis|analyse|taqrir)\b|تقرير|مشروع/, html: `<h1>[[Title that says what was found]]</h1>
 <p>[[Author]] · [[date]]</p>
 <p>[[The conclusion, in two or three sentences]]</p>
@@ -238,8 +243,8 @@ export function pdfModel(messages: { role: string; text?: string }[], coding = f
   const kind = asks.map(kindOf).find(Boolean) ?? (asks.some((a) => other.words.test(a)) ? other : undefined);
   return !kind ? '' : `
 
-A question or an explanation is still answered in the chat. But if you make a PDF for this request, start from this model. Keep its tags and classes, and replace every [[slot]] with real content in the user's language: none may remain. It shows the shape, not the length: repeat, add or drop parts until the document is complete. A fact you were not given (a name, a date, a price) stays a blank to fill in, such as [date].${kind === slides ? `
-This is a presentation, read from the back of a room: one idea per slide, at most five points of a few words each, eight to twelve slides unless the user says how many. In intro, say that it is a PDF to show full screen, not a file to edit in PowerPoint.` : ''}
+A question or an explanation is still answered in the chat. But if you make a PDF for this request, call ${coding ? 'CreatePDF' : MAKE_PDF.name} (never write the call or the HTML in your answer) and start from this model. Keep its tags and classes, and replace every [[slot]] with real content in the user's language: none may remain. It shows the shape, not the length: repeat, add or drop parts until the document is complete. About people, companies and money, write only what the user told you. Told "I know Excel", write Excel, not advanced Excel. Told nothing about their tasks, their skills, an invoice number or a due date, leave a blank to fill in, such as [your tasks] or [date].${kind.note ? `
+${kind.note}` : ''}
 <model>
 ${kind.html}
 </model>`;
@@ -318,6 +323,15 @@ export function geminiChatRequest(messages: ChatMessage[], system: string, googl
 
 const clean = (s: unknown, max: number) => String(s ?? '').trim().slice(0, max);
 
+// Now and then the AI writes its call as text, make_pdf(title="…", html="""…"""), and the user saw only code (1 of 8 real requests, 23 Dec
+// 2026): the document is read out of it.
+function writtenPdf(text: string) {
+  const html = /\bmake_pdf\b/.test(text) && text.match(/<(h1|p|div|section|table|style)\b[\s\S]*<\/(h[1-6]|p|div|section|table|ul|ol|style)>/i)?.[0];
+  if (!html) return null;
+  const rest = text.replace(html, ''), arg = (name: string) => rest.match(new RegExp(`\\b${name}["']?\\s*[=:]\\s*(["'])(.*?)(?<!\\\\)\\1`))?.[2];
+  return { title: arg('title') || html.match(/<h1[^>]*>([^<]+)/)?.[1] || 'Document', html: html.replace(/\\(["'])/g, '$1'), intro: arg('intro') };
+}
+
 // One Gemini answer: a final reply, or tool calls the server must run first (then ask again with their results).
 export function chatStep(data: Any): { reply: ChatReply } | { calls: { name: string; args: Any }[]; content: Any } {
   const content = data?.candidates?.[0]?.content;
@@ -335,6 +349,8 @@ export function chatStep(data: Any): { reply: ChatReply } | { calls: { name: str
   }
   const tools = calls.filter((c: Any) => c.name === WEB_SEARCH.name || GOOGLE_TOOLS.some((t) => t.name === c.name));
   if (tools.length) return { calls: tools.slice(0, 4), content };
+  const written = writtenPdf(text);
+  if (written) return { reply: pdfReply(written) };
   return { reply: { kind: 'answer', text: text.slice(0, 20_000) } };
 }
 

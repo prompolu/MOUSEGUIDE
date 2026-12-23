@@ -107,6 +107,13 @@ test('a request for a document brings the model of its kind, and what small mode
   assert.equal(html('```html\n<p>a</p>\\n<p>**Key** point, [[date]]</p>\n```'), '<p>a</p>\n<p><strong>Key</strong> point, [date]</p>');
   const code = '<pre>print(2**3**2, [[1, 2]], "\\n")</pre>';
   assert.equal(html(code), code); // code stays as written
+  // the call written as text, as Gemini did for a letter in Arabic: triple quotes and a variable, or JSON
+  const said = (text: string) => { const s = chatStep({ candidates: [{ content: { parts: [{ text }] } }] }); return 'reply' in s ? s.reply : null; };
+  assert.deepEqual(said('Here is a model.\n***\nidf = """\n<p>Salma<br>[city]</p>\n<p style="text-align:end">Rabat</p>\n"""\nmake_pdf(\n    title="رسالة طلب",\n    intro="Your letter.",\n    html=idf\n)'),
+    { kind: 'pdf', pdf: { title: 'رسالة طلب', html: '<p>Salma<br>[city]</p>\n<p style="text-align:end">Rabat</p>' }, text: 'Your letter.' });
+  assert.deepEqual(said('{"name": "make_pdf", "args": {"title": "CV", "html": "<div class=\\"doc-hero\\"><h1>Ann</h1></div>\\n<p>Cook</p>"}}'),
+    { kind: 'pdf', pdf: { title: 'CV', html: '<div class="doc-hero"><h1>Ann</h1></div>\n<p>Cook</p>' }, text: '' });
+  assert.equal(said('In HTML, a paragraph is <p>text</p>.')?.kind, 'answer'); // an answer about HTML stays one
   const slide = '<section class="doc-slide"><h2>Bees</h2></section>', deck = html(slide)!;
   assert.ok(deck.startsWith(slide) && deck.includes('@page{size:1280px 720px'));
   assert.equal(html(deck), deck); // a deck sent back and changed gets its design once
