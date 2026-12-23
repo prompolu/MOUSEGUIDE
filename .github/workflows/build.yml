@@ -105,14 +105,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-26-intel]
         # GitHub is short of Macs and cancels a job that waits 15 minutes for one. Pull requests (library updates) and
         # the website's branch (commits already released from their tag) don't take one from a release.
+        # shortcut: Intel Macs, so CI never starts the app on Apple silicon; back to macos-latest when those are free again
+        # (23 Dec 2026: none for an hour, three tries).
         exclude:
-          - os: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch)) && 'macos-latest' || '' }}
+          - os: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch)) && 'macos-26-intel' || '' }}
     runs-on: ${{ matrix.os }}
     env:
-      UNSIGNED_APP: ${{ matrix.os == 'macos-latest' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)) }} # a release's Mac app: signed and packed by the next jobs
+      UNSIGNED_APP: ${{ matrix.os == 'macos-26-intel' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)) }} # a release's Mac app: signed and packed by the next jobs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -216,7 +218,7 @@ jobs:
   sign-mac:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
     needs: package
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 15
     environment: release
     permissions:
@@ -289,7 +291,7 @@ jobs:
   # The signed app's disk image and update zip. Without the key: a change to the app here would break its signature.
   package-mac:
     needs: sign-mac
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
