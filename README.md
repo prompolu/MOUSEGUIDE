@@ -311,7 +311,7 @@ tccutil reset Accessibility com.mouseguide.app
 
 Every push runs `.github/workflows/build.yml`. It runs the tests and the end-to-end test, then builds:
 - **Windows:** an `.exe` installer for x64 and Arm;
-- **macOS:** a universal `.dmg` for Intel and Apple silicon.
+- **macOS:** a universal `.dmg` for Intel and Apple silicon. Not on pull requests or the website's branch: GitHub is short of Macs, and those would compete with a release.
 
 Download them from the run's **Artifacts**. Pushing a version tag (`v0.2.0`) also publishes both installers as a permanent [GitHub release](https://github.com/prompolu/lemai/releases), which is what the app's update notice points to.
 

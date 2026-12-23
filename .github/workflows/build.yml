@@ -62,20 +62,11 @@ jobs:
           tar -xzf "gitleaks_${V}_linux_x64.tar.gz" gitleaks
           ./gitleaks detect --source . --redact --verbose
 
-  # The same end-to-end run on real Windows and macOS machines. Windows does the whole live guide; CI Macs can't
-  # grant Screen Recording, so there only the windows, onboarding and chat are checked.
+  # The same end-to-end run on a real Windows machine, the whole live guide. macOS: at the end of the package job.
   e2e-desktop:
     needs: test
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            ui_only: ''
-          - os: macos-latest
-            ui_only: '1'
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,7 +86,6 @@ jobs:
       - name: End-to-end run
         shell: bash
         env:
-          E2E_UI_ONLY: ${{ matrix.ui_only }}
           E2E_OUT: e2e-screens
         run: |
           npm i --no-save playwright@1.63.0
@@ -115,15 +105,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: windows-latest
-            target: --win
-            files: release/*.exe
-          - os: macos-latest
-            target: --mac
-            files: |
-              release/*.dmg
-              release/*.zip
+        os: [windows-latest, macos-latest]
+        # GitHub is short of Macs and cancels a job that waits 15 minutes for one. Pull requests (library updates) and
+        # the website's branch (commits already released from their tag) don't take one from a release.
+        exclude:
+          - os: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == github.event.repository.default_branch)) && 'macos-latest' || '' }}
     runs-on: ${{ matrix.os }}
     env:
       UNSIGNED_APP: ${{ matrix.os == 'macos-latest' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)) }} # a release's Mac app: signed and packed by the next jobs
@@ -160,7 +146,7 @@ jobs:
             if [ -z "${!v}" ]; then unset "$v"; fi
           done
           if [ -z "${CSC_LINK:-}" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
-          npx electron-builder ${{ matrix.target }} ${{ env.UNSIGNED_APP == 'true' && 'dir --universal' || '' }} --publish never
+          npx electron-builder ${{ runner.os == 'macOS' && '--mac' || '--win' }} ${{ env.UNSIGNED_APP == 'true' && 'dir --universal' || '' }} --publish never
       # The in-app updater on Windows runs the new installer with "/S --updated --force-run": check, on a real Windows
       # machine, that this installs over the existing app and opens it again.
       - name: Check the Windows installer installs, updates in place and reopens the app
@@ -195,9 +181,31 @@ jobs:
         if: env.UNSIGNED_APP != 'true'
         with:
           name: MouseGuide-${{ runner.os }}
-          path: ${{ matrix.files }}
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.zip
           retention-days: 14
           if-no-files-found: error
+      # On the Mac that built the app, so a release needs one Mac less. CI Macs can't grant Screen Recording: only the
+      # windows, onboarding and chat are checked. After packing, so Playwright is never near the packed app.
+      - name: End-to-end run (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 15
+        env:
+          E2E_UI_ONLY: '1'
+          E2E_OUT: e2e-screens
+        run: |
+          npm i --no-save playwright@1.63.0
+          npx playwright install chromium
+          node test/e2e/smoke.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && runner.os == 'macOS'
+        with:
+          name: e2e-screens-macOS
+          path: e2e-screens
+          retention-days: 7
+          if-no-files-found: ignore
 
   # A release's Mac app is signed with MouseGuide's own certificate (free, self-signed). The same signature on every
   # version lets macOS keep the Screen Recording and Accessibility permissions, and lets the app install only updates
@@ -337,7 +345,7 @@ jobs:
   # a permanent public download page. A manual run tags the commit itself (v + the package.json version).
   release:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
-    needs: [package, package-mac, e2e-desktop] # never publish a build whose end-to-end run failed
+    needs: [package, package-mac, e2e-desktop] # never publish a build whose end-to-end run failed (macOS: in package)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
