@@ -107,7 +107,7 @@ section { padding: 5.5rem 0 1rem; }
 
 /* Inside the screen: a dark Mac desktop. Coordinates in px of the 800×500 screen. */
 .desk { isolation: isolate; /* its own layer, under the notch and glare */ position: absolute; left: 0; top: 0; width: 800px; height: 500px; transform-origin: 0 0; text-align: left; font: 12px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color: #cdcdcd; overflow: hidden;
-  background: #5d5d5d url("ui/fonts/atlas.webp") center / cover; background-blend-mode: luminosity; /* the Atlas in black and white */ --star: #fff; --side: #9a9a9a; --w: 800; }
+  background: linear-gradient(rgba(0,0,0,.4), rgba(0,0,0,.4)), #5d5d5d url("ui/fonts/atlas.webp") center / cover; background-blend-mode: normal, luminosity; /* the Atlas in black and white, darker so that names on it are readable */ --star: #fff; --side: #9a9a9a; --w: 800; }
 .desk .glass { -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); background: rgba(33,33,33,.7); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .mbar { position: absolute; inset: 0 0 auto; height: 24px; display: flex; align-items: center; gap: 2px; padding: 0 10px; background: rgba(0,0,0,.5); box-shadow: 0 .5px 0 rgba(255,255,255,.08); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); font-size: 12px; z-index: 5; }
 .mbar .app-name { font-weight: 700; padding: 0 10px 0 6px; }
@@ -187,7 +187,7 @@ section { padding: 5.5rem 0 1rem; }
 .tool pre { flex-basis: 100%; margin: 2px 0 0; padding: 6px 8px; border-radius: 6px; background: #0d0d0d; font-size: 10.5px; line-height: 1.5; overflow: hidden; }
 .done { margin: 6px 0 0; } .done u { color: #cdcdcd; margin-left: 6px; font-size: 11px; }
 
-.dicon { position: absolute; right: 14px; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 500; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+.dicon { position: absolute; right: 14px; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 4px; color: #fff; font-size: 10.5px; font-weight: 500; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
 .dicon svg { height: 40px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
 .d-one { top: 38px; } .d-two { top: 116px; }
 .w-files { left: 528px; top: 206px; width: 252px; height: 200px; }
