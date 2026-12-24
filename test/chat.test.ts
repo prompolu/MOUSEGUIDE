@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatReplyFromGemini, chatStep, checkChat, checkEvent, forApp, geminiChatRequest, howto, openaiChatTools, PDF_PARTS, pdfModel } from '../supabase/functions/guide/chat.ts';
+import { chatReplyFromGemini, chatStep, checkChat, checkEvent, checkFacts, forApp, geminiChatRequest, howto, openaiChatTools, PDF_PARTS, pdfModel } from '../supabase/functions/guide/chat.ts';
 
 const u = (text: string, image?: string) => ({ role: 'user', text, ...(image ? { image } : {}) });
 const a = (text: string) => ({ role: 'assistant', text });
@@ -121,6 +121,57 @@ test('a request for a document brings the model of its kind, and what small mode
   assert.equal(html(deck), deck); // a deck sent back and changed gets its design once
   for (const ask of ['my cv', 'a letter', 'an invoice', 'a quiz', 'a course', 'a report', 'a recipe', 'slides']) // only parts that have a design
     for (const c of pdfModel([{ role: 'user', text: `make ${ask}` }]).match(/doc-[a-z]+/g) ?? []) assert.ok((PDF_PARTS + deck).includes(c), c);
+});
+
+test('a CV says only what the person said, and an invoice leaves its number to them', () => {
+  const check = (ask: string, html: string, extra: object = {}) => {
+    const r = checkFacts({ kind: 'pdf', text: 'Voici.', pdf: { title: 't', html } }, [{ role: 'user', text: ask, ...extra }]);
+    return r.kind === 'pdf' ? { html: r.pdf.html, text: r.text } : assert.fail();
+  };
+  const cv = (job: string, tasks: string, tags: string[], langs: string[]) => `<div class="doc-hero"><h1>Ann Exemple</h1><p>Comptable · Rabat · [Téléphone]</p></div><h2>Expérience</h2><h3>${job}</h3><p>Rabat</p><ul>${tasks}</ul>
+<h2>Formation</h2><h3>Licence en économie</h3><div class="doc-cols"><div><h2>Compétences</h2><p>${tags.map((t) => `<span class="doc-tag">${t}</span>`).join(' ')}</p></div><div><h2>Langues</h2><ul>${langs.map((l) => `<li>${l}</li>`).join('')}</ul></div></div>`;
+  const li = (...t: string[]) => t.map((x) => `<li>${x}</li>`).join('');
+  // what Gemini wrote for this request on 23 Dec 2026: no task was given, and no level but the English one
+  const ask = "Fais mon CV : je suis comptable à Rabat, 4 ans d'expérience dans un cabinet, licence en économie en 2021, je connais Sage et Excel, je parle arabe, français et un peu anglais";
+  const made = cv('Comptable, Cabinet comptable', li('Tenue de la comptabilité générale et analytique', 'Saisie des pièces comptables et rapprochements bancaires', 'Déclarations fiscales et sociales'),
+    ['Sage', 'Excel', 'Comptabilité'], ['Arabe : Langue maternelle', 'Français : Courant', 'Anglais : Intermédiaire (un peu)']);
+  const short = check(ask, made);
+  assert.deepEqual([...short.html.matchAll(/<(?:li|span)[^>]*>([^<]*)/g)].map((m) => m[1]),
+    ['[votre tâche principale]', '[une autre tâche]', 'Sage', 'Excel', 'Arabe : [niveau]', 'Français : [niveau]', 'Anglais : Intermédiaire (un peu)']);
+  assert.match(short.text, /^Voici\. Les parties entre \[crochets\]/); // and the person is told
+  assert.deepEqual(check(ask, made, { files: [{ name: 'cv.pdf', mime: 'application/pdf', data: 'QUJD' }] }), { html: made, text: 'Voici.' }); // the facts may be in the file
+  // everything given: nothing changes
+  const full = cv('Comptable, Cabinet Exemple', li('Saisie des factures', 'Déclarations de TVA', 'Paie de 12 salariés'), ['Sage', 'Excel'], ['Arabe : Langue maternelle', 'Français : Courant']);
+  assert.deepEqual(check('Crée le CV de Ann Exemple, comptable au Cabinet Exemple : elle fait la saisie des factures, les déclarations de TVA et la paie de 12 salariés. Elle connaît Sage et Excel, parle arabe (langue maternelle) et français (courant)', full), { html: full, text: 'Voici.' });
+  // another language than the request: the words quoted are the proof, unless they name no task
+  const quoted = cv('Comptable', '<li data-from="أسجل الفواتير">Saisie des factures</li><li data-from="">Bilans annuels</li>', ['[compétence]'], []);
+  assert.deepEqual([...check('اكتب لي CV بالفرنسية: أنا محاسبة، أسجل الفواتير', quoted).html.matchAll(/<li[^>]*>[^<]*/g)].map(String), ['<li>Saisie des factures']);
+  assert.ok(!check(ask, cv('Comptable', '<li data-from="je connais Sage et Excel">Saisie des pièces</li>', ['Sage', 'Excel'], [])).html.includes('Saisie'));
+  // levels: just after the language, or under its name in another language; "C" is a skill as well as a small word
+  const spoken = (ask: string, langs: string[], tags = ['Sage']) => [...check(ask, cv('Comptable', '<li data-from="">[tâche]</li>', tags, langs)).html.matchAll(/<(?:li|span)[^>]*>([^<]*)/g)].map((m) => m[1]).slice(1);
+  assert.deepEqual(spoken('Mon CV : comptable, Sage, C, anglais, niveau B2, espagnol lu et écrit, allemand', ['Anglais : B2', 'Espagnol : lu et écrit', 'Allemand : Courant'], ['C']), ['C', 'Anglais : B2', 'Espagnol : lu et écrit', 'Allemand : [niveau]']);
+  assert.deepEqual(spoken('CV بالفرنسية: أنا محاسبة، أتقن Sage وأتكلم العربية (اللغة الأم) والفرنسية', ['Arabe : Langue maternelle', 'Français : Courant']), ['Sage', 'Arabe : Langue maternelle', 'Français : [niveau]']);
+  // a follow-up: what Lemai said around the first CV proves nothing, what is in it does
+  const first = checkFacts({ kind: 'pdf', text: 'Voici le CV à enregistrer.', pdf: { title: 'CV', html: cv('Comptable', li('Suivi des stocks'), ['Sage'], []) } },
+    [{ role: 'user', text: ask }, { role: 'assistant', text: `Voici le CV : enregistrement, demande.\n[PDF "CV"]\n${cv('Comptable', li('[votre tâche principale]', 'Suivi des stocks'), ['Sage'], [])}` }, { role: 'user', text: 'mon CV sur une page' }]);
+  assert.ok(first.kind === 'pdf' && first.pdf.html.includes('Suivi des stocks'));
+  const again = checkFacts({ kind: 'pdf', text: '', pdf: { title: 'CV', html: cv('Comptable', li('Enregistrement des demandes'), ['Sage'], []) } },
+    [{ role: 'user', text: ask }, { role: 'assistant', text: `Voici le CV : enregistrement, demande.\n[PDF "CV"]\n${cv('Comptable', li('[votre tâche principale]'), ['Sage'], [])}` }, { role: 'user', text: 'mon CV sur une page' }]);
+  assert.ok(again.kind === 'pdf' && !again.pdf.html.includes('Enregistrement') && /^Les parties/.test(again.text));
+  // a translation of that CV stays whole, and so do tasks the person asked for
+  const english = cv('Accountant', li('Stock records'), ['Sage'], ['Arabic: Native']);
+  const translated = checkFacts({ kind: 'pdf', text: 'Here.', pdf: { title: 'CV', html: english } },
+    [{ role: 'user', text: ask }, { role: 'assistant', text: `Voici.\n[PDF "CV"]\n${cv('Comptable', li('Suivi des stocks'), ['Sage'], ['Arabe : Langue maternelle'])}` }, { role: 'user', text: 'traduis-le en anglais' }]);
+  assert.ok(translated.kind === 'pdf' && translated.pdf.html === english);
+  assert.equal(check(`${ask}. Propose des tâches typiques`, made).html, made);
+  assert.notEqual(check(`${ask}. Un modèle moderne et complet, je vais le compléter`, made).html, made); // but a template has blanks
+  const bill = (h1: string, p = '') => check('Fais une facture pour Boulangerie Exemple : des photos à 400 DH, numéro client 77', `<h1>${h1}</h1><p>${p}</p>`).html;
+  for (const [h1, want] of [['Facture', 'Facture [numéro]'], ['Facture n° 2026-001', 'Facture n° [numéro]'], ['Facture F-2026-001', 'Facture [numéro]'], ['Facture Décembre 2026', 'Facture Décembre 2026 [numéro]'], ['Facture n° 77', 'Facture n° 77'], ['Facture [numéro]', 'Facture [numéro]'], ['Facture n° 4', 'Facture n° [numéro]'],
+    ['Facture du 24 décembre 2026', 'Facture du 24 décembre 2026 [numéro]'], ['Facture du 24/12/2026', 'Facture du 24/12/2026 [numéro]'], ['Facture <span style="font-size:14px">F-01</span>', 'Facture <span style="font-size:14px">[numéro]</span>']])
+    assert.equal(bill(h1), `<h1>${want}</h1><p></p>`);
+  assert.equal(bill('Facture', 'N° : 2026-001'), '<h1>Facture</h1><p>N° : [numéro]</p>'); // one blank is enough
+  assert.equal(bill('Facture', '<strong>Numéro de facture :</strong> FAC-2026-001'), '<h1>Facture</h1><p><strong>Numéro de facture :</strong> [numéro]</p>');
+  assert.equal(bill('Boulangerie Exemple', 'Invoice #12, loi n° 77'), '<h1>Boulangerie Exemple</h1><p>Invoice #[number], loi n° 77</p>');
 });
 
 test('Nemotron (Gemini overloaded) reads like Gemini: a guide offer, a tool call to run, or an answer', async () => {

@@ -10,35 +10,36 @@
   .head, .text, .foot { text-wrap: balance; }
   @media (max-width: 480px) { .pad { padding-left: 22px !important; padding-right: 22px !important; } .code { font-size: 32px !important; letter-spacing: 6px !important; } }
   @media (prefers-color-scheme: dark) {
-    .page { background: #070b14 !important; } .card { background: #111a2b !important; }
-    .head { color: #f4f7fb !important; } .text { color: #b9c4d6 !important; } .foot, .foot a { color: #8592a8 !important; } .line { border-color: #24314a !important; }
+    .page { background: #000000 !important; } .card { background: #212121 !important; }
+    .head { color: #cdcdcd !important; } .text { color: #b4b4b4 !important; } .foot, .foot a { color: #9b9b9b !important; } .line { border-color: #414141 !important; }
+    .code { background: #303030 !important; color: #dedede !important; }
   }
 </style>
 </head>
-<body class="page" style="margin:0;padding:0;background:#e9eff6">
+<body class="page" style="margin:0;padding:0;background:#f5f5f5">
 <div style="display:none;max-height:0;overflow:hidden">Voici le code pour choisir un nouveau mot de passe.</div>
-<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e9eff6">
+<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f5f5f5">
 <tr><td align="center" style="padding:28px 12px">
-<table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border-radius:26px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
-  <tr><td bgcolor="#0b1220" align="center" style="background:#0b1220;line-height:0"><a href="https://lemai-app.pages.dev/" style="text-decoration:none"><img src="https://lemai-app.pages.dev/email-header.jpg" width="600" alt="Lemai" style="display:block;width:100%;max-width:600px;height:auto;border:0;color:#9ccbea;font-size:30px;line-height:90px;font-weight:700;text-align:center"></a></td></tr>
-  <tr><td class="pad" align="center" style="padding:36px 44px 0">
-    <h1 class="head" style="margin:0 0 12px;font-size:27px;line-height:1.25;letter-spacing:-.02em;font-weight:700;color:#0b1220">Choisissez un nouveau mot de passe</h1>
-    <p class="text" style="margin:0;font-size:16px;line-height:1.55;color:#4a5568">Tapez ce code dans Lemai, puis choisissez votre nouveau mot de passe.</p>
+<table role="presentation" class="card" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border-radius:20px;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+  <tr><td class="pad" align="center" style="padding:40px 44px 0;line-height:0"><a href="https://lemai-app.pages.dev/" style="text-decoration:none"><img src="https://lemai-app.pages.dev/apple-touch-icon.png" width="64" height="64" alt="Lemai" style="display:inline-block;width:64px;height:64px;border:1px solid #e5e5e5;border-radius:15px;background:#ffffff;color:#0d0d0d;font-size:18px;line-height:64px;font-weight:700;text-align:center"></a></td></tr>
+  <tr><td class="pad" align="center" style="padding:24px 44px 0">
+    <h1 class="head" style="margin:0 0 12px;font-size:27px;line-height:1.25;letter-spacing:-.02em;font-weight:700;color:#0d0d0d">Choisissez un nouveau mot de passe</h1>
+    <p class="text" style="margin:0;font-size:16px;line-height:1.55;color:#5d5d5d">Tapez ce code dans Lemai, puis choisissez votre nouveau mot de passe.</p>
   </td></tr>
   <tr><td class="pad" align="center" style="padding:26px 44px 28px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-      <td class="code" bgcolor="#0b1220" align="center" style="background:#0b1220;background-image:linear-gradient(#22304a,#0b1220);border-radius:20px;padding:26px 4px 26px 12px;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:40px;line-height:1.1;font-weight:700;letter-spacing:9px;color:#9ccbea;white-space:nowrap">{{ .Token }}</td>
+      <td class="code" bgcolor="#f5f5f5" align="center" style="background:#f5f5f5;border-radius:14px;padding:26px 4px 26px 12px;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:40px;line-height:1.1;font-weight:700;letter-spacing:9px;color:#0d0d0d;white-space:nowrap">{{ .Token }}</td>
     </tr></table>
   </td></tr>
   <tr><td class="pad" style="padding:0 44px 30px">
-    <p class="text" dir="rtl" lang="ar" style="margin:0 0 14px;font-size:16px;line-height:1.7;color:#4a5568;text-align:center">اكتب هذا الرمز في <bdi>Lemai</bdi>، ثم اختر كلمة مرور جديدة.</p>
-    <p class="text" lang="en" style="margin:0;font-size:15px;line-height:1.55;color:#4a5568;text-align:center">Type this code in Lemai, then choose your new password.</p>
+    <p class="text" dir="rtl" lang="ar" style="margin:0 0 14px;font-size:16px;line-height:1.7;color:#5d5d5d;text-align:center">اكتب هذا الرمز في <bdi>Lemai</bdi>، ثم اختر كلمة مرور جديدة.</p>
+    <p class="text" lang="en" style="margin:0;font-size:15px;line-height:1.55;color:#5d5d5d;text-align:center">Type this code in Lemai, then choose your new password.</p>
   </td></tr>
   <tr><td class="pad" style="padding:0 44px 32px">
-    <p class="foot line" style="margin:0;padding-top:22px;border-top:1px solid #dfe6ef;font-size:13px;line-height:1.6;color:#667389;text-align:center">Ne partagez ce code avec personne. Si vous n’avez rien demandé, ignorez cet e&#8209;mail : votre mot de passe ne change pas.<br><span lang="en">Never share this code. If you didn’t ask for this, ignore this email: your password stays the same.</span></p>
+    <p class="foot line" style="margin:0;padding-top:22px;border-top:1px solid #e5e5e5;font-size:13px;line-height:1.6;color:#6b6b6b;text-align:center">Ne partagez ce code avec personne. Si vous n’avez rien demandé, ignorez cet e&#8209;mail : votre mot de passe ne change pas.<br><span lang="en">Never share this code. If you didn’t ask for this, ignore this email: your password stays the same.</span></p>
   </td></tr>
 </table>
-<p class="foot" style="margin:20px 0 0;font:13px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#667389;text-align:center"><a href="https://lemai-app.pages.dev/" style="color:#667389;text-decoration:none">Lemai · l’assistant IA marocain</a></p>
+<p class="foot" style="margin:20px 0 0;font:13px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#6b6b6b;text-align:center"><a href="https://lemai-app.pages.dev/" style="color:#6b6b6b;text-decoration:none">Lemai · l’assistant IA marocain</a></p>
 </td></tr>
 </table>
 </body>

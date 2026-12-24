@@ -220,9 +220,9 @@ writeFileSync(`${out}agent.js`, `window.mgAgent = (function () { var exports = {
 copyFileSync(`${root}node_modules/@supabase/supabase-js/dist/umd/supabase.js`, `${out}supabase.js`);
 // The React + MUI screens, bundled by ui/build.mjs (npm run build): the app's main window and the dashboard.
 cpSync(`${root}renderer/ui`, `${out}ui`, { recursive: true, filter: (f) => !/[/\\](ask|bubble|overlay|zones)\.(js|css)$/.test(f) });
-copyFileSync(`${root}ui/atlas.webp`, `${out}ui/fonts/atlas.webp`); // the home page's photo (web/home/site.css)
+copyFileSync(`${root}ui/atlas.webp`, `${out}ui/fonts/atlas.webp`); // the wallpaper of the home page's Mac (web/home/site.css)
 for (const f of ['bridge.js', 'pdf.js']) copyFileSync(`${root}web/${f}`, out + f);
-for (const f of ['apple-touch-icon.png', 'email-header.jpg']) copyFileSync(`${root}web/${f}`, out + f); // the second: supabase/templates
+for (const f of ['apple-touch-icon.png', 'email-header.jpg']) copyFileSync(`${root}web/${f}`, out + f); // the second: emails sent before 24 December 2026 still show it
 for (const f of ['connected.html', 'connected.js', 'pay.js']) copyFileSync(`${root}web/${f}`, out + f); // where Google sends people back // iPhone "Add to Home Screen" ignores SVG icons
 copyFileSync(`${root}build/icon.svg`, `${out}icon.svg`); // the star, as on the app's own icon
 // The checkout page, with Lemai's own Paddle client token (public) when the repository variable is set.

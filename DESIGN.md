@@ -9,7 +9,7 @@ They are built with React and MUI in `ui/`. `ui/build.mjs` bundles them into `re
 
 On 23 December 2026 the owner replaced the mountain photograph, the glass and the blue with a plain look close to ChatGPT's. Their words, in order: more like ChatGPT; inspired by its components, not a copy; no blue and no navy at all; the same dark colours as ChatGPT; dark-mode writing that doesn't glare; "Create account" right under "Sign in"; the buttons animated as before. (The earlier looks are in this file's history.)
 
-Not changed that day, so still the photograph and the blue: the website's home page (`web/home/`), the two emails (`supabase/templates/`) and the documents the AI writes.
+The rest followed on 24 December 2026: the website's home, download and text pages (`web/home/`), the picture shown when a link is shared (`web/home/social.jpg`), the two emails (`supabase/templates/`), and black and grey documents (`PDF_STYLE` in `src/core.ts`). The mountains stay in one place, in black and white: the wallpaper of the Mac on the home page.
 
 **Design read:** a calm, plain assistant for people who aren't computer experts. Dials: **ENERGY 1 / RHYTHM 2 / MOTION 2**.
 - Black, white and greys. Red only for errors and deleting; red and green only for changes in code.
@@ -27,7 +27,7 @@ Not changed that day, so still the photograph and the blue: the website's home p
 | Buttons, fields to type a message and switches are pills; cards 12 px corners, dialogs 14 px, fields 8 px | Soft shapes; the sizes go down with the object. |
 | Cards have a soft shadow in light mode and none in dark | A shadow doesn't show on black; the lighter box does the work. |
 | Lines stay only between rows of a list or a table | Space and boxes tell sections apart. |
-| The logo: a five-pointed star drawn as one line (story below) | A black star on a white rounded tile everywhere (the owner, 20 December 2026): the app icon, website icon, email banner and every in-app logo. The star stands bare only where a tile would be in the way: the Mac menu bar (which recolors it), the rating question, and while it turns. While the AI thinks, the star turns. |
+| The logo: a five-pointed star drawn as one line (story below) | A black star on a white rounded tile everywhere (the owner, 20 December 2026): the app icon, website icon, emails and every in-app logo. The star stands bare only where a tile would be in the way: the Mac menu bar (which recolors it), the rating question, and while it turns. While the AI thinks, the star turns. |
 | The next-click ring and the guide's pointer are black with a white edge, the same in both modes | They sit on other apps, whatever colours those have; the white edge carries them on dark ones. A dangerous step has a red ring. |
 | Windows that float over the desktop use solid surfaces | The desktop would show through. |
 | Field edges at 3:1 or better | So people can find the controls. |

@@ -142,8 +142,8 @@ export const PDF_PARTS = `Design it with care; plain text is never enough.
 // parts that apps since 0.17 already draw. "words" are looked for without accents, in English, French, Arabic and Darija.
 // Told in words to leave out what it wasn't told, the AI still made up tasks, skills and an invoice number (real tries, 23 Dec 2026): in these
 // three models such facts are blanks to copy.
-const BLANKS = "Text in [single brackets] is a blank for the user to fill in. If the user gave that fact, write it there; if not, keep the blank, put in the user's language, and never guess. When blanks remain, say in intro that they are to fill in.";
-const PDF_MODELS: { words: RegExp; html: string; note?: string }[] = [
+const BLANKS = "Text in [single brackets] is a blank for the user to fill in. If the user gave that fact, write it there; if not, keep the blank, put in the user's language, and never guess (unless the user asks you to suggest or invent it). When blanks remain, say in intro that they are to fill in.";
+const PDF_MODELS: { words: RegExp; html: string; note?: string; check?: (html: string, said: string) => string }[] = [
   { words: /\b(?<!lettre de )(presentation|power ?point|pptx?|slides?|slideshow|diapo(s|rama|sitives?)?|expose|soutenance|pitch deck)\b|عرض(?! ثمن)|شرائح|بوربوينت/, html: `<section class="doc-slide doc-cover"><h1>[[Title]]</h1><p>[[What it is about, in one line]]</p><p>[[Speaker]] · [[date]]</p></section>
 <section class="doc-slide"><h2>[[Plan]]</h2><ol class="doc-steps"><li>[[First part]]</li><li>[[Second part]]</li><li>[[Third part]]</li></ol></section>
 <section class="doc-slide"><h2>[[One idea, said as a full statement]]</h2><ul><li>[[A few words]]</li><li>[[A few words]]</li><li>[[A few words]]</li></ul></section>
@@ -168,12 +168,13 @@ const PDF_MODELS: { words: RegExp; html: string; note?: string }[] = [
 <h2>[[Experience]]</h2>
 <h3>[[Job title]], [company]</h3>
 <p>[start year] – [end year] · [[City]]</p>
-<ul><li>[your main task]</li><li>[another task]</li><li>[a result you are proud of]</li></ul>
+<ul><li data-from="[[the user's exact words for this task]]">[your main task]</li><li data-from="">[another task]</li></ul>
 <h2>[[Education]]</h2>
 <h3>[[Diploma]], [school]</h3>
 <p>[[Year]]</p>
 <div class="doc-cols"><div><h2>[[Skills]]</h2><p><span class="doc-tag">[[Skill the user named]]</span> <span class="doc-tag">[another skill]</span></p></div><div><h2>[[Languages]]</h2><ul><li>[[Language]]: [level]</li></ul></div></div>`,
-    note: `${BLANKS} For example, from "I am a cook, 3 years in a hotel, I know pastry", the tasks are <li>[your main task]</li><li>[another task]</li> and the only skill named is pastry.` },
+    note: `${BLANKS} For example, from "I am a cook, 3 years in a hotel, I know pastry", the tasks are <li>[your main task]</li><li>[another task]</li> and the only skill named is pastry. In data-from, copy the user's exact words that name the task, in their language; leave it empty when they named none.`,
+    check: checkCv },
   { words: /\b(invoice|quotation|facture|devis|fatoura|bon de commande)\b|فاتورة|عرض ثمن/, html: `<h1>[[Invoice or quotation]] [number]</h1>
 <p>[[Date]]: [[date]] · [[Payment due]]: [date]</p>
 <div class="doc-cols"><div><p><strong>[[From]]</strong><br>[[Seller]]<br>[address]<br>[tax number, such as the ICE in Morocco]</p></div><div><p><strong>[[To]]</strong><br>[[Customer]]<br>[address]<br>[tax number]</p></div></div>
@@ -183,7 +184,7 @@ const PDF_MODELS: { words: RegExp; html: string; note?: string }[] = [
 <tr><td colspan="3" style="text-align:end">[[Tax and its rate]]</td><td style="text-align:end">[[tax]]</td></tr>
 <tr><td colspan="3" style="text-align:end"><strong>[[Total to pay]]</strong></td><td style="text-align:end"><strong>[[total and currency]]</strong></td></tr></tbody></table>
 <p>[[Payment]]: [how to pay, and to which account]</p>`,
-    note: BLANKS },
+    note: BLANKS, check: checkInvoice },
   { words: /\b(quiz|qcm|exercices?|exercises?|worksheet|exam|examen|test|controle|interro|tamarin|imti7an)\b|تمارين|تمرين|امتحان|اختبار|فرض/, html: `<h1>[[Subject and topic]]</h1>
 <p>[[Name]]: ______________________ · [[Date]]: ______________ · [[Time allowed]]</p>
 <h2>[[Exercise 1: what it practises]]</h2>
@@ -234,19 +235,22 @@ const PDF_MODELS: { words: RegExp; html: string; note?: string }[] = [
 ];
 // "explain this PDF" is about a file they have, not one to make.
 const WANTS_PDF = /\b(?<!\b(?:this|the|that|my|attached|ce|le|mon|du|had) )(pdf|document)\b|\b(print|imprimer|fiche|make|write|draft|create|prepare|generate|need|want|fai[st]|faire|ecri[st]?|ecrire|redige[rz]?|cree[rz]?|genere[rz]?|besoin|veux|donne|turn|convert|transforme[rz]?|(expose|presentation|slides|diaporama) (sur|about|on|3la)|sayeb|saweb|kteb|dir|dirli|bghit|3tini)\b|اكتب|كتب|صاوب|صايب|دير|بغيت|انشئ|اعطني|عطيني|حضر|حول/;
+const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 // The model for the document asked for in the last few messages, the newest first. Slides win ("turn this report into slides"), then the
 // kind named first ("exercises on this course" is a test, "a course for my exam" a course). '' when nobody seems to want a document; in Coding, where "write a test" is
 // code, only when they say PDF.
-export function pdfModel(messages: { role: string; text?: string }[], coding = false): string {
-  const asks = messages.filter((m) => m.role === 'user').slice(-3).reverse().map((m) => (m.text ?? '').slice(0, 2000).toLowerCase().normalize('NFD').replace(/\p{M}/gu, ''));
-  if (!asks.some((a) => (coding ? /\bpdf\b/ : WANTS_PDF).test(a))) return '';
+const asksOf = (messages: { role: string; text?: string }[]) => messages.filter((m) => m.role === 'user').slice(-3).reverse().map((m) => plain((m.text ?? '').slice(0, 2000)));
+function pdfKind(asks: string[]) {
   const slides = PDF_MODELS[0], other = PDF_MODELS[PDF_MODELS.length - 1];
   const kindOf = (ask: string) => {
     if (slides.words.test(ask)) return slides;
     const named = PDF_MODELS.slice(1, -1).map((k) => ({ k, at: ask.search(k.words) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
     return named[0]?.k;
   };
-  const kind = asks.map(kindOf).find(Boolean) ?? (asks.some((a) => other.words.test(a)) ? other : undefined);
+  return asks.map(kindOf).find(Boolean) ?? (asks.some((a) => other.words.test(a)) ? other : undefined);
+}
+export function pdfModel(messages: { role: string; text?: string }[], coding = false): string {
+  const asks = asksOf(messages), kind = asks.some((a) => (coding ? /\bpdf\b/ : WANTS_PDF).test(a)) ? pdfKind(asks) : undefined;
   return !kind ? '' : `
 
 A question or an explanation is still answered in the chat. But if you make a PDF for this request, call ${coding ? 'CreatePDF' : MAKE_PDF.name} (never write the call or the HTML in your answer) and start from this model. Keep its tags and classes, and replace every [[slot]] with real content in the user's language: none may remain. It shows the shape, not the length: repeat, add or drop parts until the document is complete. About people, companies and money, write only what the user told you, in their words (Excel is not advanced Excel), and leave a blank such as [date] for the rest.${kind.note ? `
@@ -427,6 +431,109 @@ export function pdfReply(args: Any, text = ''): ChatReply {
   const title = clean(args?.title, 120), html = tidyPdf(String(args?.html ?? '').slice(0, 100_000));
   if (!title || !html.trim()) return { kind: 'answer', text: text || '…' };
   return { kind: 'pdf', pdf: { title, html }, text: clean(args?.intro, 500) || text.slice(0, 500) };
+}
+
+// Facts about the person come from the person. Told so, and shown blanks to copy, the AI still made up the tasks of a job, skills and
+// language levels when the request was short (3 of 3 real tries, 23 Dec 2026), and an invoice's number or its blank: so the server checks.
+const TO_FILL = {
+  en: { tasks: ['[your main task]', '[another task]'], skill: '[a skill]', level: '[level]', number: '[number]', note: 'The parts in [brackets] are for you to fill in: your request did not say.' },
+  fr: { tasks: ['[votre tâche principale]', '[une autre tâche]'], skill: '[une compétence]', level: '[niveau]', number: '[numéro]', note: 'Les parties entre [crochets] sont à compléter : la demande ne les précisait pas.' },
+  ar: { tasks: ['[مهمتك الرئيسية]', '[مهمة أخرى]'], skill: '[مهارة]', level: '[المستوى]', number: '[الرقم]', note: 'الأجزاء بين [قوسين] عليك ملؤها، لأن الطلب لم يذكرها.' },
+};
+const text = (html: string) => html.replace(/<[^<>]*>/g, '\n');
+const toFill = (s: string) => {
+  const t = text(s), count = (letters: RegExp) => t.match(letters)?.length ?? 0;
+  return TO_FILL[3 * count(/[\u0600-\u06ff]/g) > count(/[a-z]/gi) ? 'ar' : /\b(et|des|du|les|je|mon|une|pour|votre|ton|voici|facture|devis|langues|formation)\b/i.test(t) ? 'fr' : 'en'];
+};
+const words = (s: string) => plain(text(s)).replace(/&\w+;|&#\d+;/g, ' ').match(/[\p{L}\p{N}+#]+/gu) ?? [];
+const stem = (w: string) => w.replace(/^[وفبلك]?(?:ال|لل)(?=..)/, '').replace(/[sx]$/, '').slice(0, 5);
+// Words that prove nothing: small words, and those of the request itself ("prépare mon CV" is not a job of preparing accounts).
+const EMPTY = new Set(`a an the of in to at my i am is it on as we by no or and for with from this that he she his her has have was were been be do does did you your our
+  de la le les du des en et un une au aux je tu il elle ma mon mes sa son ses ou que qui pour par sur dans avec chez est suis ai as nous vous votre leur ce cette plus tres d l j n s c m t qu
+  ana o w f b dyal dial men ila li had hada wahed من في على الى عن مع هو هي انا هذا هذه لي كان او ثم
+  cv curriculum resume fais fait faire make write create creer cree ecris ecrire redige prepare generate genere build give donne donner help aide need want besoin veux voudrais bghit dirli sayeb saweb اكتب دير بغيت
+  professional professionnel modern moderne simple beau bien good nice pdf experience ans annee year month mois depuis since travail travaille work working job poste connais connait maitrise sais sait parle know knows speak speaks سنة سنوات خبرة عمل اعمل`.split(/\s+/).map((w) => stem(plain(w))));
+const stems = (s: string) => new Set(words(s).map(stem).filter((w) => !/^\d+$/.test(w) && !EMPTY.has(w)));
+
+// A language under its names in French, English, Arabic and Darija.
+const TONGUES = [/^(arab|3arb|عرب)/, /^(fran|fren|فرنس)/, /^(angl|engl|ngli|انجل|انكل)/, /^(espa|span|sban|اسبا)/, /^(alle|germ|alma|المان)/, /^(amaz|berb|tama|امازيغ|تمازي)/, /^(dari|دارج)/];
+const tongue = (w: string) => TONGUES.findIndex((t) => t.test(w)) + 1;
+
+// A CV's tasks and skills stay when the person's words name them, or when data-from quotes those words (a CV in another language than the
+// request); language levels, when they were said beside the language. Blanks take the place of a list with nothing left.
+// shortcut: works on word beginnings, so a task said in quite other words becomes a blank; have the AI check it if people complain.
+function checkCv(html: string, said: string): string {
+  const fill = toFill(html), given = html.replace(/\[[^\[\]]*\]/g, ' ');
+  if (!html.includes('data-from="') && toFill(said) !== fill) return html; // in another language, and nothing quoted: no way to tell
+  const known = stems(said.replace(/(?<!\p{L})(dans|chez|in|at) (une?|an?|the) \p{L}+/giu, ' ')), exact = new Set(words(said)); // "in a hotel" is where, not what
+  const titles = stems([...given.matchAll(/<h[13][^>]*>[\s\S]*?<\/h[13]>|<div class="doc-hero">[\s\S]*?<\/div>/g)].join('\n').replace(/\p{L}+\s*:/gu, ' ')); // "comptable" does not back "comptabilité générale"
+  const squash = (s: string) => plain(s).replace(/\s+/g, ' ').trim(), all = squash(said), rest = stems(given.replace(/<li\b[^>]*data-from=[\s\S]*?<\/li>/g, ''));
+  const backed = (tag: string, item: string) => {
+    const quote = squash(tag.match(/data-from="([^"]*)"/)?.[1] ?? '');
+    return [...stems(item)].some((w) => known.has(w) && !titles.has(w)) || (!!quote && all.includes(quote) && [...stems(quote)].some((w) => known.has(w) && !rest.has(w)));
+  };
+  const isBlank = (item: string) => /^\s*\[/.test(text(item));
+  // what is left of a list's items; the blanks when nothing is
+  const sift = (list: string, each: RegExp, ok: (tag: string, item: string) => boolean, blanks: string[]) => {
+    const items = [...list.matchAll(each)], kept = items.filter((m) => isBlank(m[2]) || ok(m[1], m[2]));
+    if (kept.length === items.length) return list;
+    const start = items[0].index, last = items[items.length - 1], end = last.index + last[0].length;
+    return list.slice(0, start) + (kept.length ? kept.map((m) => m[0]) : blanks.map((b) => items[0][1] + b + items[0][3])).join(' ') + list.slice(end);
+  };
+  const LI = /(<li\b[^>]*>)([\s\S]*?)(<\/li>)/g, TAG = /(<span\b[^>]*doc-tag[^>]*>)([\s\S]*?)(<\/span>)/g, LIST = /<(ul|ol)\b[^>]*>(?:(?!<[uo]l\b)[\s\S])*?<\/\1>/g;
+  const LEVEL = /natif|native|matern|mother|coura|fluen|bilin|interm|moyen|debut|begin|basi|notion|avanc|advan|profes|scolai|\b[abc][12]\b|un peu|a little|\bbien\b|\bgood\b|\bwell\b|chwi|مزيان|شوي|جيد|متوسط|ممتاز|الام|بطلاق|مبتد/;
+  // what was said, a few words at a time: which languages each piece names, and whether it tells a level
+  const spoken = [...new Set(plain(text(said)).split(/[,;.\n،؛]|\b(?:et|and|o|w)\b| و/))].map((s) => { const w = stems(s); return { w, level: LEVEL.test(s), tongues: [...w].map(tongue).filter(Boolean) }; });
+  let languages = 0;
+  const level = (whole: string, tag: string, item: string, close: string) => {
+    const [, name, value] = item.replace(/<[^<>]*>/g, '').match(/^\s*([^:(–—-]+?)\s*[:(–—-]\s*(\S[\s\S]*)$/) ?? [];
+    if (!name || value.startsWith('[') || ++languages > 30) return whole; // 30: nobody speaks more, and a long text stays quick to check
+    const first = [...stems(name)][0] ?? '', which = tongue(first), theirs = [...stems(value)];
+    const about = (x?: typeof spoken[number]) => !!x && (x.w.has(first) || x.tongues.includes(which));
+    const near = spoken.filter((x, i) => about(x) || (!x.tongues.length && about(spoken[i - 1]))); // "anglais, niveau B2"
+    return (near.length ? near : spoken).some((x) => x.level || theirs.some((w) => x.w.has(w))) ? whole : `${tag}${name}${fill === TO_FILL.fr ? ' : ' : ': '}${fill.level}${close}`;
+  };
+  return html.split(/(?=<h2\b)/).map((part) => {
+    const about = plain(part.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/)?.[1] ?? '');
+    const skill = (tag: string, item: string) => backed(tag, item) || words(item).some((w, _, ws) => exact.has(w) && (ws.length === 1 || !EMPTY.has(stem(w))));
+    if (/exper|parcours|work|emploi|stage|خبر|تجرب|مهني/.test(about)) return part.replace(LIST, (list) => sift(list, LI, backed, fill.tasks));
+    if (/compet|skill|atout|savoir|aptitud|qualit|مهار|كفاء/.test(about)) return sift(part.replace(LIST, (list) => sift(list, LI, skill, [fill.skill])), TAG, skill, [fill.skill]);
+    return /langu|لغ/.test(about) ? part.replace(LI, level).replace(TAG, level) : part;
+  }).join('');
+}
+
+// An invoice's number is the seller's next one, which only they know: one the user didn't give, or none at all, becomes a blank.
+const BILL = '(?:facture|devis|invoice|quotation|quote|فاتورة|الفاتورة|عرض ثمن)';
+const NUMBER_IS = `(?:n[°º]|num[ée]ro|number|\\bno\\b\\.?|رقم|${BILL}\\s*#)(?:\\s+(?:de\\s+(?:la\\s+)?|of\\s+)?${BILL})?(?:\\s|:|</?(?:strong|b)>)*`; // "Numéro de facture : "
+const TAG_OR_DATE = /(<[^<>]*>|(?<![\w/-])(?:(?:19|20)\d\d(?:-\d\d-\d\d)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{1,2}(?:er|st|nd|rd|th)?\s+\p{L}{3,}\.?\s+(?:19|20)\d\d)(?![\w/-]))/u;
+function checkInvoice(html: string, said: string): string {
+  if (!new RegExp(BILL, 'i').test(text(html).slice(0, 400))) return html;
+  const digits = (n: string) => plain(n).replace(/^\D+/, ''), told = new Set(plain(said).split(/[^\p{L}\p{N}/-]+/u).map(digits));
+  const { number } = toFill(html), orBlank = (n: string) => told.has(digits(n)) ? n : number;
+  const checked = html.replace(new RegExp(`(${NUMBER_IS})([a-z]{0,8}[-/]?\\d[\\w/-]*)`, 'giu'), (_, label, n) => label + orBlank(n));
+  return checked.replace(/(<h1\b[^>]*>)([\s\S]*?)(<\/h1>)/, (whole, open, title, close) => {
+    if (!new RegExp(BILL, 'i').test(title)) return whole;
+    const parts = title.split(TAG_OR_DATE).map((x: string, i: number) => i % 2 ? x : x.replace(/(?<![\w/-])[a-z]{0,4}[-/]?\d[\w/-]*/gi, orBlank));
+    const numbered = parts.some((x: string, i: number) => i % 2 === 0 && /[[\d]/.test(x)) || new RegExp(`${NUMBER_IS}[[\\d]`, 'iu').test(checked);
+    return open + (numbered ? parts.join('') : `${parts.join('').trimEnd()} ${number}`) + close;
+  });
+}
+
+// Someone who asks for an example, or for ideas, wants what they didn't say. (A template is made of blanks.)
+const MAKE_UP = /\b(invente[rz]?|invent|imagine[rz]?|(?<!\b(?:je|il|elle|on|qui) )propose[rz]?|suggere[rz]?|suggest|make up|typical|typiques?|sample|fake|fictifs?|fictives?|an? example|un exemple|des exemples|exemples? de|remplis|(?<!\b(?:to|ll|will|can) )fill in)\b|اقترح|اخترع|مثال|(?<![\u0600-\u06ff])املا/;
+const EARLIER_PDF = /^[\s\S]*?\n\[PDF "[^\n]*"\]\n/; // apiWindow in src/core.ts: the intro, the title, then the document
+// said: what the AI read besides the messages (the person's profile, their skills, its searches). No check with a file or a picture, where
+// the facts may be, nor on a translation of a document that was checked when it was made.
+export function checkFacts(reply: ChatReply, messages: ChatMessage[], said = ''): ChatReply {
+  if (reply.kind !== 'pdf') return reply;
+  const asks = asksOf(messages), before = reply.pdf.html;
+  const facts = [...messages.map((m) => m.role === 'user' ? m.text : m.text.replace(EARLIER_PDF, '').replace(/\[[^\[\]]*\]/g, ' ')), said].join('\n');
+  const free = messages.some((m) => m.files?.length || m.image) || asks.some((a) => MAKE_UP.test(a))
+    || (messages.some((m) => m.role === 'assistant' && EARLIER_PDF.test(m.text)) && toFill(facts) !== toFill(before));
+  const after = (free ? undefined : pdfKind([plain(reply.pdf.title), ...asks])?.check)?.(before, facts) ?? before;
+  const blanks = (s: string) => s.match(/\[[^\[\]]+\]/g)?.length ?? 0;
+  const tell = blanks(after) > blanks(before) && !/crochet|bracket|à compléter|to fill|fill in|قوس|معقوف/i.test(reply.text);
+  return { ...reply, text: tell ? `${reply.text} ${toFill(`${messages[messages.length - 1].text} ${reply.text}`).note}`.trim() : reply.text, pdf: { ...reply.pdf, html: after.replace(/ data-from=(?:"[^"]*"|'[^']*')/g, '') } };
 }
 
 // Apps before 0.15 have no PDF card (they would show only the intro): they get the document as text in the answer.

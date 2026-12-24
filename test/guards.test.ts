@@ -1,8 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const fn = (name: string) => readFileSync(new URL(`../supabase/functions/${name}/index.ts`, import.meta.url), 'utf8');
+
+// esbuild (server.ts) keeps one of two imports of the same name and says nothing; the real server would not start.
+test("the server functions' main files: no name used twice, none missing", () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const files = readdirSync(`${root}supabase/functions`).map((n) => `supabase/functions/${n}/index.ts`).filter((f) => existsSync(root + f));
+  const { stdout } = spawnSync(process.execPath, ['node_modules/typescript/bin/tsc', '--noEmit', '--target', 'es2024', '--lib', 'es2024,dom,dom.iterable', '--module', 'esnext',
+    '--moduleResolution', 'bundler', '--allowImportingTsExtensions', '--skipLibCheck', ...files], { cwd: root, encoding: 'utf8' });
+  assert.match(stdout, /Cannot find name 'Deno'/); // it ran, and Deno's own names are the only unknown ones
+  assert.deepEqual(stdout.split('\n').filter((l) => /error TS(2300|2304|2305|2339|2451|2552|2554)\b/.test(l) && !l.includes("'Deno'")), []);
+});
 
 // A failed profile read looked like "no subscription": deleting the account then left the card being charged,
 // and billing offered a subscriber a second checkout instead of the portal.

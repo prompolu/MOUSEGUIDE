@@ -7,7 +7,7 @@ import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoi
 import { DEV_TOOLS, GEMINI_SYSTEM, GUIDE_MODELS, RULES } from './prompts.ts';
 import { withCors } from '../_shared/cors.ts';
 import { json, secret } from '../_shared/http.ts';
-import { aboutUser, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, checkChat, CLAUDE_MAKE_PDF, CLAUDE_OFFER_GUIDE, forApp, geminiChatRequest, howto, pdfModel, pdfReply, openaiChatTools, replyLanguage, Skill, tidyPdf, WEB_SEARCH } from './chat.ts';
+import { aboutUser, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, checkChat, checkFacts, CLAUDE_MAKE_PDF, CLAUDE_OFFER_GUIDE, forApp, geminiChatRequest, howto, pdfModel, pdfReply, openaiChatTools, replyLanguage, Skill, tidyPdf, WEB_SEARCH } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
 import { callCoding, codingMessages, CODING_MODEL, CODING_SYSTEM, CodingBusy, codingCost, FastProvider, NEMOTRON_FAST_MODEL, NEMOTRON_MODEL, NEMOTRON_URL, post, postCoding, postFast, textOnly } from './nvidia.ts';
 import { Ask, codingSkills } from './skills.ts';
@@ -174,10 +174,12 @@ function chatTools(key: string | null, token: string | null, spent: { tokens: nu
 // then answered by the FAST providers (Qwen 4 and Nemotron Super on NVIDIA's free credits, Groq, Lightning, then OpenRouter's free models), with the same tools; never
 // DeepSeek, which is paid.
 const FALLBACK_ROUNDS = 3;
+// What the tools answered, as plain words: facts a document may use (checkFacts).
+const asText = (x: unknown): string => typeof x === 'string' ? `${x}\n` : x && typeof x === 'object' ? Object.values(x).map(asText).join('') : '';
 const fallbackEstimate = (messages: ChatMessage[], skills: Skill[], about: string) =>
   FALLBACK_ROUNDS * codingEstimate(CHAT_SYSTEM(RULES, skills, true, 'UTC', true) + about + JSON.stringify(messages)) + MAX_CHAT_SEARCHES * SEARCH_ESTIMATE;
 async function fallbackChat(messages: ChatMessage[], skills: Skill[], userId: string, tz: string, about: string, deadline: number) {
-  const spent = { tokens: 0, cost: 0 };
+  const spent = { tokens: 0, cost: 0, found: '' };
   const token = await googleToken(userId);
   const run = chatTools(null, token, spent); // Gemini's search is as overloaded as its chat
   // deno-lint-ignore no-explicit-any
@@ -192,6 +194,7 @@ async function fallbackChat(messages: ChatMessage[], skills: Skill[], userId: st
     // Every tool call gets an answer (the API wants one per call); the known ones are run, at most 4 a round.
     const calls = reply.candidates[0].content.parts.slice(1).map((p) => p.functionCall);
     const results = await Promise.all(calls.map((c, i) => i < 4 && step.calls.some((s) => s.name === c.name) ? run(c) : { error: 'Not run: call it again in the next step.' }));
+    spent.found += asText(results);
     const m = data.choices[0].message;
     msgs.push({ role: 'assistant', content: m.content ?? '', tool_calls: m.tool_calls }, ...m.tool_calls.map((c: { id: string }, i: number) => ({ role: 'tool', tool_call_id: c.id, content: JSON.stringify(results[i]) })));
   }
@@ -216,7 +219,7 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
     const key = ownKey ?? GEMINI_KEY!;
     const token = await googleToken(userId);
     const req = geminiChatRequest(messages, CHAT_SYSTEM(RULES, skills, !!token, tz, true) + about + replyLanguage(messages), !!token, true);
-    const spent = { tokens: 0, cost: 0 };
+    const spent = { tokens: 0, cost: 0, found: '' };
     const run = chatTools(key, token, spent);
     // The AI may look things up (the web, calendar) a few times before answering; the server runs those itself.
     for (let round = 0; round < 5; round++) {
@@ -226,6 +229,7 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
       const step = chatStep(data);
       if ('reply' in step) return { reply: step.reply, ...spent };
       const results = await Promise.all(step.calls.map(async (c) => ({ functionResponse: { name: c.name, response: await run(c) } })));
+      spent.found += asText(results.map((r) => r.functionResponse.response));
       req.contents.push(step.content, { role: 'user', parts: results });
     }
     return { reply: { kind: 'answer' as const, text: '' }, ...spent };
@@ -253,11 +257,11 @@ async function chatReply(messages: ChatMessage[], ownKey: string | null, skills:
   });
   tokens = claudeTokens(msg.usage);
   cost = claudeCost(msg.usage);
-  if (msg.stop_reason === 'refusal') return { reply: { kind: 'answer' as const, text: '' }, tokens, cost };
+  if (msg.stop_reason === 'refusal') return { reply: { kind: 'answer' as const, text: '' }, tokens, cost, found: '' };
   const use = msg.content.find((b) => b.type === 'tool_use' && (b.name === 'offer_guide' || b.name === 'make_pdf'));
   const text = msg.content.filter((b) => b.type === 'text').map((b) => (b as Anthropic.TextBlock).text).join('').trim();
   const reply = use?.type !== 'tool_use' ? { kind: 'answer' as const, text } : use.name === 'make_pdf' ? pdfReply(use.input, text) : howto(use.input, text);
-  return { reply, tokens, cost };
+  return { reply, tokens, cost, found: '' };
 }
 
 // deno-lint-ignore no-explicit-any
@@ -485,10 +489,11 @@ Deno.serve(withCors(async (req) => {
         try { out = await fallbackChat(body.messages, body.skills ?? [], user.id, body.tz ?? 'UTC', about, deadline); }
         catch (e2) { await settle(fid, failedCost(e2, fest)); throw e2; }
         await settle(fid, out.cost, out.tokens);
-        out = { reply: out.reply, cost: 0, tokens: 0 };
+        out = { ...out, cost: 0, tokens: 0 };
       }
       await settle(id, out.cost, out.tokens);
-      return json({ reply: forApp(out.reply, body.pdf === true) });
+      const said = [profile?.about, out.found, ...(body.skills ?? []).map((k: Skill) => k.instructions)].join('\n');
+      return json({ reply: forApp(checkFacts(out.reply, body.messages, said), body.pdf === true) });
     } catch (e) {
       await settle(id, failedCost(e, estimate), 0, true);
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);

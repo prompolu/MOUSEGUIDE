@@ -321,6 +321,20 @@ test('guide, chat tools: web search with its fallback, and Google when connected
   assert.ok(told.includes('Dentist'), told);
 });
 
+test('guide, chat: a CV says only what the person said, or what the AI found for it', async () => {
+  const { call } = await start('guide');
+  const html = '<h1>Ann Exemple</h1><h2>Expérience</h2><h3>Comptable</h3><ul><li data-from="">Saisie des factures</li><li data-from="">Audit annuel</li></ul>';
+  let found = '';
+  outside.net = (_u, init) => JSON.parse(init.body).tools?.[0]?.google_search ? gemini({ text: found })
+    : gemini(found && !init.body.includes('functionResponse') ? fn('web_search', { query: 'Ann Exemple' }) : fn('make_pdf', { title: 'CV', html, intro: 'Voici.' }));
+  const cv = async () => (await call(ask('Fais mon CV : je suis comptable', { pdf: true }), 'alice')).json.reply;
+  const short = await cv();
+  assert.match(short.pdf.html, /<ul><li>\[votre tâche principale\]<\/li> <li>\[une autre tâche\]<\/li><\/ul>/);
+  assert.match(short.text, /^Voici\. Les parties entre \[crochets\]/);
+  found = 'Ann Exemple fait la saisie des factures';
+  assert.match((await cv()).pdf.html, /<ul><li>Saisie des factures<\/li><\/ul>/);
+});
+
 test('guide, chat when Gemini is down: another provider answers, and both calls are settled', async () => {
   const { pg, call } = await start('guide', { NVIDIA_API_KEY: 'n', GROQ_API_KEY: 'g', OPENROUTER_API_KEY: 'o' });
   let round = 0;

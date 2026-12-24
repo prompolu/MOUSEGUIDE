@@ -25,7 +25,7 @@ for (const el of document.querySelectorAll('[data-star]')) {
   }
 }
 
-// The top bar is clear over the picture and frosted once the page moves under it.
+// The home page's top bar is clear at the top and frosted once the page moves under it.
 const nav = document.querySelector('.nav');
 if (document.querySelector('.hero')) {
   const paint = () => nav.classList.toggle('top', scrollY < 24);
