@@ -147,6 +147,12 @@ test('a CV says only what the person said, and an invoice leaves its number to t
   const quoted = cv('Comptable', '<li data-from="أسجل الفواتير">Saisie des factures</li><li data-from="">Bilans annuels</li>', ['[compétence]'], []);
   assert.deepEqual([...check('اكتب لي CV بالفرنسية: أنا محاسبة، أسجل الفواتير', quoted).html.matchAll(/<li[^>]*>[^<]*/g)].map(String), ['<li>Saisie des factures']);
   assert.ok(!check(ask, cv('Comptable', '<li data-from="je connais Sage et Excel">Saisie des pièces</li>', ['Sage', 'Excel'], [])).html.includes('Saisie'));
+  // seen live on 24 Dec 2026: the made-up task went, and the list was left with "[Autre tâche]" alone
+  assert.match(check(ask, cv('Comptable', li('Tenue des comptes', '[Autre tâche]'), ['Sage'], [])).html, /<li>\[votre tâche principale\]<\/li> <li>\[une autre tâche\]<\/li><\/ul>/);
+  // a document of gaps, or of tags left open, stays quick to check: 3,000 spaces took 4 s until 24 Dec 2026
+  const start = Date.now();
+  for (const slow of [' '.repeat(3000), 'a' + '\n'.repeat(3000), '\u00a0 '.repeat(1500), '<span doc-tag '.repeat(400), '<li '.repeat(900)]) check(ask, cv('Comptable', li('Saisie'), ['Sage'], [slow]));
+  assert.ok(Date.now() - start < 1500, `${Date.now() - start} ms`);
   // levels: just after the language, or under its name in another language; "C" is a skill as well as a small word
   const spoken = (ask: string, langs: string[], tags = ['Sage']) => [...check(ask, cv('Comptable', '<li data-from="">[tâche]</li>', tags, langs)).html.matchAll(/<(?:li|span)[^>]*>([^<]*)/g)].map((m) => m[1]).slice(1);
   assert.deepEqual(spoken('Mon CV : comptable, Sage, C, anglais, niveau B2, espagnol lu et écrit, allemand', ['Anglais : B2', 'Espagnol : lu et écrit', 'Allemand : Courant'], ['C']), ['C', 'Anglais : B2', 'Espagnol : lu et écrit', 'Allemand : [niveau]']);

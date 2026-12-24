@@ -462,31 +462,32 @@ const tongue = (w: string) => TONGUES.findIndex((t) => t.test(w)) + 1;
 // A CV's tasks and skills stay when the person's words name them, or when data-from quotes those words (a CV in another language than the
 // request); language levels, when they were said beside the language. Blanks take the place of a list with nothing left.
 // shortcut: works on word beginnings, so a task said in quite other words becomes a blank; have the AI check it if people complain.
+// Its patterns stop at the next tag, and gaps are closed before the slow one: a hostile document would otherwise block the server.
 function checkCv(html: string, said: string): string {
   const fill = toFill(html), given = html.replace(/\[[^\[\]]*\]/g, ' ');
   if (!html.includes('data-from="') && toFill(said) !== fill) return html; // in another language, and nothing quoted: no way to tell
   const known = stems(said.replace(/(?<!\p{L})(dans|chez|in|at) (une?|an?|the) \p{L}+/giu, ' ')), exact = new Set(words(said)); // "in a hotel" is where, not what
-  const titles = stems([...given.matchAll(/<h[13][^>]*>[\s\S]*?<\/h[13]>|<div class="doc-hero">[\s\S]*?<\/div>/g)].join('\n').replace(/\p{L}+\s*:/gu, ' ')); // "comptable" does not back "comptabilité générale"
-  const squash = (s: string) => plain(s).replace(/\s+/g, ' ').trim(), all = squash(said), rest = stems(given.replace(/<li\b[^>]*data-from=[\s\S]*?<\/li>/g, ''));
+  const titles = stems([...given.matchAll(/<h[13][^<>]*>[\s\S]*?<\/h[13]>|<div class="doc-hero">[\s\S]*?<\/div>/g)].join('\n').replace(/\p{L}+\s*:/gu, ' ')); // "comptable" does not back "comptabilité générale"
+  const squash = (s: string) => plain(s).replace(/\s+/g, ' ').trim(), all = squash(said), rest = stems(given.replace(/<li\b[^<>]*data-from=[\s\S]*?<\/li>/g, ''));
   const backed = (tag: string, item: string) => {
     const quote = squash(tag.match(/data-from="([^"]*)"/)?.[1] ?? '');
     return [...stems(item)].some((w) => known.has(w) && !titles.has(w)) || (!!quote && all.includes(quote) && [...stems(quote)].some((w) => known.has(w) && !rest.has(w)));
   };
   const isBlank = (item: string) => /^\s*\[/.test(text(item));
-  // what is left of a list's items; the blanks when nothing is
+  // what is left of a list's items; the blanks when nothing real is (a lone "[another task]" looks like a mistake)
   const sift = (list: string, each: RegExp, ok: (tag: string, item: string) => boolean, blanks: string[]) => {
     const items = [...list.matchAll(each)], kept = items.filter((m) => isBlank(m[2]) || ok(m[1], m[2]));
     if (kept.length === items.length) return list;
     const start = items[0].index, last = items[items.length - 1], end = last.index + last[0].length;
-    return list.slice(0, start) + (kept.length ? kept.map((m) => m[0]) : blanks.map((b) => items[0][1] + b + items[0][3])).join(' ') + list.slice(end);
+    return list.slice(0, start) + (kept.some((m) => !isBlank(m[2])) ? kept.map((m) => m[0]) : blanks.map((b) => items[0][1] + b + items[0][3])).join(' ') + list.slice(end);
   };
-  const LI = /(<li\b[^>]*>)([\s\S]*?)(<\/li>)/g, TAG = /(<span\b[^>]*doc-tag[^>]*>)([\s\S]*?)(<\/span>)/g, LIST = /<(ul|ol)\b[^>]*>(?:(?!<[uo]l\b)[\s\S])*?<\/\1>/g;
+  const LI = /(<li\b[^<>]*>)([\s\S]*?)(<\/li>)/g, TAG = /(<span\b(?=[^<>]*doc-tag)[^<>]*>)([\s\S]*?)(<\/span>)/g, LIST = /<(ul|ol)\b[^<>]*>(?:(?!<[uo]l\b)[\s\S])*?<\/\1>/g;
   const LEVEL = /natif|native|matern|mother|coura|fluen|bilin|interm|moyen|debut|begin|basi|notion|avanc|advan|profes|scolai|\b[abc][12]\b|un peu|a little|\bbien\b|\bgood\b|\bwell\b|chwi|مزيان|شوي|جيد|متوسط|ممتاز|الام|بطلاق|مبتد/;
   // what was said, a few words at a time: which languages each piece names, and whether it tells a level
   const spoken = [...new Set(plain(text(said)).split(/[,;.\n،؛]|\b(?:et|and|o|w)\b| و/))].map((s) => { const w = stems(s); return { w, level: LEVEL.test(s), tongues: [...w].map(tongue).filter(Boolean) }; });
   let languages = 0;
   const level = (whole: string, tag: string, item: string, close: string) => {
-    const [, name, value] = item.replace(/<[^<>]*>/g, '').match(/^\s*([^:(–—-]+?)\s*[:(–—-]\s*(\S[\s\S]*)$/) ?? [];
+    const [, name, value] = item.replace(/<[^<>]*>/g, '').replace(/\s+/g, ' ').match(/^ ?([^:(–—-]+?) ?[:(–—-] ?(\S.*)$/) ?? [];
     if (!name || value.startsWith('[') || ++languages > 30) return whole; // 30: nobody speaks more, and a long text stays quick to check
     const first = [...stems(name)][0] ?? '', which = tongue(first), theirs = [...stems(value)];
     const about = (x?: typeof spoken[number]) => !!x && (x.w.has(first) || x.tongues.includes(which));
@@ -494,7 +495,7 @@ function checkCv(html: string, said: string): string {
     return (near.length ? near : spoken).some((x) => x.level || theirs.some((w) => x.w.has(w))) ? whole : `${tag}${name}${fill === TO_FILL.fr ? ' : ' : ': '}${fill.level}${close}`;
   };
   return html.split(/(?=<h2\b)/).map((part) => {
-    const about = plain(part.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/)?.[1] ?? '');
+    const about = plain(part.match(/<h2\b[^<>]*>([\s\S]*?)<\/h2>/)?.[1] ?? '');
     const skill = (tag: string, item: string) => backed(tag, item) || words(item).some((w, _, ws) => exact.has(w) && (ws.length === 1 || !EMPTY.has(stem(w))));
     if (/exper|parcours|work|emploi|stage|خبر|تجرب|مهني/.test(about)) return part.replace(LIST, (list) => sift(list, LI, backed, fill.tasks));
     if (/compet|skill|atout|savoir|aptitud|qualit|مهار|كفاء/.test(about)) return sift(part.replace(LIST, (list) => sift(list, LI, skill, [fill.skill])), TAG, skill, [fill.skill]);
@@ -511,7 +512,7 @@ function checkInvoice(html: string, said: string): string {
   const digits = (n: string) => plain(n).replace(/^\D+/, ''), told = new Set(plain(said).split(/[^\p{L}\p{N}/-]+/u).map(digits));
   const { number } = toFill(html), orBlank = (n: string) => told.has(digits(n)) ? n : number;
   const checked = html.replace(new RegExp(`(${NUMBER_IS})([a-z]{0,8}[-/]?\\d[\\w/-]*)`, 'giu'), (_, label, n) => label + orBlank(n));
-  return checked.replace(/(<h1\b[^>]*>)([\s\S]*?)(<\/h1>)/, (whole, open, title, close) => {
+  return checked.replace(/(<h1\b[^<>]*>)([\s\S]*?)(<\/h1>)/, (whole, open, title, close) => {
     if (!new RegExp(BILL, 'i').test(title)) return whole;
     const parts = title.split(TAG_OR_DATE).map((x: string, i: number) => i % 2 ? x : x.replace(/(?<![\w/-])[a-z]{0,4}[-/]?\d[\w/-]*/gi, orBlank));
     const numbered = parts.some((x: string, i: number) => i % 2 === 0 && /[[\d]/.test(x)) || new RegExp(`${NUMBER_IS}[[\\d]`, 'iu').test(checked);
