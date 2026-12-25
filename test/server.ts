@@ -75,7 +75,7 @@ export function admin(pg: PGlite, users: Record<string, { id: string; email?: st
       const r: Any = await run(fn, `select public.${fn}(${Object.keys(args).map((k, i) => `${k} => $${i + 1}`)}) as v`, Object.values(args));
       return { ...r, data: r.data?.[0]?.v ?? null };
     },
-    storage: { from: () => ({ remove: async (p: string[]) => { for (const x of p) files.delete(x); return {}; }, upload: async (p: string) => { files.add(p); return { error: null }; } }) },
+    storage: { from: () => ({ list: async (dir: string) => (fail.has('storage') ? { data: null, error: { message: 'storage failed' } } : { data: [...files].filter((f) => f.startsWith(`${dir}/`)).map((f) => ({ name: f.slice(dir.length + 1) })), error: null }), remove: async (p: string[]) => { for (const x of p) files.delete(x); return { error: null }; }, upload: async (p: string) => { files.add(p); return { error: null }; } }) },
     auth: {
       getUser: async (t: string) => ({ data: { user: users[t] ?? null } }),
       getClaims: async (t: string) => ({ data: users[t] ? { claims: { sub: users[t].id, aal: users[t].aal ?? 'aal1' } } : null }),

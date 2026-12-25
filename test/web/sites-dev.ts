@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url)), cfg = JSON.parse
 const HERE = 'http://localhost:4010', SITES = 'http://localhost:4011', LIVE = 'https://lemai-site.pages.dev';
 const pg = await db(), users: Record<string, Any> = {}, photos = new Map<string, Uint8Array>();
 const client: Any = admin(pg, users);
-client.storage = { from: () => ({ upload: async (p: string, b: Uint8Array) => { photos.set(p, b); return { error: null }; }, remove: async (ps: string[]) => { ps.forEach((p) => photos.delete(p)); return {}; } }) };
+client.storage = { from: () => ({ upload: async (p: string, b: Uint8Array) => { photos.set(p, b); return { error: null }; }, list: async (dir: string) => ({ data: [...photos.keys()].filter((p) => p.startsWith(`${dir}/`)).map((p) => ({ name: p.slice(dir.length + 1) })), error: null }), remove: async (ps: string[]) => { ps.forEach((p) => photos.delete(p)); return {}; } }) };
 
 const KNOWN: [RegExp, Any][] = [
   [/caf[eé]/i, { name: 'Café Nour', lang: 'fr', look: 'cafe', art: 'coffee', tag: 'Votre café à Agdal', about: null, city: 'Agdal, Rabat', hours: 'De 7h à 22h', items: [{ n: 'Msemen', p: 8 }, { n: 'Café noir', p: 12 }, { n: 'Jus de citron', p: 15 }] }],

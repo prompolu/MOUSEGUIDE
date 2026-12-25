@@ -4,6 +4,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { withCors } from '../_shared/cors.ts';
 import { json, secret } from '../_shared/http.ts';
+import { wipePhotos } from '../_shared/photos.ts';
 import { cleanExtra, cleanSite, LOOKS, movePhotos, PHOTOS, risky, slugOf } from '../_shared/site.ts';
 import { callGemini, GeminiBusy, jpegSize } from '../guide/gemini.ts';
 import { GUIDE_MODELS } from '../guide/prompts.ts';
@@ -69,7 +70,10 @@ Deno.serve(withCors(async (req) => {
       const address = req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? '';
       const who = user ? user.id : (await sign(`address:${new Date().toISOString().slice(0, 10)}:${address}`)).slice(0, 32);
       if (!await may(who, user ? PER_USER : PER_ADDRESS)) return json({ error: 'limit' }, 429);
-      const now = b.now ? cleanSite(b.now) : null;
+      // The site to change: one signed here, or else the person's own. Any other could carry text nobody has checked.
+      let now = b.now ? cleanSite(b.now) : null;
+      if (now && !(await signed(JSON.stringify(now), b.sig))) now = user ? cleanSite((await admin.from('sites').select('site').eq('user_id', user.id).maybeSingle()).data?.site) : null;
+      if (b.now && !now) return json({ error: 'again' }, 400);
       const r = await ask(RULES, [{ text: now
         ? `The site now: ${JSON.stringify(now)}\nThe message asks to change it. Return the whole site with only that change: ${JSON.stringify(text)}`
         : `The message: ${JSON.stringify(text)}` }]);
@@ -80,7 +84,7 @@ Deno.serve(withCors(async (req) => {
 
     if (!user) return json({ error: 'auth' }, 401);
     if (!user.email_confirmed_at) return json({ error: 'confirm' }, 403);
-    const { data: mine, error: readError } = await admin.from('sites').select('slug, site, extra').eq('user_id', user.id).maybeSingle();
+    const { data: mine, error: readError } = await admin.from('sites').select('slug, site, extra, state').eq('user_id', user.id).maybeSingle();
     if (readError) throw new Error(`read site: ${readError.message}`);
     const photos = admin.storage.from('sites');
 
@@ -96,11 +100,13 @@ Deno.serve(withCors(async (req) => {
         p_from: typeof b.from === 'string' ? b.from.slice(0, 40) : '', p_first: FIRST,
       });
       if (error) throw new Error(`site_save: ${error.message}`);
+      if (site && mine) await wipePhotos(admin, mine.slug, [extra.cover, ...Object.values(extra.photos)]); // those of items no longer there
       return json(data);
     }
 
     if (!mine) return json({ error: 'no_site' }, 404);
     if (b?.action === 'photo') {
+      if (mine.state === 'hidden') return json({ error: 'hidden' }, 403);
       const cover = b.slot === 'cover';
       if (!cover && !(Number.isInteger(b.slot) && b.slot >= 0 && b.slot < mine.site.items.length)) return json({ error: 'bad_slot' }, 400);
       let path = '';
@@ -122,8 +128,7 @@ Deno.serve(withCors(async (req) => {
       return json({ extra });
     }
     if (b?.action === 'delete') {
-      const all = [mine.extra.cover, ...Object.values(mine.extra.photos)].filter(Boolean) as string[];
-      if (all.length) await photos.remove(all).catch(() => {});
+      await wipePhotos(admin, mine.slug);
       const { error } = await admin.from('sites').delete().eq('user_id', user.id);
       if (error) throw new Error(`delete site: ${error.message}`);
       return json({ ok: true });

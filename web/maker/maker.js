@@ -61,7 +61,7 @@ function agreed(tick) {
 // ---------- 1. one message ----------
 for (const b of document.querySelectorAll('[data-ex]')) b.addEventListener('click', () => { $('text').value = b.dataset.ex; $('text').focus(); });
 const ask = async (text, now) => {
-  const r = await call({ action: 'make', text, ...(now ? { now } : {}) });
+  const r = await call({ action: 'make', text, ...(now ? { now, sig: draft.sig } : {}) });
   if (r.error || r.refuse) { say(r.refuse ?? SAY[r.error]); return false; }
   keep({ text, site: r.site, sig: r.sig });
   return true;

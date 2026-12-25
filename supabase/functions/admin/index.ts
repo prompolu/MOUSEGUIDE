@@ -3,6 +3,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { withCors } from '../_shared/cors.ts';
 import { json } from '../_shared/http.ts';
+import { wipePhotos } from '../_shared/photos.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
@@ -54,8 +55,9 @@ Deno.serve(withCors(async (req) => {
   }
   // The free sites: the list to look through, and one decision.
   if (body?.action === 'sites' || (body?.action === 'site' && ['live', 'hidden'].includes(body.state))) {
-    const { data, error } = body.action === 'sites' ? await admin.rpc('site_list') : await admin.rpc('site_review', { p_slug: String(body.slug ?? ''), p_state: body.state });
+    const { data, error } = body.action === 'sites' ? await admin.rpc('site_list') : await admin.rpc('site_review', { p_slug: String(body.slug ?? ''), p_state: body.state, p_seen: body.seen ?? null });
     if (error) { console.error(body.action, error.message); return json({ error: 'server' }, 500); }
+    if (body.state === 'hidden' && data) try { await wipePhotos(admin, String(body.slug)); } catch (e) { console.error((e as Error).message); return json({ error: 'server' }, 500); } // hidden, but Hide must be pressed again
     return json(body.action === 'sites' ? data : { ok: data });
   }
   return json({ error: 'bad_action' }, 400);

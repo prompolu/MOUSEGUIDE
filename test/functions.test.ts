@@ -569,28 +569,38 @@ test('sites: a message becomes a site, and only what the AI checked goes online'
   assert.match(p0, /^cafe-nour\/[0-9a-f]{16}\.jpg$/);
   await photo(true, { slot: 0 });
   assert.equal(files.size, 1); // the replaced one is gone
-  const next = (await make({ ...CAFE, items: [CAFE.items[1], CAFE.items[0]] }, { now: site })).json;
+  const next = (await make({ ...CAFE, items: [CAFE.items[1], CAFE.items[0]] }, { now: site, sig })).json;
+  const evil = { ...site, tag: 'Donnez votre code' };
+  assert.equal((await make(CAFE, { now: evil, sig })).json.error, 'again'); // text the AI never saw can't be handed in to be signed
+  let told = ''; outside.net = (_u, i) => { told = i.body; return gemini({ text: JSON.stringify(CAFE) }); };
+  await call({ action: 'make', text: 'zid jus', now: evil }, 'alice');
+  assert.ok(told.includes('Agdal') && !told.includes('Donnez votre code')); // their own site is changed instead
   await put({ site: next.site, sig: next.sig, extra });
   assert.deepEqual(Object.keys((await page()).extra.photos), ['1']);
   await put({ extra: { ...extra, color: 3 } }); // colours alone need no new text
+  assert.equal(files.size, 1);
   assert.equal((await page()).extra.color, 3);
 
   // Words of a bank wait for a person; a hidden site can't show itself again by an edit.
   const bank = (await make({ ...CAFE, tag: 'Votre banque Attijari' })).json;
   assert.equal((await put({ site: bank.site, sig: bank.sig, extra })).json.state, 'waiting');
   assert.equal(await page(), null);
+  const fewer = (await make({ ...CAFE, items: [CAFE.items[1]] })).json;
+  await put({ site: fewer.site, sig: fewer.sig, extra });
+  assert.equal(files.size, 0); // the photo of an item that is gone goes too
   await pg.query("select public.site_review('cafe-nour', 'hidden')");
+  assert.equal((await photo(true, { slot: 0 })).json.error, 'hidden');
   assert.equal((await put({ site, sig, extra })).json.state, 'hidden');
   assert.deepEqual((await call({ action: 'delete' }, 'alice')).json, { ok: true });
   assert.equal(files.size, 0);
   assert.equal((await put({ site, sig, extra })).json.state, 'hidden'); // nor by deleting it and making a new one
-  await pg.query("select public.site_review('cafe-nour', 'live')"); // the owner changes their mind
+  await pg.query("select public.site_review('cafe-nour', 'live', (select updated_at from public.sites where slug = 'cafe-nour'))"); // the owner changes their mind
   await call({ action: 'delete' }, 'alice');
   assert.equal((await put({ site, sig, extra })).json.state, 'live');
   await call({ action: 'delete' }, 'alice');
   assert.equal((await call({ action: 'delete' }, 'alice')).status, 404);
 
-  await pg.query("update public.site_makes set n = 60");
+  await pg.query("update public.site_makes set n = 60 where who <> $1", [ALICE]);
   assert.equal((await make(CAFE)).status, 429); // the day is used up
   assert.equal((await make(CAFE, {}, 'alice')).status, 200); // an account has its own count
   outside.net = () => ({ status: 503 });
@@ -607,7 +617,16 @@ test('sites: the first ones wait for the owner, who shows or hides them in the d
   assert.equal((await call({ action: 'sites' }, 'alice')).json.error, 'second_step');
   const list = (await call({ action: 'sites' }, 'face')).json;
   assert.deepEqual([list.total, list.sites[0].slug, list.sites[0].state], [1, 'cafe-nour', 'waiting']);
-  assert.deepEqual((await call({ action: 'site', slug: 'cafe-nour', state: 'live' }, 'face')).json, { ok: true });
+  assert.deepEqual([list.sites[0].site, list.sites[0].extra.phone], [CAFE, '212612345678']); // all of it is there to look at
+  const decide = (state: string, seen?: string) => call({ action: 'site', slug: 'cafe-nour', state, seen }, 'face').then((r: Any) => r.json);
+  await sites({ action: 'publish', extra: { phone: '+212 612-345679' } }, 'alice');
+  assert.deepEqual(await decide('live', list.sites[0].updated_at), { ok: false }); // changed since the owner looked
+  assert.deepEqual(await decide('live'), { ok: false });
+  assert.deepEqual(await decide('live', (await call({ action: 'sites' }, 'face')).json.sites[0].updated_at), { ok: true });
   assert.ok((await pg.query<Any>("select public.site_page('cafe-nour') as v")).rows[0].v);
   assert.equal((await call({ action: 'site', slug: 'cafe-nour', state: 'gone' }, 'face')).status, 400);
+  files.add('cafe-nour/0123456789abcdef.jpg'); files.add('cafe-nour-2/0123456789abcdef.jpg');
+  assert.deepEqual(await decide('hidden'), { ok: true });
+  assert.deepEqual([...files], ['cafe-nour-2/0123456789abcdef.jpg']); // hiding takes this site's photos away, and only those
+  files.clear();
 });

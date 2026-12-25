@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { Box, Button, Card, Chip, Divider, Paper, Stack, TextField, Typography, useTheme } from '@mui/material';
 import { keyframes } from '@mui/system';
 import { COLORS, Logo, Themed, enter, motion } from './theme.jsx';
-import { SITES } from '../supabase/functions/_shared/site.ts';
+import { siteHtml, SITES } from '../supabase/functions/_shared/site.ts';
 import { CheckCircleIcon, ErrorIcon, LockIcon, RefreshIcon, WarningIcon } from './icons.jsx';
 
 const draw = keyframes`from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; }`;
@@ -171,23 +171,32 @@ const HealthChip = ({ state, label, i }) => (
     icon={state === 'good' ? <CheckCircleIcon /> : state === 'warning' ? <WarningIcon /> : <ErrorIcon />} sx={{ fontSize: 13.5, maxWidth: '100%', height: 'auto', minHeight: 32, '& .MuiChip-label': { whiteSpace: 'normal', py: 0.5 }, ...enter(i, 'pop') }} />
 );
 
-// The free sites: those waiting for a look come first. Each opens in its own tab once it is online.
+// The free sites: those waiting for a look come first. "Look" draws the whole site as visitors see it, and only what was drawn can go online.
 function Sites() {
-  const [v, setV] = useState(null), [msg, setMsg] = useState('Loading…');
+  const [v, setV] = useState(null), [msg, setMsg] = useState('Loading…'), [seen, setSeen] = useState(null);
   const load = useCallback(() => admin({ action: 'sites' }).then((r) => { setV(r); setMsg(''); }, (e) => setMsg(say(e))), []);
   useEffect(() => { load(); }, [load]);
-  const decide = async (slug, state) => { setMsg('…'); try { await admin({ action: 'site', slug, state }); await load(); } catch (e) { setMsg(say(e)); } };
+  const decide = async (x, state) => {
+    if (state === 'hidden' && !window.confirm(`Hide ${x.slug}? Its photos are deleted.`)) return;
+    setMsg('…');
+    try { const r = await admin({ action: 'site', slug: x.slug, state, seen: x.updated_at }); setSeen(null); await load(); if (!r.ok) setMsg('This site has changed since you looked. Look again.'); } catch (e) { setMsg(say(e)); }
+  };
+  const page = seen && siteHtml(seen.site, seen.extra, { line: seen.line, photo: (p) => `${url}/storage/v1/object/public/sites/${p}`, files: '../site/', make: '#' });
   return (
     <>
       <Typography id="sitesMsg" role="status" variant="body2" color="textSecondary">{msg || `${fmt(v.total)} sites · ${fmt(v.brought)} came from another site`}</Typography>
       {v && <Table id="sites" head={['Site', 'What it says', 'WhatsApp', 'Owner', 'Visits', 'Reports', 'State', '']} empty="No sites yet." rows={v.sites.map((x) => [
-        x.state === 'live' ? <a key="a" href={`${SITES}/${x.slug}?me`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{x.name}</a> : x.name,
-        { msg: [x.tag, ...(x.items ?? []).map((i) => (i.p ? `${i.n} ${i.p} DH` : i.n))].filter(Boolean).join(' · ') }, x.phone, x.email, { num: fmt(x.views) }, { num: fmt(x.reports) },
+        x.state === 'live' ? <a key="a" href={`${SITES}/${x.slug}?me`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{x.site.name}</a> : x.site.name,
+        { msg: [x.site.tag, x.site.about, x.site.city, x.site.hours, ...x.site.items.map((i) => [i.n, i.p && `${i.p} DH`, i.d].filter(Boolean).join(' ')), x.extra.insta && `@${x.extra.insta}`].filter(Boolean).join(' · ') }, x.extra.phone, x.email, { num: fmt(x.views) }, { num: fmt(x.reports) },
         { live: 'Online', waiting: 'Waiting for you', hidden: 'Hidden' }[x.state],
         <Stack key="b" direction="row" sx={{ gap: 1 }}>
-          {x.state !== 'live' && <Button size="small" variant="contained" onClick={() => decide(x.slug, 'live')}>Put online</Button>}
-          {x.state !== 'hidden' && <Button size="small" variant="outlined" onClick={() => decide(x.slug, 'hidden')}>Hide</Button>}
+          <Button size="small" variant="outlined" onClick={() => setSeen(x)}>Look</Button>
+          {x.state !== 'hidden' && <Button size="small" variant="outlined" onClick={() => decide(x, 'hidden')}>Hide</Button>}
         </Stack>])} />}
+      {seen && <Stack id="siteLook" sx={{ mt: 2, gap: 1, alignItems: 'flex-start' }}>
+        <iframe title={`${seen.site.name}, as visitors see it`} srcDoc={page} sandbox="allow-same-origin" style={{ width: 390, maxWidth: '100%', height: 700, border: 0, borderRadius: 16 }} />
+        {seen.state !== 'live' && <Button variant="contained" onClick={() => decide(seen, 'live')}>Put online</Button>}
+      </Stack>}
     </>
   );
 }

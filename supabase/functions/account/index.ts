@@ -4,6 +4,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { withCors } from '../_shared/cors.ts';
 import { cancelSubscriptions, paddleApi } from '../_shared/paddle.ts';
 import { json } from '../_shared/http.ts';
+import { wipePhotos } from '../_shared/photos.ts';
 
 const key = Deno.env.get('PADDLE_API_KEY')?.trim();
 const api = key ? paddleApi(key, Deno.env.get('PADDLE_ENV')?.trim() === 'sandbox') : null;
@@ -34,9 +35,11 @@ Deno.serve(withCors(async (req) => {
 
   // The profile photo and the photos of their site are files, not rows, so nothing cascades to them. Removing a missing file is fine.
   await admin.storage.from('avatars').remove([`${user.id}/avatar.jpg`]).catch(() => {});
-  const { data: site } = await admin.from('sites').select('extra').eq('user_id', user.id).maybeSingle();
-  const photos = site ? [site.extra.cover, ...Object.values(site.extra.photos)].filter(Boolean) as string[] : [];
-  if (photos.length) await admin.storage.from('sites').remove(photos).catch(() => {});
+  try { // public photos must not outlive the account: when they can't be removed, nothing is, and the person can try again
+    const { data: site, error } = await admin.from('sites').select('slug').eq('user_id', user.id).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (site) await wipePhotos(admin, site.slug);
+  } catch (e) { console.error('delete site photos', (e as Error).message); return json({ error: 'server' }, 500); }
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) { console.error('delete user', error.message); return json({ error: 'server' }, 500); }
   return json({ ok: true });

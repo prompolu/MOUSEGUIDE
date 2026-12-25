@@ -70,7 +70,7 @@ async function mockServer(route) {
     }
     if (!b.pin || b.pin !== state.pin) return json(401, { error: 'second_step' });
     if (b.action === 'stats') return json(200, stats(b.days));
-    if (b.action === 'sites') return json(200, { total: 1, brought: 0, sites: [{ slug: 'cafe-nour', state: state.site ?? 'waiting', name: `Café ${XSS}`, tag: 'Agdal', items: [{ n: 'Msemen', p: 8 }], phone: '212612345678', email: 'nour@example.com', reports: 0, views: 3 }] });
+    if (b.action === 'sites') return json(200, { total: 1, brought: 0, sites: [{ slug: 'cafe-nour', state: state.site ?? 'waiting', line: true, updated_at: '2026-12-25T10:00:00+00:00', site: { name: `Café ${XSS}`, lang: 'fr', look: 'cafe', art: 'coffee', tag: 'Agdal', about: null, city: null, hours: null, items: [{ n: 'Msemen', p: 8, d: null }] }, extra: { look: '', color: 0, phone: '212612345678', insta: '', cover: '', photos: {} }, email: 'nour@example.com', reports: 0, views: 3 }] });
     if (b.action === 'site') { state.site = b.state; return json(200, { ok: true }); }
   }
   return json(404, { error: 'not mocked' });
@@ -139,7 +139,9 @@ async function mockGithub(route) {
   await page.click('#range [data-days="7"]');
   await page.waitForFunction(() => document.querySelector('#charts .card .axis') && document.querySelectorAll('#charts .card:nth-child(3) .bar').length === 7);
   check('the period filter reloads 7 days', state.calls.some((c) => c.action === 'stats' && c.days === 7));
-  await page.click('#sites button:has-text("Put online")');
+  await page.click('#sites button:has-text("Look")');
+  check('the whole site is shown before it can go online', (await page.frameLocator('#siteLook iframe').locator('h1').textContent()).includes('Café'));
+  await page.click('#siteLook button:has-text("Put online")');
   check('a waiting free site is put online from the dashboard', await page.waitForSelector('#sites a[href$="/cafe-nour?me"]').then(() => state.site === 'live'));
   check('security card says Face ID is not set up yet', /isn't set up yet/.test(await page.textContent('#faceidState')));
   const stored = await page.evaluate(() => ({ local: Object.keys(localStorage), session: Object.keys(sessionStorage) }));

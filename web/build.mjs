@@ -246,7 +246,7 @@ writeFileSync(`${out}_headers`, "/*\n  Content-Security-Policy: frame-ancestors 
 
 // The owner dashboard: its own page, sharing the site's config, Supabase client and theme.
 mkdirSync(`${out}dashboard`);
-writeFileSync(`${out}dashboard/index.html`, read('web/dashboard/index.html').replace('__SUPABASE__', cfg.supabaseUrl));
+writeFileSync(`${out}dashboard/index.html`, read('web/dashboard/index.html').replaceAll('__SUPABASE__', cfg.supabaseUrl));
 // The page that makes a free site: https://lemai-app.pages.dev/site/. The sites themselves are elsewhere (sites/).
 mkdirSync(`${out}site`);
 writeFileSync(`${out}site/index.html`, read('web/maker/index.html').replaceAll('__SUPABASE__', cfg.supabaseUrl));
