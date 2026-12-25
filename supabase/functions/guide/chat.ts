@@ -143,7 +143,7 @@ export const PDF_PARTS = `Design it with care; plain text is never enough.
 // Told in words to leave out what it wasn't told, the AI still made up tasks, skills and an invoice number (real tries, 23 Dec 2026): in these
 // three models such facts are blanks to copy.
 const BLANKS = "Text in [single brackets] is a blank for the user to fill in. If the user gave that fact, write it there; if not, keep the blank, put in the user's language, and never guess (unless the user asks you to suggest or invent it). When blanks remain, say in intro that they are to fill in.";
-const PDF_MODELS: { words: RegExp; html: string; note?: string; check?: (html: string, said: string) => string }[] = [
+const PDF_MODELS: { words: RegExp; html: string; note?: string; check?: (html: string, said: string, own: string) => string }[] = [
   { words: /\b(?<!lettre de )(presentation|power ?point|pptx?|slides?|slideshow|diapo(s|rama|sitives?)?|expose|soutenance|pitch deck)\b|عرض(?! ثمن)|شرائح|بوربوينت/, html: `<section class="doc-slide doc-cover"><h1>[[Title]]</h1><p>[[What it is about, in one line]]</p><p>[[Speaker]] · [[date]]</p></section>
 <section class="doc-slide"><h2>[[Plan]]</h2><ol class="doc-steps"><li>[[First part]]</li><li>[[Second part]]</li><li>[[Third part]]</li></ol></section>
 <section class="doc-slide"><h2>[[One idea, said as a full statement]]</h2><ul><li>[[A few words]]</li><li>[[A few words]]</li><li>[[A few words]]</li></ul></section>
@@ -436,9 +436,9 @@ export function pdfReply(args: Any, text = ''): ChatReply {
 // Facts about the person come from the person. Told so, and shown blanks to copy, the AI still made up the tasks of a job, skills and
 // language levels when the request was short (3 of 3 real tries, 23 Dec 2026), and an invoice's number or its blank: so the server checks.
 const TO_FILL = {
-  en: { tasks: ['[your main task]', '[another task]'], skill: '[a skill]', level: '[level]', number: '[number]', note: 'The parts in [brackets] are for you to fill in: your request did not say.' },
-  fr: { tasks: ['[votre tâche principale]', '[une autre tâche]'], skill: '[une compétence]', level: '[niveau]', number: '[numéro]', note: 'Les parties entre [crochets] sont à compléter : la demande ne les précisait pas.' },
-  ar: { tasks: ['[مهمتك الرئيسية]', '[مهمة أخرى]'], skill: '[مهارة]', level: '[المستوى]', number: '[الرقم]', note: 'الأجزاء بين [قوسين] عليك ملؤها، لأن الطلب لم يذكرها.' },
+  en: { tasks: ['[your main task]', '[another task]'], skill: '[a skill]', level: '[level]', levels: ['Native', 'Fluent', 'Good', 'Intermediate', 'Basic'], about: '[one sentence about you]', number: '[number]', note: 'The parts in [brackets] are for you to fill in: your request did not say.' },
+  fr: { tasks: ['[votre tâche principale]', '[une autre tâche]'], skill: '[une compétence]', level: '[niveau]', levels: ['Langue maternelle', 'Courant', 'Bon niveau', 'Intermédiaire', 'Notions'], about: '[une phrase sur vous]', number: '[numéro]', note: 'Les parties entre [crochets] sont à compléter : la demande ne les précisait pas.' },
+  ar: { tasks: ['[مهمتك الرئيسية]', '[مهمة أخرى]'], skill: '[مهارة]', level: '[المستوى]', levels: ['اللغة الأم', 'بطلاقة', 'جيد', 'متوسط', 'مبتدئ'], about: '[جملة عنك]', number: '[الرقم]', note: 'الأجزاء بين [قوسين] عليك ملؤها، لأن الطلب لم يذكرها.' },
 };
 const text = (html: string) => html.replace(/<[^<>]*>/g, '\n');
 const toFill = (s: string) => {
@@ -459,11 +459,29 @@ const stems = (s: string) => new Set(words(s).map(stem).filter((w) => !/^\d+$/.t
 const TONGUES = [/^(arab|3arb|عرب)/, /^(fran|fren|فرنس)/, /^(angl|engl|ngli|انجل|انكل)/, /^(espa|span|sban|اسبا)/, /^(alle|germ|alma|المان)/, /^(amaz|berb|tama|امازيغ|تمازي)/, /^(dari|دارج)/];
 const tongue = (w: string) => TONGUES.findIndex((t) => t.test(w)) + 1;
 
+// How well a language is spoken, the best first, as people and the AI write it. TO_FILL.levels names them in the same order.
+const LEVELS = [/natif|native|matern|mother|الام(?![\u0600-\u06ff])/, /coura|fluen|bilin|parfait|perfect|\bc[12]\b|tres bi?[eo]n|very (?:good|well)|بطلاق|ممتاز/, /avanc|advan|(?<!cv )profes(?!\w* (?:cv|resume))|\bb2\b|\bbien\b|\b(?:bon(?:ne)?|good)\b(?! (?:cv|resume))|\bwell\b|مزيان|جيد|متقدم/,
+  /interm|moyen|debrouill|convers|\bb1\b|متوسط/, /debut|begin|\bbas(?:e|i)(?!s? de donn)|notion|scolai|\ba[12]\b|un peu|a little|chwi|شوي|قليل|مبتد/];
+const levelOf = (s: string) => LEVELS.findIndex((l) => l.test(s)); // -1: none
+
+// The sentence under the name may also use these words, which claim nothing about the person: what they look for, and how it is said.
+const HOPES = new Set(`recherche cherche nouvelle nouveau nouvel nouveaux opportunite poste emploi stage mission defi souhaite objectif rejoindre integrer contribuer apporter mettre profit valeur service competence savoir faire evoluer
+  carriere developper exercer actuellement titulaire diplome diplomee experimente profil base basee domaine secteur sein entreprise societe equipe permettre pouvoir fort forte connaissance connais maitrise parle travaille dispose possede justifie ayant knowledge know speak work seeking looking look opportunity role position join team company firm
+  contribute skill new graduate holder degree currently field sector within use using apply grow career challenge where based ابحث فرصة فرص جديدة جديد وظيفة منصب حاصل حاصلة شهادة مجال شركة مهاراتي مهارات`.split(/\s+/).map((w) => stem(plain(w))));
+// Praise the AI adds by habit: only the word goes ("comptable rigoureux avec 4 ans" keeps its 4 years), unless they said it or more hangs on it ("passionné par").
+const PRAISE = /(?:(?:,| et| and)? |^)((?:dynami(?:que|c)|motivée?|motivated|rigoureu(?:x|se)|sérieu(?:x|se)|ponctuel(?:le)?|punctual|souriante?|autonome|polyvalente?|organisée?|organi[sz]ed|passionnée?|passionate|impliquée?|enthousiaste|enthusiastic|fiable|reliable|consciencieu(?:x|se)|réacti(?:f|ve)|proacti(?:f|ve)|dévouée?|dedicated|hard-?working|detail-oriented|friendly|efficient|skilled)s?)(?=[ ,.]|$)(?! (?:par|de|du|des|dans|en|à|about|in|to|at)(?![\p{L}])| d')/giu;
+const ONE_TO_TEN = 'un one deux two trois three quatre four cinq five six six sept seven huit eight neuf nine dix ten'.split(' ');
+
+// What the person says they do, in their words: "je tiens la caisse". Not who they are, know or look for.
+const I_DO = /^(?:je |j'|nous |i |we |أ(?!نا(?![\u0600-\u06ff])|تقن|تكلم|عرف|بحث|ريد|سكن|عمل|درس|حب))/;
+const NOT_A_TASK = /\b(?:suis|ai|ne|cherche|recherche|veu[xt]|voudrais|souhaite|aimerais|habite|vis|parle|connais|maitrise|sais|travaille|bosse|aime|adore|joue|pense|espere|am|have|had|look|want|need|live|speak|know|work|like|love|play|hope|study|etudie|apprends|learn|peux|can|vais|will|dois|must|viens|come|prefere|prefer|postule|apply|envoie|send|demande|ask|remercie|thank|interesse|vous|te|you)\b|m'appelle|i'[mvdl]|[jt]e t'/;
+
 // A CV's tasks and skills stay when the person's words name them, or when data-from quotes those words (a CV in another language than the
-// request); language levels, when they were said beside the language. Blanks take the place of a list with nothing left.
-// shortcut: works on word beginnings, so a task said in quite other words becomes a blank; have the AI check it if people complain.
+// request); language levels, when they were said beside the language, and never above what was said. A task told too far from the person's
+// words to be recognised gives way to their own words, and blanks take the place of a list with nothing left.
+// shortcut: works on word beginnings; have the AI check it if people complain.
 // Its patterns stop at the next tag, and gaps are closed before the slow one: a hostile document would otherwise block the server.
-function checkCv(html: string, said: string): string {
+function checkCv(html: string, said: string, own: string): string {
   const fill = toFill(html), given = html.replace(/\[[^\[\]]*\]/g, ' ');
   if (!html.includes('data-from="') && toFill(said) !== fill) return html; // in another language, and nothing quoted: no way to tell
   const known = stems(said.replace(/(?<!\p{L})(dans|chez|in|at) (une?|an?|the) \p{L}+/giu, ' ')), exact = new Set(words(said)); // "in a hotel" is where, not what
@@ -473,32 +491,67 @@ function checkCv(html: string, said: string): string {
     const quote = squash(tag.match(/data-from="([^"]*)"/)?.[1] ?? '');
     return [...stems(item)].some((w) => known.has(w) && !titles.has(w)) || (!!quote && all.includes(quote) && [...stems(quote)].some((w) => known.has(w) && !rest.has(w)));
   };
-  const isBlank = (item: string) => /^\s*\[/.test(text(item));
+  const isBlank = (item: string) => /^\s*\[/.test(text(item)), count = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
   // what is left of a list's items; the blanks when nothing real is (a lone "[another task]" looks like a mistake)
-  const sift = (list: string, each: RegExp, ok: (tag: string, item: string) => boolean, blanks: string[]) => {
+  const sift = (list: string, each: RegExp, ok: (tag: string, item: string) => boolean, blanks: string[], told: string[] = []) => {
     const items = [...list.matchAll(each)], kept = items.filter((m) => isBlank(m[2]) || ok(m[1], m[2]));
     if (kept.length === items.length) return list;
-    const start = items[0].index, last = items[items.length - 1], end = last.index + last[0].length;
-    return list.slice(0, start) + (kept.some((m) => !isBlank(m[2])) ? kept.map((m) => m[0]) : blanks.map((b) => items[0][1] + b + items[0][3])).join(' ') + list.slice(end);
+    const start = items[0].index, last = items[items.length - 1], end = last.index + last[0].length, real = kept.filter((m) => !isBlank(m[2]));
+    // told, and nowhere in the CV: the AI's words for it are among those that go
+    const there = told.length ? stems(real.map((m) => `${m[1].match(/data-from="([^"]*)"/)?.[1] ?? ''} ${m[2]}`).join(' ')) : EMPTY, missing = (t: string) => { const w = [...stems(t)]; return w.length > 0 && 2 * w.filter((x) => there.has(x) || elsewhere.has(x)).length < w.length; };
+    const lost = told.filter(missing).slice(0, items.length - real.length);
+    const wrap = (t: string) => items[0][1] + t + items[0][3];
+    return list.slice(0, start) + (real.length || lost.length ? [...real.map((m) => m[0]), ...lost.map(wrap), ...kept.filter((m) => isBlank(m[2])).map((m) => m[0])] : blanks.map(wrap)).join(' ') + list.slice(end);
   };
-  const LI = /(<li\b[^<>]*>)([\s\S]*?)(<\/li>)/g, TAG = /(<span\b(?=[^<>]*doc-tag)[^<>]*>)([\s\S]*?)(<\/span>)/g, LIST = /<(ul|ol)\b[^<>]*>(?:(?!<[uo]l\b)[\s\S])*?<\/\1>/g;
-  const LEVEL = /natif|native|matern|mother|coura|fluen|bilin|interm|moyen|debut|begin|basi|notion|avanc|advan|profes|scolai|\b[abc][12]\b|un peu|a little|\bbien\b|\bgood\b|\bwell\b|chwi|مزيان|شوي|جيد|متوسط|ممتاز|الام|بطلاق|مبتد/;
+  const LI = /(<li\b[^<>]*>)((?:(?!<li\b)[\s\S])*?)(<\/li>)/g, TAG = /(<span\b(?=[^<>]*doc-tag)[^<>]*>)([\s\S]*?)(<\/span>)/g, LIST = /<(ul|ol)\b[^<>]*>(?:(?!<[uo]l\b)[\s\S])*?<\/\1>/g;
+  const elsewhere = stems(given.replace(LIST, ' '));
   // what was said, a few words at a time: which languages each piece names, and whether it tells a level
-  const spoken = [...new Set(plain(text(said)).split(/[,;.\n،؛]|\b(?:et|and|o|w)\b| و/))].map((s) => { const w = stems(s); return { w, level: LEVEL.test(s), tongues: [...w].map(tongue).filter(Boolean) }; });
+  const spoken = [...new Set(plain(text(said)).split(/[,;.\n،؛]|\b(?:et|and|o|w)\b| و/))].map((s) => { const w = stems(s); return { w, level: levelOf(s), cv: /\bcv\b|resume|سير/.test(s), tongues: [...w].map(tongue).filter(Boolean) }; });
   let languages = 0;
   const level = (whole: string, tag: string, item: string, close: string) => {
     const [, name, value] = item.replace(/<[^<>]*>/g, '').replace(/\s+/g, ' ').match(/^ ?([^:(–—-]+?) ?[:(–—-] ?(\S.*)$/) ?? [];
     if (!name || value.startsWith('[') || ++languages > 30) return whole; // 30: nobody speaks more, and a long text stays quick to check
     const first = [...stems(name)][0] ?? '', which = tongue(first), theirs = [...stems(value)];
     const about = (x?: typeof spoken[number]) => !!x && (x.w.has(first) || x.tongues.includes(which));
-    const near = spoken.filter((x, i) => about(x) || (!x.tongues.length && about(spoken[i - 1]))); // "anglais, niveau B2"
-    return (near.length ? near : spoken).some((x) => x.level || theirs.some((w) => x.w.has(w))) ? whole : `${tag}${name}${fill === TO_FILL.fr ? ' : ' : ': '}${fill.level}${close}`;
+    const near = spoken.filter((x, i) => about(x) || (!x.tongues.length && !x.cv && about(spoken[i - 1]))); // "anglais, niveau B2"
+    const said = (near.length ? near : spoken).some((x) => x.level >= 0 || theirs.some((w) => x.w.has(w)));
+    const best = Math.min(...near.map((x) => x.level).filter((l) => l >= 0)), written = levelOf(plain(value)); // "un peu anglais" is not "Intermédiaire"
+    if (said && (written < 0 || best === Infinity || written >= best)) return whole;
+    return `${tag}${name}${fill === TO_FILL.fr ? ' : ' : ': '}${said ? fill.levels[best] : fill.level}${close}`;
   };
-  return html.split(/(?=<h2\b)/).map((part) => {
+  // "Excel avancé", when they only said Excel
+  const plainSkill = (whole: string, tag: string, item: string, close: string) => {
+    const w = new Set([...stems(item)].filter((x) => levelOf(x) < 0));
+    if (levelOf(plain(text(item))) < 0 || spoken.some((x) => x.level >= 0 && count(w, x.w))) return whole;
+    const theirs = (text(item).match(/[\p{L}\p{N}+#.]+/gu) ?? []).filter((x) => exact.has(plain(x)) && (levelOf(plain(x)) < 0 || /^bases?$/i.test(x)));
+    return theirs.length ? tag + theirs.join(' ') + close : whole;
+  };
+  const same = toFill(own) === fill, mine = stems(said); // the two checks below compare words, so only in the language of the request
+  const told = !same ? [] : own.slice(0, 20_000).replace(/[’]/g, "'").split(/[,;:.!?\n،؛؟]|\s(?:et|and|puis|then)\s(?=je |j'|i )|\sو(?=أ)/i).map((t) => t.replace(/[<>&[\]\s]+/g, ' ').trim())
+    .filter((t) => t.length < 120 && I_DO.test(t.toLowerCase()) && !NOT_A_TASK.test(plain(t))).map((t) => t[0].toUpperCase() + t.slice(1));
+  const years = [new Date().getFullYear(), ...(said.match(/\b(?:19|20)\d\d\b/g) ?? []).slice(0, 50).map(Number)], spelt = new Set(words(said).map((w) => ONE_TO_TEN.indexOf(w)).filter((n) => n >= 0).map((n) => String((n >> 1) + 1)));
+  const digits = new Set(said.match(/\d+/g)), knownNumber = (n: string) => digits.has(n) || spelt.has(n) || years.some((y) => years.includes(y - Number(n)));
+  const aboutThem = (whole: string, open: string, inner: string, close: string) => {
+    const line = inner.replace(/<[^<>]*>/g, '').replace(/\s+/g, ' ').trim();
+    if (!line || /[·|@]/.test(line)) return whole; // a line of contacts
+    const all = line.split(/(?<=[.!?؟]) /), sober = all.map((s) => s.replace(PRAISE, (whole, w) => mine.has(stem(plain(w))) ? whole : '').replace(/^[ ,]*(?:(?:et|and) )?(\p{Ll})/u, (_, c) => c.toUpperCase()));
+    const kept = sober.filter((s) => { const t = s.replace(/\[[^\[\]]*\]/g, ' '); return /\p{L}/u.test(s) && [...stems(t)].every((w) => mine.has(w) || HOPES.has(w)) && (plain(t).match(/\d+/g) ?? []).every(knownNumber); });
+    return kept.join(' ') === line ? whole : open + (kept.some((s) => !isBlank(s)) ? kept.join(' ') : fill.about) + close;
+  };
+  const P = /(<p\b[^<>]*>)((?:(?!<p\b)[\s\S])*?)(<\/p>)/g;
+  return html.split(/(?=<h2\b)/).map((part, i) => {
+    if (!i) { // above the first heading: the name and contacts, then the sentence about them
+      const hero = part.indexOf('doc-hero'), at = hero < 0 ? -1 : part.indexOf('</div>', hero);
+      return same && at >= 0 ? part.slice(0, at) + part.slice(at).replace(P, aboutThem) : part;
+    }
     const about = plain(part.match(/<h2\b[^<>]*>([\s\S]*?)<\/h2>/)?.[1] ?? '');
     const skill = (tag: string, item: string) => backed(tag, item) || words(item).some((w, _, ws) => exact.has(w) && (ws.length === 1 || !EMPTY.has(stem(w))));
-    if (/exper|parcours|work|emploi|stage|خبر|تجرب|مهني/.test(about)) return part.replace(LIST, (list) => sift(list, LI, backed, fill.tasks));
-    if (/compet|skill|atout|savoir|aptitud|qualit|مهار|كفاء/.test(about)) return sift(part.replace(LIST, (list) => sift(list, LI, skill, [fill.skill])), TAG, skill, [fill.skill]);
+    if (/exper|parcours|work|emploi|stage|خبر|تجرب|مهني/.test(about)) {
+      const one = (part.match(LIST) ?? []).length === 1; // with several jobs, no telling which one a task belongs to
+      return part.replace(LIST, (list) => sift(list, LI, backed, fill.tasks, one ? told : []));
+    }
+    if (/compet|skill|atout|savoir|aptitud|qualit|مهار|كفاء/.test(about)) return sift(part.replace(LIST, (list) => sift(list, LI, skill, [fill.skill])), TAG, skill, [fill.skill]).replace(TAG, plainSkill).replace(LI, plainSkill);
+    if (/profil|propos|resume|summary|about|objecti|نبذة|ملخص/.test(about)) return same ? part.replace(P, aboutThem) : part;
     return /langu|لغ/.test(about) ? part.replace(LI, level).replace(TAG, level) : part;
   }).join('');
 }
@@ -531,7 +584,9 @@ export function checkFacts(reply: ChatReply, messages: ChatMessage[], said = '')
   const facts = [...messages.map((m) => m.role === 'user' ? m.text : m.text.replace(EARLIER_PDF, '').replace(/\[[^\[\]]*\]/g, ' ')), said].join('\n');
   const free = messages.some((m) => m.files?.length || m.image) || asks.some((a) => MAKE_UP.test(a))
     || (messages.some((m) => m.role === 'assistant' && EARLIER_PDF.test(m.text)) && toFill(facts) !== toFill(before));
-  const after = (free ? undefined : pdfKind([plain(reply.pdf.title), ...asks])?.check)?.(before, facts) ?? before;
+  const kind = pdfKind([plain(reply.pdf.title), ...asks]), theirs = messages.filter((m) => m.role === 'user').map((m) => m.text);
+  const own = theirs.slice(kind ? theirs.findIndex((t) => kind.words.test(plain(t))) : 0).join('\n'); // from the request on: what they said before is about something else
+  const after = (free ? undefined : kind?.check)?.(before, facts, own) ?? before;
   const blanks = (s: string) => s.match(/\[[^\[\]]+\]/g)?.length ?? 0;
   const tell = blanks(after) > blanks(before) && !/crochet|bracket|à compléter|to fill|fill in|قوس|معقوف/i.test(reply.text);
   return { ...reply, text: tell ? `${reply.text} ${toFill(`${messages[messages.length - 1].text} ${reply.text}`).note}`.trim() : reply.text, pdf: { ...reply.pdf, html: after.replace(/ data-from=(?:"[^"]*"|'[^']*')/g, '') } };

@@ -137,7 +137,7 @@ test('a CV says only what the person said, and an invoice leaves its number to t
     ['Sage', 'Excel', 'Comptabilité'], ['Arabe : Langue maternelle', 'Français : Courant', 'Anglais : Intermédiaire (un peu)']);
   const short = check(ask, made);
   assert.deepEqual([...short.html.matchAll(/<(?:li|span)[^>]*>([^<]*)/g)].map((m) => m[1]),
-    ['[votre tâche principale]', '[une autre tâche]', 'Sage', 'Excel', 'Arabe : [niveau]', 'Français : [niveau]', 'Anglais : Intermédiaire (un peu)']);
+    ['[votre tâche principale]', '[une autre tâche]', 'Sage', 'Excel', 'Arabe : [niveau]', 'Français : [niveau]', 'Anglais : Notions']);
   assert.match(short.text, /^Voici\. Les parties entre \[crochets\]/); // and the person is told
   assert.deepEqual(check(ask, made, { files: [{ name: 'cv.pdf', mime: 'application/pdf', data: 'QUJD' }] }), { html: made, text: 'Voici.' }); // the facts may be in the file
   // everything given: nothing changes
@@ -157,6 +157,31 @@ test('a CV says only what the person said, and an invoice leaves its number to t
   const spoken = (ask: string, langs: string[], tags = ['Sage']) => [...check(ask, cv('Comptable', '<li data-from="">[tâche]</li>', tags, langs)).html.matchAll(/<(?:li|span)[^>]*>([^<]*)/g)].map((m) => m[1]).slice(1);
   assert.deepEqual(spoken('Mon CV : comptable, Sage, C, anglais, niveau B2, espagnol lu et écrit, allemand', ['Anglais : B2', 'Espagnol : lu et écrit', 'Allemand : Courant'], ['C']), ['C', 'Anglais : B2', 'Espagnol : lu et écrit', 'Allemand : [niveau]']);
   assert.deepEqual(spoken('CV بالفرنسية: أنا محاسبة، أتقن Sage وأتكلم العربية (اللغة الأم) والفرنسية', ['Arabe : Langue maternelle', 'Français : Courant']), ['Sage', 'Arabe : Langue maternelle', 'Français : [niveau]']);
+  // a level is never above the one said, for a language or a skill
+  assert.deepEqual(spoken('Mon CV : comptable, Excel, bases de données, Sage niveau avancé, anglais B1, je parle très bien français, allemand débutant', ['Anglais : Courant (C1)', 'Français : Courant', 'Allemand : Débutant'], ['Excel avancé', 'Sage avancé', 'Bases de données', 'Bases de données avancées']),
+    ['Excel', 'Sage avancé', 'Bases de données', 'Bases de données', 'Anglais : Intermédiaire', 'Français : Courant', 'Allemand : Débutant']);
+  assert.deepEqual(spoken('Je parle anglais et arabe. Je veux un bon CV', ['Anglais : Courant', 'Arabe : Courant'], ['[une compétence]']), ['[une compétence]', 'Anglais : [niveau]', 'Arabe : [niveau]']);
+  // tasks told in words too far from the person's come back in theirs, unless there are several jobs; hobbies and wishes are no tasks
+  const shop = "Fais mon CV : je suis vendeuse. J'accueille les clientes, je range le magasin et je tiens la caisse. J'aime le football et je cherche un stage";
+  const tasks = (asks: string[], ...said: string[]) => {
+    const r = checkFacts({ kind: 'pdf', text: '', pdf: { title: 'CV', html: cv('Vendeuse', li(...said), ['[compétence]'], []) } }, asks.map((text) => ({ role: 'user' as const, text })));
+    return r.kind === 'pdf' ? [...r.pdf.html.matchAll(/<li>([^<]*)/g)].map((m) => m[1]) : [];
+  };
+  assert.deepEqual(tasks([shop], 'Accueil des clientes', 'Mise en rayon', 'Encaissement', 'Fidélisation'), ['Accueil des clientes', 'Je range le magasin', 'Je tiens la caisse']);
+  assert.deepEqual(tasks([shop], 'Accueil des clientes', 'Rangement du magasin', 'Tenue de la caisse'), ['Accueil des clientes', 'Rangement du magasin', 'Tenue de la caisse']);
+  assert.deepEqual(tasks([shop], 'Rangement', 'Accueil des clientes', 'Fidélisation'), ['Rangement', 'Accueil des clientes', 'Je tiens la caisse']); // never the same task twice
+  assert.deepEqual(tasks(['Je prépare un exposé sur le lait', 'Fais mon CV : je suis vendeuse'], 'Encaissement'), ['[votre tâche principale]', '[une autre tâche]']);
+  assert.deepEqual(tasks(['Mon CV : je suis vendeuse, je range <img src=x onerror=a()> les rayons'], 'Merchandising'), ['Je range img src=x onerror=a() les rayons']);
+  // the sentence under the name: no praise, job or number they didn't give, but what they look for may be said
+  const about = (ask: string, p: string) => check(ask, `<div class="doc-hero"><h1>Ann Exemple</h1><p>Comptable · Rabat</p></div><p>${p}</p><h2>Langues</h2><ul><li>Arabe : [votre niveau]</li></ul>`).html.match(/<\/div><p>(.*?)<\/p>/)![1];
+  for (const p of ["Comptable avec 4 ans d'expérience dans un cabinet. À la recherche de nouvelles opportunités.", 'Comptable à Rabat, titulaire d’une licence en économie. Je cherche un nouveau poste pour mettre mes compétences en valeur.']) assert.equal(about(ask, p), p);
+  assert.equal(about(ask, "Comptable rigoureux et motivé avec 4 ans d'expérience. Expert en fiscalité. À la recherche d’un nouveau poste."), "Comptable avec 4 ans d'expérience. À la recherche d’un nouveau poste.");
+  assert.equal(about(ask, 'Motivé et rigoureux, comptable à Rabat. Autonome et souriant.'), 'Comptable à Rabat.');
+  assert.equal(about(ask, 'Comptable à Rabat, je maîtrise Sage et Excel.'), 'Comptable à Rabat, je maîtrise Sage et Excel.');
+  assert.equal(about(ask, 'Comptable passionné par la finance.'), '[une phrase sur vous]');
+  assert.equal(about('Mon CV : serveuse motivée, 3e année de droit', 'Serveuse motivée et souriante, en 3e année de droit.'), 'Serveuse motivée, en 3e année de droit.');
+  assert.equal(about(ask, "Comptable avec 10 ans d'expérience."), '[une phrase sur vous]');
+  assert.equal(about('Mon CV : comptable, quatre ans dans un cabinet', 'Comptable avec 4 ans d’expérience.'), 'Comptable avec 4 ans d’expérience.');
   // a follow-up: what Lemai said around the first CV proves nothing, what is in it does
   const first = checkFacts({ kind: 'pdf', text: 'Voici le CV à enregistrer.', pdf: { title: 'CV', html: cv('Comptable', li('Suivi des stocks'), ['Sage'], []) } },
     [{ role: 'user', text: ask }, { role: 'assistant', text: `Voici le CV : enregistrement, demande.\n[PDF "CV"]\n${cv('Comptable', li('[votre tâche principale]', 'Suivi des stocks'), ['Sage'], [])}` }, { role: 'user', text: 'mon CV sur une page' }]);

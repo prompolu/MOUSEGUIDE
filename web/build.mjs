@@ -1,7 +1,7 @@
 // Builds the website into site/: the home and download pages (web/home/) and, under app/, the desktop app's chat
 // window (renderer/) with web/bridge.js playing the app's part. Run after `npm run build`:  node web/build.mjs
 // Everything is served from the site itself (no third-party scripts), under a strict Content-Security-Policy.
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, cpSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync, cpSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -197,6 +197,13 @@ for (const [lang, { at }] of Object.entries(LANGS)) {
   page('index', lang, at, { versions: each((a) => a), ld: ldTag({ '@context': ld['@context'], '@graph': [...ld['@graph'].slice(0, 3), { '@type': 'FAQPage', inLanguage: lang, mainEntity: qa }] }) });
   page('download', lang, `${at}download/`, { versions: each((a) => `${a}download/`) });
 }
+// An address that doesn't exist. Cloudflare shows 404.html there, at any depth, so its links start at the root; without this file it shows
+// the home page, whose styles are then not found.
+const lost = page('doc', 'fr', '404/', { root: '/', home: '/', about: '/a-propos/', more: '', ld: '', md: `${SITE}llms.txt`, title: 'Page introuvable · Lemai', description: 'Cette adresse ne mène à aucune page.',
+  body: `<h1>Page introuvable</h1>\n<p>Cette adresse ne mène à aucune page. <a href="${SITE}">Retour à l’accueil</a></p>\n<p lang="en">This page doesn’t exist. <a href="${SITE}en/">Go to the home page</a></p>\n<p lang="ar" dir="rtl">هذه الصفحة غير موجودة. <a href="${SITE}ar/">العودة إلى الصفحة الرئيسية</a></p>` });
+writeFileSync(`${out}404.html`, lost.replace(/<meta name="robots"[^>]*>/, '<meta name="robots" content="noindex">').replace(/<link rel="(?:canonical|alternate)"[^>]*>\n?/g, ''));
+rmSync(`${out}404/index.html`);
+rmdirSync(`${out}404`);
 page('guide', 'fr', 'g/'); // a shared guide: links made by "Copy a link to share" (shareLink in src/core.ts) open here
 if (missing.size) throw new Error(`no translation in web/home/fr.json or ar.json for:\n${[...missing].join('\n')}`);
 
@@ -231,7 +238,9 @@ if (paddle && !/^(live|test)_\w+$/.test(paddle)) throw new Error('PADDLE_CLIENT_
 if (!read('web/pay.html').includes('__PADDLE_TOKEN__')) throw new Error('build: no place for the token in pay.html');
 writeFileSync(`${out}pay.html`, read('web/pay.html').replace('__PADDLE_TOKEN__', paddle));
 writeFileSync(`${out}.nojekyll`, '');
-// Cloudflare only: no page may be shown inside another site (a <meta> policy can't say this).
+// Cloudflare only: French is at the root, but people try /fr/ beside /en/ and /ar/; and no page may be shown inside another site (a <meta>
+// policy can't say this). No "/fr/*": /fr//other.site would then lead out of the site.
+writeFileSync(`${out}_redirects`, '/fr / 301\n/fr/ / 301\n/fr/download /download/ 301\n/fr/download/ /download/ 301\n');
 writeFileSync(`${out}_headers`, "/*\n  Content-Security-Policy: frame-ancestors 'none'\n");
 
 // The owner dashboard: its own page, sharing the site's config, Supabase client and theme.
