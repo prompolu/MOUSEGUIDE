@@ -848,9 +848,11 @@ async function mockServer(route) {
   check('home: a sign-in that lands on the home page is passed on to the web app', /\/app\/\?code=abc/.test(h.url()), h.url());
   check('home and download: no errors in the page', homeErrors.filter((e) => !/ERR_FAILED|net::/.test(e)).length === 0, homeErrors.join(' | '));
   // An address that doesn't exist, two folders deep: a page of its own, with its styles, that leads home.
-  const none = await h.goto(`${HOME}nothing/here/`);
-  const lost = await h.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, styled: document.styleSheets.length > 0 && getComputedStyle(document.querySelector('.nav')).display === 'flex', home: document.querySelector('main a')?.href, raw: /\{\{/.test(document.documentElement.outerHTML), index: document.querySelector('meta[name="robots"]').content }));
+  const np = await browser.newPage(); // at the address's root, as on Cloudflare: h only loads what is under HOME
+  const none = await np.goto(new URL('/nothing/here/', HOME).href);
+  const lost = await np.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, styled: document.styleSheets.length > 0 && getComputedStyle(document.querySelector('.nav')).display === 'flex', home: document.querySelector('main a')?.href, raw: /\{\{/.test(document.documentElement.outerHTML), index: document.querySelector('meta[name="robots"]').content }));
   check('an unknown address: a styled "not found" page that leads home', none.status() === 404 && lost.h1 === 'Page introuvable' && lost.styled && lost.home === 'https://lemai-app.pages.dev/' && !lost.raw && lost.index === 'noindex', JSON.stringify(lost));
+  await np.close();
   const hp = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   for (const u of ['', 'ar/', 'ar/darija/', 'guides/lemai-ou-chatgpt/', 'download/']) {
     await hp.goto(HOME + u);
