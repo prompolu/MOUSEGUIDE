@@ -491,7 +491,7 @@ function checkCv(html: string, said: string, own: string): string {
     const quote = squash(tag.match(/data-from="([^"]*)"/)?.[1] ?? '');
     return [...stems(item)].some((w) => known.has(w) && !titles.has(w)) || (!!quote && all.includes(quote) && [...stems(quote)].some((w) => known.has(w) && !rest.has(w)));
   };
-  const isBlank = (item: string) => /^\s*\[/.test(text(item)), count = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length;
+  const isBlank = (item: string) => /^\s*\[/.test(text(item));
   // what is left of a list's items; the blanks when nothing real is (a lone "[another task]" looks like a mistake)
   const sift = (list: string, each: RegExp, ok: (tag: string, item: string) => boolean, blanks: string[], told: string[] = []) => {
     const items = [...list.matchAll(each)], kept = items.filter((m) => isBlank(m[2]) || ok(m[1], m[2]));
@@ -520,9 +520,9 @@ function checkCv(html: string, said: string, own: string): string {
     return `${tag}${name}${fill === TO_FILL.fr ? ' : ' : ': '}${said ? fill.levels[best] : fill.level}${close}`;
   };
   // "Excel avancé", when they only said Excel
+  const levelled = new Set(spoken.flatMap((x) => x.level < 0 ? [] : [...x.w])); // one set, not every skill against every phrase: many of both would block the server
   const plainSkill = (whole: string, tag: string, item: string, close: string) => {
-    const w = new Set([...stems(item)].filter((x) => levelOf(x) < 0));
-    if (levelOf(plain(text(item))) < 0 || spoken.some((x) => x.level >= 0 && count(w, x.w))) return whole;
+    if (levelOf(plain(text(item))) < 0 || [...stems(item)].some((w) => levelOf(w) < 0 && levelled.has(w))) return whole;
     const theirs = (text(item).match(/[\p{L}\p{N}+#.]+/gu) ?? []).filter((x) => exact.has(plain(x)) && (levelOf(plain(x)) < 0 || /^bases?$/i.test(x)));
     return theirs.length ? tag + theirs.join(' ') + close : whole;
   };
