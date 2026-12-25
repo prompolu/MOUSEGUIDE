@@ -7,7 +7,7 @@ import { askGemini, callGemini, GeminiBusy, GeminiKeyError, jpegSize, locatedPoi
 import { DEV_TOOLS, GEMINI_SYSTEM, GUIDE_MODELS, RULES } from './prompts.ts';
 import { withCors } from '../_shared/cors.ts';
 import { json, secret } from '../_shared/http.ts';
-import { aboutUser, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, checkChat, checkFacts, CLAUDE_MAKE_PDF, CLAUDE_OFFER_GUIDE, forApp, geminiChatRequest, howto, pdfModel, pdfReply, openaiChatTools, replyLanguage, Skill, tidyPdf, WEB_SEARCH } from './chat.ts';
+import { aboutUser, asGemini, CHAT_SYSTEM, savedSkills, ChatMessage, chatStep, checkChat, checkFacts, CLAUDE_MAKE_PDF, CLAUDE_OFFER_GUIDE, forApp, geminiChatRequest, howto, noBlue, pdfModel, pdfReply, openaiChatTools, replyLanguage, Skill, tidyPdf, WEB_SEARCH } from './chat.ts';
 import { accessToken, decrypt, GoogleConfig, runTool } from '../_shared/google.ts';
 import { callCoding, codingMessages, CODING_MODEL, CODING_SYSTEM, CodingBusy, codingCost, FastProvider, NEMOTRON_FAST_MODEL, NEMOTRON_MODEL, NEMOTRON_URL, post, postCoding, postFast, textOnly } from './nvidia.ts';
 import { Ask, codingSkills } from './skills.ts';
@@ -413,7 +413,7 @@ Deno.serve(withCors(async (req) => {
     try {
       const step = await agentStep(withPageChecks(body.messages, allAsks(body.messages)), tools, system);
       step.message.calls = fixEdits(step.message.calls, body.messages)
-        .map((c) => c.name === 'CreatePDF' && typeof c.input.html === 'string' ? { ...c, input: { ...c.input, html: tidyPdf(c.input.html) } } : c);
+        .map((c) => c.name === 'CreatePDF' && typeof c.input.html === 'string' ? { ...c, input: { ...c.input, html: noBlue(tidyPdf(c.input.html), allAsks(body.messages)) } } : c);
       if (webDesign(allAsks(body.messages))) step.message.calls = scrubContacts(step.message.calls, allAsks(body.messages));
       // At most MAX_SERVER_CALLS server tools per step, so a step can't cost more than it reserved; the rest are refused.
       const spent = { cost: 0 };
@@ -492,8 +492,8 @@ Deno.serve(withCors(async (req) => {
         out = { ...out, cost: 0, tokens: 0 };
       }
       await settle(id, out.cost, out.tokens);
-      const said = [profile?.about, out.found, ...(body.skills ?? []).map((k: Skill) => k.instructions)].join('\n');
-      return json({ reply: forApp(checkFacts(out.reply, body.messages, said), body.pdf === true) });
+      const wishes = [profile?.about, ...(body.skills ?? []).map((k: Skill) => k.instructions)].join('\n');
+      return json({ reply: forApp(checkFacts(out.reply, body.messages, [wishes, out.found].join('\n'), wishes), body.pdf === true) });
     } catch (e) {
       await settle(id, failedCost(e, estimate), 0, true);
       if (e instanceof GeminiKeyError) return json({ error: 'bad_key' }, 400);

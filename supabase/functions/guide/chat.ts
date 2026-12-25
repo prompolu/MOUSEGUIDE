@@ -426,6 +426,18 @@ export const tidyPdf = (raw: string) => {
   return /class\s*=\s*["'][^"']*\bdoc-slide\b/.test(html) && !html.includes('.doc-slide{') ? html + SLIDES_STYLE : html;
 };
 
+// No blue in a document unless the person spoke of colours: the instructions say so, but small models forget. Each blue becomes the grey that is as dark.
+const COLOR_ASKED = /\b(?:colou?r|couleur|bleu|blue|navy|indigo|turquoise|a?zra[9q])|لون|لوان|زرق|زرقاء|#(?=\d*[a-f])[0-9a-f]{6}\b/;
+const greyed = (whole: string, r: number, g: number, b: number) => {
+  const range = b - Math.min(r, g), light = Math.round(.3 * r + .59 * g + .11 * b);
+  return b < g || b < r || range < 12 || r - g > range / 4 ? whole : `#${light.toString(16).padStart(2, '0').repeat(3)}`;
+};
+export const noBlue = (html: string, asked: string) => COLOR_ASKED.test(plain(asked)) ? html
+  : html.replace(/<style\b(?:(?!<style\b)[\s\S])*?<\/style>|\s(?:style|fill|stroke|color|bgcolor|stop-color)\s*=\s*(?:"[^"]*"|'[^']*')/gi, (css) => css
+    .replace(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi, (hex) => { const [r, g, b] = (hex.length < 5 ? hex.replace(/\w/g, '$&$&') : hex).match(/\w\w/g)!.map((x) => parseInt(x, 16)); return greyed(hex, r, g, b); })
+    .replace(/\brgb\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})\s*\)/gi, (whole, r, g, b) => greyed(whole, +r, +g, +b))
+    .replace(/(?<![\w.#-])(?:navy|(light|sky|alice|powder|lightsky)?(?:dark|medium|royal|steel|midnight|dodger|cornflower|deepsky)?blue)(?![\w-])/gi, (_, pale) => pale ? '#ececec' : '#2b2b2b'));
+
 // A document the AI wrote; without a title or any content it stays a plain answer.
 export function pdfReply(args: Any, text = ''): ChatReply {
   const title = clean(args?.title, 120), html = tidyPdf(String(args?.html ?? '').slice(0, 100_000));
@@ -466,7 +478,7 @@ const levelOf = (s: string) => LEVELS.findIndex((l) => l.test(s)); // -1: none
 
 // The sentence under the name may also use these words, which claim nothing about the person: what they look for, and how it is said.
 const HOPES = new Set(`recherche cherche nouvelle nouveau nouvel nouveaux opportunite poste emploi stage mission defi souhaite objectif rejoindre integrer contribuer apporter mettre profit valeur service competence savoir faire evoluer
-  carriere developper exercer actuellement titulaire diplome diplomee experimente profil base basee domaine secteur sein entreprise societe equipe permettre pouvoir fort forte connaissance connais maitrise parle travaille dispose possede justifie ayant knowledge know speak work seeking looking look opportunity role position join team company firm
+  carriere pratique developper exercer actuellement titulaire diplome diplomee experimente profil base basee domaine secteur sein entreprise societe equipe permettre pouvoir fort forte connaissance connais maitrise parle travaille dispose possede justifie ayant knowledge know speak work seeking looking look opportunity role position join team company firm
   contribute skill new graduate holder degree currently field sector within use using apply grow career challenge where based ابحث فرصة فرص جديدة جديد وظيفة منصب حاصل حاصلة شهادة مجال شركة مهاراتي مهارات`.split(/\s+/).map((w) => stem(plain(w))));
 // Praise the AI adds by habit: only the word goes ("comptable rigoureux avec 4 ans" keeps its 4 years), unless they said it or more hangs on it ("passionné par").
 const PRAISE = /(?:(?:,| et| and)? |^)((?:dynami(?:que|c)|motivée?|motivated|rigoureu(?:x|se)|sérieu(?:x|se)|ponctuel(?:le)?|punctual|souriante?|autonome|polyvalente?|organisée?|organi[sz]ed|passionnée?|passionate|impliquée?|enthousiaste|enthusiastic|fiable|reliable|consciencieu(?:x|se)|réacti(?:f|ve)|proacti(?:f|ve)|dévouée?|dedicated|hard-?working|detail-oriented|friendly|efficient|skilled)s?)(?=[ ,.]|$)(?! (?:par|de|du|des|dans|en|à|about|in|to|at)(?![\p{L}])| d')/giu;
@@ -535,7 +547,19 @@ function checkCv(html: string, said: string, own: string): string {
     const line = inner.replace(/<[^<>]*>/g, '').replace(/\s+/g, ' ').trim();
     if (!line || /[·|@]/.test(line)) return whole; // a line of contacts
     const all = line.split(/(?<=[.!?؟]) /), sober = all.map((s) => s.replace(PRAISE, (whole, w) => mine.has(stem(plain(w))) ? whole : '').replace(/^[ ,]*(?:(?:et|and) )?(\p{Ll})/u, (_, c) => c.toUpperCase()));
-    const kept = sober.filter((s) => { const t = s.replace(/\[[^\[\]]*\]/g, ' '); return /\p{L}/u.test(s) && [...stems(t)].every((w) => mine.has(w) || HOPES.has(w)) && (plain(t).match(/\d+/g) ?? []).every(knownNumber); });
+    const holds = (s: string) => { const t = s.replace(/\[[^\[\]]*\]/g, ' '); return /\p{L}/u.test(s) && [...stems(t)].every((w) => mine.has(w) || HOPES.has(w)) && (plain(t).match(/\d+/g) ?? []).every(knownNumber); };
+    // a sentence with something they didn't say keeps its first true part: "vendeuse avec 3 ans d'expérience, passionnée par la mode"
+    const start = (s: string) => {
+      let best = '', now = '';
+      for (const piece of s.split(/(?=[,;]? (?:et|and|dans|en|au|aux|in|for|pour|où|qui|who|where) |[,;] )/).slice(0, 12)) if (holds(now += piece)) best = now; else break;
+      return best.split(' ').length > 2 && [...stems(best)].some((w) => mine.has(w) && !HOPES.has(w)) ? `${best.replace(/[.!?؟]$/, '')}.` : '';
+    };
+    const part = (s: string) => {
+      const after = s.split(/[,;] /);
+      for (let i = 0; i < Math.min(after.length, 4); i++) { const t = start(after.slice(i).join(', ')); if (t) return t[0].toUpperCase() + t.slice(1); }
+      return '';
+    };
+    const kept = sober.map((s) => holds(s) ? s : part(s)).filter(Boolean);
     return kept.join(' ') === line ? whole : open + (kept.some((s) => !isBlank(s)) ? kept.join(' ') : fill.about) + close;
   };
   const P = /(<p\b[^<>]*>)((?:(?!<p\b)[\s\S])*?)(<\/p>)/g;
@@ -576,9 +600,9 @@ function checkInvoice(html: string, said: string): string {
 // Someone who asks for an example, or for ideas, wants what they didn't say. (A template is made of blanks.)
 const MAKE_UP = /\b(invente[rz]?|invent|imagine[rz]?|(?<!\b(?:je|il|elle|on|qui) )propose[rz]?|suggere[rz]?|suggest|make up|typical|typiques?|sample|fake|fictifs?|fictives?|an? example|un exemple|des exemples|exemples? de|remplis|(?<!\b(?:to|ll|will|can) )fill in)\b|اقترح|اخترع|مثال|(?<![\u0600-\u06ff])املا/;
 const EARLIER_PDF = /^[\s\S]*?\n\[PDF "[^\n]*"\]\n/; // apiWindow in src/core.ts: the intro, the title, then the document
-// said: what the AI read besides the messages (the person's profile, their skills, its searches). No check with a file or a picture, where
+// said: what the AI read besides the messages (the person's profile, their skills, its searches); wishes: the part the person wrote. No check with a file or a picture, where
 // the facts may be, nor on a translation of a document that was checked when it was made.
-export function checkFacts(reply: ChatReply, messages: ChatMessage[], said = ''): ChatReply {
+export function checkFacts(reply: ChatReply, messages: ChatMessage[], said = '', wishes = ''): ChatReply {
   if (reply.kind !== 'pdf') return reply;
   const asks = asksOf(messages), before = reply.pdf.html;
   const facts = [...messages.map((m) => m.role === 'user' ? m.text : m.text.replace(EARLIER_PDF, '').replace(/\[[^\[\]]*\]/g, ' ')), said].join('\n');
@@ -589,7 +613,7 @@ export function checkFacts(reply: ChatReply, messages: ChatMessage[], said = '')
   const after = (free ? undefined : kind?.check)?.(before, facts, own) ?? before;
   const blanks = (s: string) => s.match(/\[[^\[\]]+\]/g)?.length ?? 0;
   const tell = blanks(after) > blanks(before) && !/crochet|bracket|à compléter|to fill|fill in|قوس|معقوف/i.test(reply.text);
-  return { ...reply, text: tell ? `${reply.text} ${toFill(`${messages[messages.length - 1].text} ${reply.text}`).note}`.trim() : reply.text, pdf: { ...reply.pdf, html: after.replace(/ data-from=(?:"[^"]*"|'[^']*')/g, '') } };
+  return { ...reply, text: tell ? `${reply.text} ${toFill(`${messages[messages.length - 1].text} ${reply.text}`).note}`.trim() : reply.text, pdf: { ...reply.pdf, html: noBlue(after.replace(/ data-from=(?:"[^"]*"|'[^']*')/g, ''), [...theirs, wishes].join('\n')) } };
 }
 
 // Apps before 0.15 have no PDF card (they would show only the intro): they get the document as text in the answer.

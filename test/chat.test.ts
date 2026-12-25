@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatReplyFromGemini, chatStep, checkChat, checkEvent, checkFacts, forApp, geminiChatRequest, howto, openaiChatTools, PDF_PARTS, pdfModel } from '../supabase/functions/guide/chat.ts';
+import { chatReplyFromGemini, chatStep, checkChat, checkEvent, checkFacts, forApp, geminiChatRequest, howto, noBlue, openaiChatTools, PDF_PARTS, pdfModel } from '../supabase/functions/guide/chat.ts';
 
 const u = (text: string, image?: string) => ({ role: 'user', text, ...(image ? { image } : {}) });
 const a = (text: string) => ({ role: 'assistant', text });
@@ -123,6 +123,15 @@ test('a request for a document brings the model of its kind, and what small mode
     for (const c of pdfModel([{ role: 'user', text: `make ${ask}` }]).match(/doc-[a-z]+/g) ?? []) assert.ok((PDF_PARTS + deck).includes(c), c);
 });
 
+test('a document is never blue unless the person spoke of colours', () => {
+  const doc = '<style>:root{--doc:#2c3e50}</style><p style="color:navy;background:#EFF6FF;border-color:rgb(37, 99, 235)">Le ciel est bleu #2c3e50</p><svg><rect fill="#7a2e3a"/><rect fill="#36c"/></svg>';
+  assert.equal(noBlue(doc, 'Fais mon CV, commande #202601'), '<style>:root{--doc:#3b3b3b}</style><p style="color:#2b2b2b;background:#f5f5f5;border-color:#5f5f5f">Le ciel est bleu #2c3e50</p><svg><rect fill="#7a2e3a"/><rect fill="#626262"/></svg>');
+  for (const ask of ['Mets le titre en bleu', 'use my brand colors', 'بالأزرق من فضلك', 'dir liya CV b zra9', 'couleur #2c3e50']) assert.equal(noBlue(doc, ask), doc);
+  for (const kept of ['#0f766e', '#5b2a86', '#2b2b2b', '#14532d', '#b45309']) assert.equal(noBlue(`<style>:root{--doc:${kept}}</style>`, 'Fais un exposé'), `<style>:root{--doc:${kept}}</style>`);
+  const r = checkFacts({ kind: 'pdf', text: '', pdf: { title: 'Exposé', html: doc } }, [{ role: 'user', text: 'Fais un exposé sur la mer' }]);
+  assert.ok(r.kind === 'pdf' && r.pdf.html.includes('--doc:#3b3b3b'));
+});
+
 test('a CV says only what the person said, and an invoice leaves its number to them', () => {
   const check = (ask: string, html: string, extra: object = {}) => {
     const r = checkFacts({ kind: 'pdf', text: 'Voici.', pdf: { title: 't', html } }, [{ role: 'user', text: ask, ...extra }]);
@@ -178,6 +187,9 @@ test('a CV says only what the person said, and an invoice leaves its number to t
   assert.equal(about(ask, "Comptable rigoureux et motivé avec 4 ans d'expérience. Expert en fiscalité. À la recherche d’un nouveau poste."), "Comptable avec 4 ans d'expérience. À la recherche d’un nouveau poste.");
   assert.equal(about(ask, 'Motivé et rigoureux, comptable à Rabat. Autonome et souriant.'), 'Comptable à Rabat.');
   assert.equal(about(ask, 'Comptable à Rabat, je maîtrise Sage et Excel.'), 'Comptable à Rabat, je maîtrise Sage et Excel.');
+  assert.equal(about(ask, "Comptable motivée avec 4 ans d'expérience dans un cabinet, passionnée par les chiffres et la rigueur."), "Comptable avec 4 ans d'expérience dans un cabinet.");
+  assert.equal(about(ask, "Comptable avec 4 ans d'expérience au service des grandes entreprises. Je cherche un nouveau poste."), "Comptable avec 4 ans d'expérience. Je cherche un nouveau poste.");
+  assert.equal(about(ask, "Passionnée par les chiffres, je suis une comptable avec 4 ans d'expérience."), "Je suis une comptable avec 4 ans d'expérience.");
   assert.equal(about(ask, 'Comptable passionné par la finance.'), '[une phrase sur vous]');
   assert.equal(about('Mon CV : serveuse motivée, 3e année de droit', 'Serveuse motivée et souriante, en 3e année de droit.'), 'Serveuse motivée, en 3e année de droit.');
   assert.equal(about(ask, "Comptable avec 10 ans d'expérience."), '[une phrase sur vous]');
