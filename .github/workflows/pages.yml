@@ -39,18 +39,19 @@ jobs:
           npx playwright install --with-deps chromium
           node test/web/web.cjs
           node test/web/dashboard.cjs
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-        with:
-          enablement: true
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: site
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site
           path: site
           retention-days: 1
           if-no-files-found: error
+      - run: rm site/404.html # its links start at the root of the address; GitHub's copy of the site is in a folder
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
 
   # The same site on Cloudflare Pages (https://lemai-app.pages.dev/), with the Coding agent's skills (read by the
   # guide function) and the app downloads (functions/releases, from the R2 bucket in wrangler.toml). A job of its own:
