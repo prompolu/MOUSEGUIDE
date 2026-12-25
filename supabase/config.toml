@@ -52,3 +52,7 @@ verify_jwt = false
 
 [functions.report]
 verify_jwt = true
+
+# Anyone may see their site before they have an account, so this one checks the sign-in itself, for what needs one.
+[functions.sites]
+verify_jwt = false

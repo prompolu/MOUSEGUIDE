@@ -166,8 +166,9 @@ test('accounts are separate, the server keeps 50 chats and refuses broken ones, 
   assert.equal((await pg.query('select * from public.chats')).rows.length, 0);
 });
 
-test('someone who is not signed in can call no database function but the keep-alive ping', async () => {
+// A free site is a public page: anyone may see it, be counted on it and report it (20261226000000_sites.sql).
+test('someone who is not signed in can call no database function but the keep-alive ping and the public sites\' three', async () => {
   const pg = await db();
   const { rows } = await pg.query<{ f: string }>(`select proname as f from pg_proc where pronamespace = 'public'::regnamespace and has_function_privilege('anon', oid, 'execute')`);
-  assert.deepEqual(rows.map((r) => r.f), ['ping']);
+  assert.deepEqual(rows.map((r) => r.f).sort(), ['ping', 'site_page', 'site_report', 'site_seen']);
 });

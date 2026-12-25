@@ -1,0 +1,5 @@
+# Cloudflare Pages: the free sites people make with Lemai, at https://lemai-site.pages.dev/<name>. A project of its own, so a
+# bad site can never get Lemai's own address blocked. Built by sites/build.mjs; published from this folder.
+name = "lemai-site"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"

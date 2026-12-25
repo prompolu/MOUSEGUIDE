@@ -4,9 +4,12 @@
 'use strict';
 if (window.top !== window.self) { document.documentElement.replaceChildren(); throw new Error('Lemai refuses to run in a frame'); }
 
-// Sign-in links (Google, Apple, email confirmation) that land on the home page belong to the web app: pass them on.
+// Sign-in links (Google, Apple, email confirmation) that land on the home page belong to the web app, or to the free site
+// page (web/maker) when the sign-in started there: pass them on.
 if (/(^|[?&#])(code|access_token|error_description|token_hash)=/.test(location.search + location.hash) && !/\/(app|download)\//.test(location.pathname)) {
-  location.replace(`${/\/(en|ar)\/$/.test(location.pathname) ? '../' : ''}app/` + location.search + location.hash);
+  let to = 'app/';
+  try { if (sessionStorage.getItem('mg.back') === 'site/') to = 'site/'; sessionStorage.removeItem('mg.back'); } catch { /* storage blocked: the app */ }
+  location.replace(`${/\/(en|ar)\/$/.test(location.pathname) ? '../' : ''}${to}` + location.search + location.hash);
 }
 
 document.documentElement.classList.add('js');

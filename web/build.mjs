@@ -4,6 +4,7 @@
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync, cpSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 
 const require = createRequire(import.meta.url);
 const root = fileURLToPath(new URL('..', import.meta.url)); // decoded, so a folder name with spaces works
@@ -169,7 +170,7 @@ const page = (template, lang, dir, { versions, ...vars } = {}) => {
   return html;
 };
 const absolute = (t) => t.replace(/\]\(\//g, `](${SITE}`).replaceAll('](PRIVACY.md)', `](${SITE}privacy/)`).replaceAll('](REFUNDS.md)', `](${SITE}refunds/)`);
-const known = new Set(['', 'app/', 'download/', ...pages.map((p) => `${p.dir}/`)]);
+const known = new Set(['', 'app/', 'download/', 'site/', ...pages.map((p) => `${p.dir}/`)]);
 for (const p of pages) {
   for (const [, to] of p.body.matchAll(/\]\(\/([^)#]*)/g)) if (!known.has(to)) throw new Error(`${p.dir}: links to /${to}, which doesn't exist`);
   const lang = langOf(p.dir), up = '../'.repeat(p.dir.split('/').length), url = `${SITE}${p.dir}/`;
@@ -246,4 +247,10 @@ writeFileSync(`${out}_headers`, "/*\n  Content-Security-Policy: frame-ancestors 
 // The owner dashboard: its own page, sharing the site's config, Supabase client and theme.
 mkdirSync(`${out}dashboard`);
 writeFileSync(`${out}dashboard/index.html`, read('web/dashboard/index.html').replace('__SUPABASE__', cfg.supabaseUrl));
+// The page that makes a free site: https://lemai-app.pages.dev/site/. The sites themselves are elsewhere (sites/).
+mkdirSync(`${out}site`);
+writeFileSync(`${out}site/index.html`, read('web/maker/index.html').replaceAll('__SUPABASE__', cfg.supabaseUrl));
+copyFileSync(`${root}web/maker/maker.css`, `${out}site/maker.css`);
+for (const d of ['f', 'p']) cpSync(`${root}sites/static/${d}`, `${out}site/${d}`, { recursive: true }); // the free sites' title fonts and first photos, for the preview
+await build({ entryPoints: [`${root}web/maker/maker.js`], outfile: `${out}site/maker.js`, bundle: true, minify: true, format: 'iife', target: ['chrome87', 'safari15'], legalComments: 'none', logLevel: 'warning' });
 console.log(`site built in ${out}`);

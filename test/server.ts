@@ -34,6 +34,7 @@ registerHooks({
 // The parts of Supabase's client that the functions use, as the service role. fail: tables or functions that must fail.
 export const fail = new Set<string>();
 export const queries: string[] = [];
+export const files = new Set<string>(); // what Storage holds
 export function admin(pg: PGlite, users: Record<string, { id: string; email?: string; aal?: string }>) {
   const run = async (name: string, sql: string, args: unknown[]) => {
     queries.push(name);
@@ -74,7 +75,7 @@ export function admin(pg: PGlite, users: Record<string, { id: string; email?: st
       const r: Any = await run(fn, `select public.${fn}(${Object.keys(args).map((k, i) => `${k} => $${i + 1}`)}) as v`, Object.values(args));
       return { ...r, data: r.data?.[0]?.v ?? null };
     },
-    storage: { from: () => ({ remove: async () => ({}) }) },
+    storage: { from: () => ({ remove: async (p: string[]) => { for (const x of p) files.delete(x); return {}; }, upload: async (p: string) => { files.add(p); return { error: null }; } }) },
     auth: {
       getUser: async (t: string) => ({ data: { user: users[t] ?? null } }),
       getClaims: async (t: string) => ({ data: users[t] ? { claims: { sub: users[t].id, aal: users[t].aal ?? 'aal1' } } : null }),

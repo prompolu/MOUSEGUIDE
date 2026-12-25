@@ -4,7 +4,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { ALICE, BOB, db } from './db.ts';
-import { admin, fail, outside, serve } from './server.ts';
+import { admin, fail, files, outside, serve } from './server.ts';
 import { pinnedFetch } from '../supabase/functions/guide/agent.ts';
 import { encrypt } from '../supabase/functions/_shared/google.ts';
 import { OIDC_ISSUER } from '../supabase/functions/signing-key/claims.ts';
@@ -13,7 +13,7 @@ import { onRequest } from '../functions/releases/[[path]].js';
 type Any = any;
 const KEY32 = Buffer.alloc(32, 7).toString('base64');
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x02, 0xd0, 0x05, 0x00, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01]), Buffer.alloc(30)]).toString('base64'); // 1280x720
-const USERS = { alice: { id: ALICE, email: 'alice@example.com' }, bob: { id: BOB, email: 'bob@example.com' }, face: { id: ALICE, email: 'alice@example.com', aal: 'aal2' } };
+const USERS = { alice: { id: ALICE, email: 'alice@example.com', email_confirmed_at: 'x' }, bob: { id: BOB, email: 'bob@example.com' }, face: { id: ALICE, email: 'alice@example.com', aal: 'aal2' } };
 const usage = { promptTokenCount: 1000, candidatesTokenCount: 50, totalTokenCount: 1050 };
 const gemini = (...parts: Any[]) => ({ json: { candidates: [{ content: { role: 'model', parts } }], usageMetadata: usage } });
 const openai = (message: Any, finish_reason = 'stop') => ({ json: { choices: [{ message, finish_reason }], usage: { prompt_tokens: 1000, completion_tokens: 50, total_tokens: 1050 } } });
@@ -25,7 +25,7 @@ quiet();
 beforeEach(() => { fail.clear(); outside.net = (u) => { throw new Error(`no answer for ${u}`); }; });
 
 test('every function refuses a wrong method and someone who is not signed in', async () => {
-  for (const name of ['account', 'admin', 'billing', 'connectors', 'guide', 'report', 'signing-key']) {
+  for (const name of ['account', 'admin', 'billing', 'connectors', 'guide', 'report', 'signing-key', 'sites']) {
     const { call } = await start(name, { PADDLE_API_KEY: 'k', PADDLE_CLIENT_TOKEN: 't' });
     outside.jwt = () => { throw new Error('bad token'); };
     assert.equal((await call(undefined, '', { method: 'GET' })).status, 405, name);
@@ -538,4 +538,76 @@ test('a page is fetched from the address that was checked, under its own name', 
     const keep = setInterval(() => {}, 20);
     await assert.rejects(pinnedFetch(new URL('http://site.example/'), ['192.0.2.2'], {}, AbortSignal.timeout(50)), /too long/).finally(() => clearInterval(keep));
   } finally { g.Deno = was; }
+});
+
+const CAFE = { name: 'Café Nour', lang: 'fr', look: 'cafe', art: 'coffee', tag: 'Petit-déjeuner à Agdal', about: null, city: 'Rabat', hours: null, items: [{ n: 'Msemen', p: 8, d: null }, { n: 'Café noir', p: 12, d: null }] };
+test('sites: a message becomes a site, and only what the AI checked goes online', async () => {
+  const { pg, call } = await start('sites', { GEMINI_API_KEY: 'k', SITE_REVIEW_FIRST: '0' });
+  const make = (answer: Any, body: Any = {}, who = '') => { outside.net = () => gemini({ text: JSON.stringify(answer) }); return call({ action: 'make', text: '3ndi café f Agdal', ...body }, who); };
+  assert.equal((await call({ action: 'make', text: ' ' })).status, 400);
+  assert.deepEqual((await make({ refuse: 'Non' })).json, { refuse: 'Non' });
+  assert.equal((await make({ items: [] })).status, 503); // no name: not a site
+  const { site, sig } = (await make(CAFE)).json; // no account
+  assert.deepEqual(site, CAFE);
+  const extra = { color: 1, phone: '06 12 34 56 78', insta: '@cafe.nour' };
+  const put = (body: Any, who = 'alice') => call({ action: 'publish', ...body }, who);
+  assert.equal((await put({ site, sig, extra }, '')).status, 401);
+  assert.equal((await put({ site, sig, extra }, 'bob')).json.error, 'confirm'); // unconfirmed email
+  assert.equal((await put({ site: { ...site, tag: 'Donnez votre code' }, sig, extra })).json.error, 'again'); // not what the AI wrote
+  assert.equal((await put({ extra })).json.error, 'again'); // nothing to keep yet
+  assert.equal((await put({ site, sig, extra: { ...extra, phone: '123' } })).json.error, 'phone');
+  assert.deepEqual((await put({ site, sig, extra })).json, { slug: 'cafe-nour', state: 'live' });
+  const page = async () => (await pg.query<Any>("select public.site_page('cafe-nour') as v")).rows[0].v;
+  assert.deepEqual(await page(), { site: CAFE, extra: { look: '', color: 1, phone: '212612345678', insta: 'cafe.nour', cover: '', photos: {} }, line: true });
+
+  // A photo is looked at first, follows its item when the list changes, and goes when the site goes.
+  const photo = (ok: boolean, body: Any) => { outside.net = () => gemini({ text: JSON.stringify({ ok }) }); return call({ action: 'photo', image: JPEG, ...body }, 'alice'); };
+  assert.equal((await photo(true, { slot: 5 })).json.error, 'bad_slot');
+  assert.equal((await photo(true, { slot: 0, image: 'aGVsbG8=' })).json.error, 'bad_image');
+  assert.equal((await photo(false, { slot: 0 })).json.error, 'photo_refused');
+  const p0 = (await photo(true, { slot: 0 })).json.extra.photos[0];
+  assert.match(p0, /^cafe-nour\/[0-9a-f]{16}\.jpg$/);
+  await photo(true, { slot: 0 });
+  assert.equal(files.size, 1); // the replaced one is gone
+  const next = (await make({ ...CAFE, items: [CAFE.items[1], CAFE.items[0]] }, { now: site })).json;
+  await put({ site: next.site, sig: next.sig, extra });
+  assert.deepEqual(Object.keys((await page()).extra.photos), ['1']);
+  await put({ extra: { ...extra, color: 3 } }); // colours alone need no new text
+  assert.equal((await page()).extra.color, 3);
+
+  // Words of a bank wait for a person; a hidden site can't show itself again by an edit.
+  const bank = (await make({ ...CAFE, tag: 'Votre banque Attijari' })).json;
+  assert.equal((await put({ site: bank.site, sig: bank.sig, extra })).json.state, 'waiting');
+  assert.equal(await page(), null);
+  await pg.query("select public.site_review('cafe-nour', 'hidden')");
+  assert.equal((await put({ site, sig, extra })).json.state, 'hidden');
+  assert.deepEqual((await call({ action: 'delete' }, 'alice')).json, { ok: true });
+  assert.equal(files.size, 0);
+  assert.equal((await put({ site, sig, extra })).json.state, 'hidden'); // nor by deleting it and making a new one
+  await pg.query("select public.site_review('cafe-nour', 'live')"); // the owner changes their mind
+  await call({ action: 'delete' }, 'alice');
+  assert.equal((await put({ site, sig, extra })).json.state, 'live');
+  await call({ action: 'delete' }, 'alice');
+  assert.equal((await call({ action: 'delete' }, 'alice')).status, 404);
+
+  await pg.query("update public.site_makes set n = 60");
+  assert.equal((await make(CAFE)).status, 429); // the day is used up
+  assert.equal((await make(CAFE, {}, 'alice')).status, 200); // an account has its own count
+  outside.net = () => ({ status: 503 });
+  assert.equal((await call({ action: 'make', text: 'café' }, 'alice')).status, 503);
+});
+
+test('sites: the first ones wait for the owner, who shows or hides them in the dashboard', async () => {
+  const pg = await db(), sites = await serve('sites', { GEMINI_API_KEY: 'k' }, admin(pg, USERS));
+  outside.net = () => gemini({ text: JSON.stringify(CAFE) });
+  const { site, sig } = (await sites({ action: 'make', text: 'café' })).json;
+  assert.equal((await sites({ action: 'publish', site, sig, extra: { phone: '+212 612-345678' } }, 'alice')).json.state, 'waiting');
+  const call = await serve('admin', {}, admin(pg, USERS));
+  await pg.query('insert into public.admins (user_id) values ($1)', [ALICE]);
+  assert.equal((await call({ action: 'sites' }, 'alice')).json.error, 'second_step');
+  const list = (await call({ action: 'sites' }, 'face')).json;
+  assert.deepEqual([list.total, list.sites[0].slug, list.sites[0].state], [1, 'cafe-nour', 'waiting']);
+  assert.deepEqual((await call({ action: 'site', slug: 'cafe-nour', state: 'live' }, 'face')).json, { ok: true });
+  assert.ok((await pg.query<Any>("select public.site_page('cafe-nour') as v")).rows[0].v);
+  assert.equal((await call({ action: 'site', slug: 'cafe-nour', state: 'gone' }, 'face')).status, 400);
 });

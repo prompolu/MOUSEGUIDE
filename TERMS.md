@@ -1,6 +1,6 @@
 # Lemai terms of use
 
-*Last updated: 20 December 2026*
+*Last updated: 25 December 2026*
 
 By using Lemai you agree to these terms. **You must be 18 or older to use Lemai.**
 
@@ -11,7 +11,8 @@ By using Lemai you agree to these terms. **You must be 18 or older to use Lemai.
 5. **Refunds.** You can get your money back within 30 days of your first payment: see the [refund policy](REFUNDS.md).
 6. **Your account.** Keep your password to yourself. You can delete your account at any time in Settings.
 7. **Third-party AI.** Answers come from Google Gemini and, for Coding, NVIDIA, DeepSeek or Anthropic (or another AI provider we may use). Their terms also apply to what you send. See the [privacy policy](PRIVACY.md).
-8. **No warranty.** Lemai is provided as is, without any guarantee that it will be available, accurate or fit for a particular purpose. As far as the law allows, we're not liable for any loss caused by using it.
-9. **Changes.** We may update Lemai and these terms. The current version is always published here.
+8. **Free sites.** You're responsible for the site you put online, its photos and what you sell. No scams, no passing for someone else, nothing illegal, and only photos you may use. We may look at a site before it goes online, and hide or remove one that breaks these rules. A free site shows Lemai's name; it goes for good once three new people have made an account through your link.
+9. **No warranty.** Lemai is provided as is, without any guarantee that it will be available, accurate or fit for a particular purpose. As far as the law allows, we're not liable for any loss caused by using it.
+10. **Changes.** We may update Lemai and these terms. The current version is always published here.
 
 Questions: https://github.com/prompolu/lemai/issues

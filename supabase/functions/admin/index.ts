@@ -52,5 +52,11 @@ Deno.serve(withCors(async (req) => {
     if (error) { console.error('admin_stats', error.message); return json({ error: 'server' }, 500); }
     return json({ ...stats, health: { server: 'ok', ai, checked_at: new Date().toISOString() } });
   }
+  // The free sites: the list to look through, and one decision.
+  if (body?.action === 'sites' || (body?.action === 'site' && ['live', 'hidden'].includes(body.state))) {
+    const { data, error } = body.action === 'sites' ? await admin.rpc('site_list') : await admin.rpc('site_review', { p_slug: String(body.slug ?? ''), p_state: body.state });
+    if (error) { console.error(body.action, error.message); return json({ error: 'server' }, 500); }
+    return json(body.action === 'sites' ? data : { ok: data });
+  }
   return json({ error: 'bad_action' }, 400);
 }));

@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { Box, Button, Card, Chip, Divider, Paper, Stack, TextField, Typography, useTheme } from '@mui/material';
 import { keyframes } from '@mui/system';
 import { COLORS, Logo, Themed, enter, motion } from './theme.jsx';
+import { SITES } from '../supabase/functions/_shared/site.ts';
 import { CheckCircleIcon, ErrorIcon, LockIcon, RefreshIcon, WarningIcon } from './icons.jsx';
 
 const draw = keyframes`from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; }`;
@@ -170,6 +171,27 @@ const HealthChip = ({ state, label, i }) => (
     icon={state === 'good' ? <CheckCircleIcon /> : state === 'warning' ? <WarningIcon /> : <ErrorIcon />} sx={{ fontSize: 13.5, maxWidth: '100%', height: 'auto', minHeight: 32, '& .MuiChip-label': { whiteSpace: 'normal', py: 0.5 }, ...enter(i, 'pop') }} />
 );
 
+// The free sites: those waiting for a look come first. Each opens in its own tab once it is online.
+function Sites() {
+  const [v, setV] = useState(null), [msg, setMsg] = useState('Loading…');
+  const load = useCallback(() => admin({ action: 'sites' }).then((r) => { setV(r); setMsg(''); }, (e) => setMsg(say(e))), []);
+  useEffect(() => { load(); }, [load]);
+  const decide = async (slug, state) => { setMsg('…'); try { await admin({ action: 'site', slug, state }); await load(); } catch (e) { setMsg(say(e)); } };
+  return (
+    <>
+      <Typography id="sitesMsg" role="status" variant="body2" color="textSecondary">{msg || `${fmt(v.total)} sites · ${fmt(v.brought)} came from another site`}</Typography>
+      {v && <Table id="sites" head={['Site', 'What it says', 'WhatsApp', 'Owner', 'Visits', 'Reports', 'State', '']} empty="No sites yet." rows={v.sites.map((x) => [
+        x.state === 'live' ? <a key="a" href={`${SITES}/${x.slug}?me`} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{x.name}</a> : x.name,
+        { msg: [x.tag, ...(x.items ?? []).map((i) => (i.p ? `${i.n} ${i.p} DH` : i.n))].filter(Boolean).join(' · ') }, x.phone, x.email, { num: fmt(x.views) }, { num: fmt(x.reports) },
+        { live: 'Online', waiting: 'Waiting for you', hidden: 'Hidden' }[x.state],
+        <Stack key="b" direction="row" sx={{ gap: 1 }}>
+          {x.state !== 'live' && <Button size="small" variant="contained" onClick={() => decide(x.slug, 'live')}>Put online</Button>}
+          {x.state !== 'hidden' && <Button size="small" variant="outlined" onClick={() => decide(x.slug, 'hidden')}>Hide</Button>}
+        </Stack>])} />}
+    </>
+  );
+}
+
 function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
   const [tip, setTip] = useState(null);
   const [faceN, setFaceN] = useState(null), [secMsg, setSecMsg] = useState(''), [pinOpen, setPinOpen] = useState(false), [newPin, setNewPin] = useState('');
@@ -243,6 +265,7 @@ function Dashboard({ s, gh, days, setDays, reload, lock, updated }) {
         {defs.map((def, i) => <Chart key={`${def.title}${days}`} def={def} d={d} setTip={setTip} i={i} />)}
       </Box>
       {[
+        ['Free sites', <Sites key={updated} />],
         ['Recent users', <Table id="users" head={['Email', 'Plan', 'Joined', 'Last active', 'Email confirmed']} rows={s.recent_users.map((u) => [u.email ?? '', <Chip key="p" size="small" className={u.plan === 'free' ? 'badge' : 'badge pro'} color={u.plan === 'free' ? 'default' : 'secondary'} label={({ plus: 'Plus', pro: 'Pro', max: 'Max' })[u.plan] ?? 'Free'} />, when(u.joined), u.last_active ? day(u.last_active) : 'never', u.confirmed ? 'yes' : 'not yet'])} />],
         ['Latest errors from the apps', <Table id="errors" head={['When', 'Version', 'System', 'Kind', 'Message']} empty="No errors reported." rows={s.recent_errors.map((e) => [when(e.created_at), e.version, e.os, e.kind, { msg: e.message }])} />],
         ['Downloads', <Table id="downloads" head={['Release', 'File', 'Downloads']} empty={gh && !dl ? "GitHub didn't answer (it allows 60 requests an hour). Try Refresh later." : ''}

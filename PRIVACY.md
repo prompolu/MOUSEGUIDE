@@ -1,6 +1,6 @@
 # Lemai privacy policy
 
-*Last updated: 20 December 2026*
+*Last updated: 25 December 2026*
 
 Lemai is a desktop assistant that answers questions and shows you, step by step, where to click on your own screen. This page explains what it collects, why, and what never leaves your computer.
 
@@ -44,7 +44,19 @@ Lemai asks once whether you want the same conversations on every device you sign
 
 ## What the people running Lemai can see
 
-A private dashboard, open only to Lemai's owner after a password plus Face ID or a PIN, shows totals and daily counts (sign-ups, active users, messages, guides, AI tokens used, likes and dislikes, error reports) and the latest accounts with their email address, plan, sign-up date and last day of activity. It never shows questions, answers, conversations or screenshots.
+A private dashboard, open only to Lemai's owner after a password plus Face ID or a PIN, shows totals and daily counts (sign-ups, active users, messages, guides, AI tokens used, likes and dislikes, error reports) and the latest accounts with their email address, plan, sign-up date and last day of activity. It never shows questions, answers, conversations or screenshots. It also lists the free sites people put online.
+
+## The free site you can make
+
+You can describe what you do and get a one-page site.
+- **Your message** goes to Google Gemini, which writes the site. Until you put it online, the site is kept only in your browser.
+- **Once online, everything on it is public**: its name and texts, your prices, your WhatsApp number, your Instagram name and your photos. It is stored with Supabase and shown by Cloudflare.
+- **Photos** are redrawn in your browser first, which removes where they were taken. Google Gemini then checks that each may be on a public page.
+- **Visits** are only counted: how many devices opened your site each day. No name, address or profile of a visitor is kept.
+- **Without an account**, tries are limited with a one-way code made from your internet address. It changes every day and can't be turned back into the address.
+- **If you came through someone's site**, we keep that link between the two accounts, to take Lemai's name off their site after three people. They only see how many.
+- **Lemai's owner can see** each site with its WhatsApp number and account email, to stop scams.
+- **Deleting** the site, or your account, removes its texts, photos and counts at once (a copy can stay up to one minute in Cloudflare's cache). If we had hidden your site for breaking the rules, we remember that until you delete your account.
 
 ## The website version
 

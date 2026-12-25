@@ -10,3 +10,4 @@ test/guide/out/
 supabase/.temp/
 marketing/marketing-plan.md
 .DS_Store
+sites/public/
