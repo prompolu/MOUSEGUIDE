@@ -179,6 +179,12 @@ test('a CV says only what the person said, and an invoice leaves its number to t
   assert.deepEqual(tasks([shop], 'Accueil des clientes', 'Mise en rayon', 'Encaissement', 'Fidélisation'), ['Accueil des clientes', 'Je range le magasin', 'Je tiens la caisse']);
   assert.deepEqual(tasks([shop], 'Accueil des clientes', 'Rangement du magasin', 'Tenue de la caisse'), ['Accueil des clientes', 'Rangement du magasin', 'Tenue de la caisse']);
   assert.deepEqual(tasks([shop], 'Rangement', 'Accueil des clientes', 'Fidélisation'), ['Rangement', 'Accueil des clientes', 'Je tiens la caisse']); // never the same task twice
+  // an ending they didn't say is cut; their own words come back when too little is left, or when the ending hid another task
+  assert.deepEqual(tasks([shop], "J'accueille les clientes et assure un conseil personnalisé.", 'Mise en rayon, rangement et tenue de la boutique', 'Gestion de la caisse et encaissement'), ["J'accueille les clientes.", 'Je range le magasin', 'Gestion de la caisse']);
+  assert.deepEqual(tasks([shop], 'Accueil et conseil des clientes', 'Gestion de la caisse et mise en rayon'), ["J'accueille les clientes", 'Gestion de la caisse', 'Je range le magasin']);
+  assert.deepEqual(tasks([shop], 'Accueil des clientes et tenue de la caisse', 'Rangement du magasin tout en garantissant sa propreté'), ['Accueil des clientes et tenue de la caisse', 'Rangement du magasin']);
+  const paid = 'Mon CV : je fais la saisie des factures, les déclarations de TVA et la paie de 12 salariés, avec Sage. Je relance les clients par email';
+  assert.deepEqual(tasks([paid], 'Saisie des factures avec Sage', 'Déclarations (TVA, bilans) et audit', 'Paie de 12 salariés et de 3 cadres', 'Relance des clients par email'), ['Saisie des factures avec Sage', 'Déclarations (TVA)', 'Paie de 12 salariés', 'Relance des clients par email']);
   assert.deepEqual(tasks(['Je prépare un exposé sur le lait', 'Fais mon CV : je suis vendeuse'], 'Encaissement'), ['[votre tâche principale]', '[une autre tâche]']);
   assert.deepEqual(tasks(['Mon CV : je suis vendeuse, je range <img src=x onerror=a()> les rayons'], 'Merchandising'), ['Je range img src=x onerror=a() les rayons']);
   // the sentence under the name: no praise, job or number they didn't give, but what they look for may be said

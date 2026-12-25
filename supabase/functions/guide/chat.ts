@@ -488,9 +488,12 @@ const ONE_TO_TEN = 'un one deux two trois three quatre four cinq five six six se
 const I_DO = /^(?:je |j'|nous |i |we |أ(?!نا(?![\u0600-\u06ff])|تقن|تكلم|عرف|بحث|ريد|سكن|عمل|درس|حب))/;
 const NOT_A_TASK = /\b(?:suis|ai|ne|cherche|recherche|veu[xt]|voudrais|souhaite|aimerais|habite|vis|parle|connais|maitrise|sais|travaille|bosse|aime|adore|joue|pense|espere|am|have|had|look|want|need|live|speak|know|work|like|love|play|hope|study|etudie|apprends|learn|peux|can|vais|will|dois|must|viens|come|prefere|prefer|postule|apply|envoie|send|demande|ask|remercie|thank|interesse|vous|te|you)\b|m'appelle|i'[mvdl]|[jt]e t'/;
 
+// Where a task may go on to something else: "..., et assure un conseil personnalisé", "... tout en garantissant", "... (TVA, IS)".
+const JOINT = /(?= و\p{L}{2}|(?:[,،]| ;| [–—:-]| &amp;| (?:et|and|ainsi que|as well as|tout en|en \p{L}+ant|while|afin de|pour|to|ensuring|avec|with|dans|selon)) | \()/u;
+
 // A CV's tasks and skills stay when the person's words name them, or when data-from quotes those words (a CV in another language than the
 // request); language levels, when they were said beside the language, and never above what was said. A task told too far from the person's
-// words to be recognised gives way to their own words, and blanks take the place of a list with nothing left.
+// words to be recognised gives way to their own words, an ending they didn't say is cut, and blanks take the place of a list with nothing left.
 // shortcut: works on word beginnings; have the AI check it if people complain.
 // Its patterns stop at the next tag, and gaps are closed before the slow one: a hostile document would otherwise block the server.
 function checkCv(html: string, said: string, own: string): string {
@@ -505,13 +508,24 @@ function checkCv(html: string, said: string, own: string): string {
   };
   const isBlank = (item: string) => /^\s*\[/.test(text(item));
   // what is left of a list's items; the blanks when nothing real is (a lone "[another task]" looks like a mistake)
-  const sift = (list: string, each: RegExp, ok: (tag: string, item: string) => boolean, blanks: string[], told: string[] = []) => {
-    const items = [...list.matchAll(each)], kept = items.filter((m) => isBlank(m[2]) || ok(m[1], m[2]));
-    if (kept.length === items.length) return list;
+  const sift = (list: string, each: RegExp, ok: (tag: string, item: string) => boolean, blanks: string[], told: string[] = [], cut = (item: string, _others: Map<string, number>) => item) => {
+    const items = [...list.matchAll(each)], seen = new Set<string>();
+    let gone = 0;
+    const good = items.filter((m) => isBlank(m[2]) || ok(m[1], m[2]) || !++gone), named = new Map<string, number>(); // in how many items each word is
+    for (const m of good) for (const w of stems(m[2])) named.set(w, (named.get(w) ?? 0) + 1);
+    const kept = good.flatMap(([whole, open, item, close]) => {
+      const short = cut(item, named);
+      if (short === item) { seen.add(squash(item)); return [[whole, open, item]]; }
+      gone++;
+      if (seen.has(squash(short))) return [];
+      seen.add(squash(short));
+      return [[open + short + close, open, short]];
+    });
+    if (!gone) return list;
     const start = items[0].index, last = items[items.length - 1], end = last.index + last[0].length, real = kept.filter((m) => !isBlank(m[2]));
     // told, and nowhere in the CV: the AI's words for it are among those that go
     const there = told.length ? stems(real.map((m) => `${m[1].match(/data-from="([^"]*)"/)?.[1] ?? ''} ${m[2]}`).join(' ')) : EMPTY, missing = (t: string) => { const w = [...stems(t)]; return w.length > 0 && 2 * w.filter((x) => there.has(x) || elsewhere.has(x)).length < w.length; };
-    const lost = told.filter(missing).slice(0, items.length - real.length);
+    const lost = told.filter(missing).slice(0, gone);
     const wrap = (t: string) => items[0][1] + t + items[0][3];
     return list.slice(0, start) + (real.length || lost.length ? [...real.map((m) => m[0]), ...lost.map(wrap), ...kept.filter((m) => isBlank(m[2])).map((m) => m[0])] : blanks.map(wrap)).join(' ') + list.slice(end);
   };
@@ -539,10 +553,36 @@ function checkCv(html: string, said: string, own: string): string {
     return theirs.length ? tag + theirs.join(' ') + close : whole;
   };
   const same = toFill(own) === fill, mine = stems(said); // the two checks below compare words, so only in the language of the request
-  const told = !same ? [] : own.slice(0, 20_000).replace(/[’]/g, "'").split(/[,;:.!?\n،؛؟]|\s(?:et|and|puis|then)\s(?=je |j'|i )|\sو(?=أ)/i).map((t) => t.replace(/[<>&[\]\s]+/g, ' ').trim())
-    .filter((t) => t.length < 120 && I_DO.test(t.toLowerCase()) && !NOT_A_TASK.test(plain(t))).map((t) => t[0].toUpperCase() + t.slice(1));
+  const phrases = !same ? [] : own.slice(0, 20_000).replace(/[’]/g, "'").split(/[,;:.!?\n،؛؟]|\s(?:et|and|puis|then)\s(?=je |j'|i )|\sو(?=أ)/i).map((t) => t.replace(/[<>&[\]\s]+/g, ' ').trim())
+    .filter((t) => t && t.length < 120 && !NOT_A_TASK.test(plain(t)) && !/\bcv\b|resume/.test(plain(t))).map((t) => t[0].toUpperCase() + t.slice(1));
+  const told = phrases.filter((t) => I_DO.test(t.toLowerCase()));
   const years = [new Date().getFullYear(), ...(said.match(/\b(?:19|20)\d\d\b/g) ?? []).slice(0, 50).map(Number)], spelt = new Set(words(said).map((w) => ONE_TO_TEN.indexOf(w)).filter((n) => n >= 0).map((n) => String((n >> 1) + 1)));
   const digits = new Set(said.match(/\d+/g)), knownNumber = (n: string) => digits.has(n) || spelt.has(n) || years.some((y) => years.includes(y - Number(n)));
+  // A true task with an ending they didn't say keeps its true part, or gives way to their own words when little of them is left.
+  const where = new Map<string, number[]>(), whose = new Map<string, string>();
+  if (same) spoken.forEach((x, i) => x.w.forEach((w) => { const at = where.get(w) ?? []; if (at.length < 50) where.set(w, [...at, i]); }));
+  for (const t of phrases) for (const w of stems(t)) if (!whose.has(w)) whose.set(w, t);
+  let tasks = 0;
+  const cutTask = (item: string, named: Map<string, number>) => {
+    if (!same || item.length > 400 || isBlank(item) || ++tasks > 60) return item; // nobody lists more, and a long text stays quick to check
+    const line = item.replace(/<[^<>]*>/g, '').replace(/\s+/g, ' ').trim().replace(/\.$/, ''), pieces = line.split(JOINT);
+    const covered = new Set<number>(), left: string[] = [];
+    const kept = pieces.filter((piece) => {
+      const w = [...stems(piece.replace(/\[[^\[\]]*\]/g, ' '))], theirs = w.filter((x) => known.has(x) && !titles.has(x));
+      const fresh = [...new Set(theirs.flatMap((x) => where.get(x) ?? []))].filter((i) => !covered.has(i)); // what they said, and this task has not told yet
+      if (!fresh.length && !(w.every((x) => mine.has(x)) && (plain(piece).match(/\d+/g) ?? []).every(knownNumber))) return false;
+      const shared = (i: number) => w.filter((x) => spoken[i].w.has(x)).length;
+      if (fresh.length) covered.add(fresh.reduce((best, i) => shared(i) > shared(best) ? i : best));
+      left.push(...theirs);
+      return true;
+    });
+    if (kept.length === pieces.length || !left.length) return item;
+    const theirs = left.map((w) => whose.get(w)).find(Boolean), rest = stems(kept.join(' ')), whole = stems(item);
+    const lacks = theirs && (kept[0] !== pieces[0] || [...stems(theirs.replace(/^(?:je |j'|i |أ)\S+/i, ''))].some((w) => !rest.has(w) && (named.get(w) ?? 0) <= (whole.has(w) ? 1 : 0))); // told nowhere else in the list
+    let task = lacks ? theirs : kept.join('').replace(/^[ ,،;:–—-]+(?:(?:et|and) )?/, '').replace(/[ ,،;:–—-]+$/, '');
+    if (task.includes('(') && !task.includes(')')) task += ')';
+    return task[0].toUpperCase() + task.slice(1) + (/\.\s*$/.test(item) ? '.' : '');
+  };
   const aboutThem = (whole: string, open: string, inner: string, close: string) => {
     const line = inner.replace(/<[^<>]*>/g, '').replace(/\s+/g, ' ').trim();
     if (!line || /[·|@]/.test(line)) return whole; // a line of contacts
@@ -572,7 +612,7 @@ function checkCv(html: string, said: string, own: string): string {
     const skill = (tag: string, item: string) => backed(tag, item) || words(item).some((w, _, ws) => exact.has(w) && (ws.length === 1 || !EMPTY.has(stem(w))));
     if (/exper|parcours|work|emploi|stage|خبر|تجرب|مهني/.test(about)) {
       const one = (part.match(LIST) ?? []).length === 1; // with several jobs, no telling which one a task belongs to
-      return part.replace(LIST, (list) => sift(list, LI, backed, fill.tasks, one ? told : []));
+      return part.replace(LIST, (list) => sift(list, LI, backed, fill.tasks, one ? told : [], cutTask));
     }
     if (/compet|skill|atout|savoir|aptitud|qualit|مهار|كفاء/.test(about)) return sift(part.replace(LIST, (list) => sift(list, LI, skill, [fill.skill])), TAG, skill, [fill.skill]).replace(TAG, plainSkill).replace(LI, plainSkill);
     if (/profil|propos|resume|summary|about|objecti|نبذة|ملخص/.test(about)) return same ? part.replace(P, aboutThem) : part;
