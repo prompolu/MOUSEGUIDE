@@ -176,6 +176,7 @@ function Sites() {
   const [v, setV] = useState(null), [msg, setMsg] = useState('Loading…'), [seen, setSeen] = useState(null);
   const load = useCallback(() => admin({ action: 'sites' }).then((r) => { setV(r); setMsg(''); }, (e) => setMsg(say(e))), []);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (seen) document.getElementById('siteLook').scrollIntoView({ block: 'start' }); }, [seen]); // it opens under the list, out of sight
   const decide = async (x, state) => {
     if (state === 'hidden' && !window.confirm(`Hide ${x.slug}? Its photos are deleted.`)) return;
     setMsg('…');
@@ -194,8 +195,9 @@ function Sites() {
           {x.state !== 'hidden' && <Button size="small" variant="outlined" onClick={() => decide(x, 'hidden')}>Hide</Button>}
         </Stack>])} />}
       {seen && <Stack id="siteLook" sx={{ mt: 2, gap: 1, alignItems: 'flex-start' }}>
-        <iframe title={`${seen.site.name}, as visitors see it`} srcDoc={page} sandbox="allow-same-origin" style={{ width: 390, maxWidth: '100%', height: 700, border: 0, borderRadius: 16 }} />
+        <Typography variant="body2">{seen.site.name}: {seen.state === 'live' ? 'online.' : 'not online yet. Scroll through the page, then decide.'}</Typography>
         {seen.state !== 'live' && <Button variant="contained" onClick={() => decide(seen, 'live')}>Put online</Button>}
+        <iframe title={`${seen.site.name}, as visitors see it`} srcDoc={page} sandbox="allow-same-origin" style={{ width: 390, maxWidth: '100%', height: 700, border: 0, borderRadius: 16 }} />
       </Stack>}
     </>
   );
