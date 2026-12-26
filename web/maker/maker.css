@@ -2,7 +2,7 @@
 main { max-width: 1040px; }
 section { padding: 2.5rem 0 4rem; }
 [hidden] { display: none !important; }
-.nav { justify-content: space-between; }
+.nav { display: flex; justify-content: space-between; }
 .star { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; }
 h1 { font-size: clamp(2rem, 7vw, 3.2rem); outline: none; }
 h2 { text-align: start; font-size: 1.2rem; margin: 0 0 .4rem; }
@@ -69,7 +69,7 @@ label .fine { font-weight: 400; margin: 0; }
 .photos li { display: flex; align-items: center; gap: .9rem; min-height: 64px; }
 .photos img, .photos .none { width: 60px; height: 60px; flex: none; border-radius: 12px; object-fit: cover; background: var(--soft); }
 .photos span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.photos .link { margin: 0; }
+.photos .link { margin: 0; margin-inline-end: -.8rem; }
 @media (min-width: 860px) {
   .two { grid-template-columns: 1fr 1fr; gap: 3.5rem; align-items: start; }
   .phone { height: min(74vh, 780px); }
