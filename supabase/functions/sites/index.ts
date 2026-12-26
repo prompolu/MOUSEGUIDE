@@ -122,8 +122,12 @@ Deno.serve(withCors(async (req) => {
       }
       const old = cover ? mine.extra.cover : mine.extra.photos[b.slot];
       const extra = cleanExtra(cover ? { ...mine.extra, cover: path } : { ...mine.extra, photos: { ...mine.extra.photos, [b.slot]: path } }, mine.slug);
-      const { error } = await admin.from('sites').update({ extra, updated_at: new Date().toISOString() }).eq('user_id', user.id);
-      if (error) throw new Error(`save photo: ${error.message}`);
+      const { data: saved, error } = await admin.from('sites').update({ extra, updated_at: new Date().toISOString() }).eq('user_id', user.id).eq('state', mine.state).select('slug').maybeSingle();
+      if (error || !saved) { // or hidden, or deleted, while the AI was looking
+        if (path) await photos.remove([path]).catch(() => {});
+        if (error) throw new Error(`save photo: ${error.message}`);
+        return json({ error: 'again' }, 409);
+      }
       if (old) await photos.remove([old]).catch(() => {});
       return json({ extra });
     }

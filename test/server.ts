@@ -59,7 +59,7 @@ export function admin(pg: PGlite, users: Record<string, { id: string; email?: st
       },
       async result() {
         const w = where.length ? ` where ${where.join(' and ')}` : '', t = `public.${table}`;
-        const sql = verb === 'select' ? `select ${cols} from ${t}${w}` : verb === 'delete' ? `delete from ${t}${w}${back}` : verb === 'update' ? `update ${t} set ${set}${w}` : `insert into ${t} ${set}`;
+        const sql = verb === 'select' ? `select ${cols} from ${t}${w}` : verb === 'delete' ? `delete from ${t}${w}${back}` : verb === 'update' ? `update ${t} set ${set}${w}${back}` : `insert into ${t} ${set}`;
         const r: Any = await run(table, sql, args);
         if (one && r.data) r.data = r.data[0] ?? null;
         if (r.data?.created_at instanceof Date) r.data.created_at = r.data.created_at.toISOString();

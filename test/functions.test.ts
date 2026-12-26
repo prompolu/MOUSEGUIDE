@@ -577,6 +577,10 @@ test('sites: a message becomes a site, and only what the AI checked goes online'
   assert.ok(told.includes('Agdal') && !told.includes('Donnez votre code')); // their own site is changed instead
   await put({ site: next.site, sig: next.sig, extra });
   assert.deepEqual(Object.keys((await page()).extra.photos), ['1']);
+  outside.net = async () => { await pg.query("update public.sites set state = 'waiting'"); return gemini({ text: '{"ok":true}' }); };
+  assert.equal((await call({ action: 'photo', slot: 0, image: JPEG }, 'alice')).status, 409); // its state changed while the AI looked
+  assert.equal(files.size, 1);
+  await pg.query("update public.sites set state = 'live'");
   await put({ extra: { ...extra, color: 3 } }); // colours alone need no new text
   assert.equal(files.size, 1);
   assert.equal((await page()).extra.color, 3);
