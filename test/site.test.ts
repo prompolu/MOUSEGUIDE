@@ -9,7 +9,7 @@ test('a site holds only plain text, in known designs', () => {
   assert.equal(cleanSite({ name: ' ' }), null);
   assert.equal(cleanSite('x'), null);
   const s = cleanSite({ name: 'A\u202eB\nC', look: 'evil', art: 'x', lang: 'de', tag: 'Voir https://bad.example/x ici', items: [{ n: 'Thé', p: '12' }, { n: 'Pain', p: -3 }, { n: '', p: 5 }, { n: 'Jus', p: 10.005 }], html: '<b>' })!;
-  assert.deepEqual(s, { name: 'A B C', lang: 'fr', look: 'perso', art: 'books', tag: 'Voir ici', about: null, city: null, hours: null, items: [{ n: 'Thé', p: null, d: null }, { n: 'Pain', p: null, d: null }, { n: 'Jus', p: 10.01, d: null }] });
+  assert.deepEqual(s, { name: 'AB C', lang: 'fr', look: 'perso', art: 'books', tag: 'Voir ici', about: null, city: null, hours: null, items: [{ n: 'Thé', p: null, d: null }, { n: 'Pain', p: null, d: null }, { n: 'Jus', p: 10.01, d: null }] });
   assert.equal(cleanSite({ name: 'x', items: Array(20).fill({ n: 'a' }) })!.items.length, 8);
   const long = cleanSite({ name: '🧿'.repeat(60), tag: 'é🧁'.repeat(60) })!;
   assert.deepEqual([[...long.name].length, /\p{Cs}/u.test(long.name + long.tag), cleanSite(long)], [40, false, long]);
@@ -23,6 +23,9 @@ test('names, numbers and Instagram pages', () => {
   const e = cleanExtra({ color: 9, insta: 'https://www.instagram.com/dar.lina/?x=1', cover: 'other/0123456789abcdef.jpg', photos: { 0: 'dar/0123456789abcdef.jpg', 1: '../x.jpg' } }, 'dar');
   assert.deepEqual(e, { look: '', color: 0, phone: '', insta: 'dar.lina', cover: '', photos: { 0: 'dar/0123456789abcdef.jpg' } });
   assert.ok(risky(cleanSite({ name: 'CIH', tag: 'Votre crédit' })!));
+  for (const name of ['B.a.n.k Al Amal', 'b a n k', 'ba\u200bnk', 'bánk', 'ｂａｎｋ', '𝐛𝐚𝐧𝐤', 'B\u0430nk']) assert.ok(risky(cleanSite({ name })!), name);
+  assert.deepEqual(cleanSite(cleanSite({ name: 'Ｃａｆé ½ № 3', tag: 'm²' })), cleanSite({ name: 'Ｃａｆé ½ № 3', tag: 'm²' })); // the signature covers the cleaned text, so cleaning twice changes nothing
+  assert.ok(!risky(cleanSite({ name: 'M. A. Alami', tag: 'Coiffeuse à Salé', about: 'محل حلويات خديجة في مكناس' })!));
   assert.ok(!risky(cleanSite({ name: 'Café Nour', tag: 'Petit-déjeuner à Agdal', items: [{ n: 'Msemen', p: 8 }] })!));
 });
 
@@ -88,6 +91,15 @@ test('three new, confirmed people remove the line for life; nobody counts twice'
   assert.deepEqual([list.total, list.brought, list.sites[0].slug, list.sites[0].reports], [2, 1, 'lina', 50]);
   await q("public.site_review('lina', 'hidden')");
   assert.equal(await q("public.site_page('lina')"), null);
+  await pg.exec(`delete from public.sites where user_id = '${BOB}'; insert into public.site_reports (user_id) values ('${BOB}')`);
+  assert.equal((await save(BOB, 'bob')).state, 'waiting'); // reports outlive the site they were about
+  await pg.exec(`update public.sites set state = 'live' where user_id = '${BOB}'`);
+  const change = (site: string, extra: string) => q(`public.site_save('${BOB}', '', ${site}, '${extra}', 'live', '', 100)`);
+  assert.equal((await change('null', '{"color":2}')).state, 'live'); // colours alone don't wait
+  assert.equal((await change(`'{"name":"x"}'`, '{}')).state, 'live'); // nor the same text
+  assert.equal((await change(`'{"name":"y"}'`, '{}')).state, 'waiting'); // new text does, while each new site is looked at
+  await pg.exec(`update public.sites set state = 'live' where user_id = '${BOB}'`);
+  assert.equal((await change('null', '{"phone":"212600000000"}')).state, 'waiting'); // so does another number
 
   // Someone's browser can't read or write the tables, nor use the server's functions.
   for (const role of ['anon', 'authenticated']) {

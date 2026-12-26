@@ -1,6 +1,6 @@
 # Lemai terms of use
 
-*Last updated: 25 December 2026*
+*Last updated: 26 December 2026*
 
 By using Lemai you agree to these terms. **You must be 18 or older to use Lemai.**
 

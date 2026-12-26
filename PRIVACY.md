@@ -1,6 +1,6 @@
 # Lemai privacy policy
 
-*Last updated: 25 December 2026*
+*Last updated: 26 December 2026*
 
 Lemai is a desktop assistant that answers questions and shows you, step by step, where to click on your own screen. This page explains what it collects, why, and what never leaves your computer.
 
@@ -56,7 +56,7 @@ You can describe what you do and get a one-page site.
 - **Without an account**, tries are limited with a one-way code made from your internet address. It changes every day and can't be turned back into the address.
 - **If you came through someone's site**, we keep that link between the two accounts, to take Lemai's name off their site after three people. They only see how many.
 - **Lemai's owner can see** each site with its WhatsApp number and account email, to stop scams.
-- **Deleting** the site, or your account, removes its texts, photos and counts at once (a copy can stay up to one minute in Cloudflare's cache). If we had hidden your site for breaking the rules, we remember that until you delete your account.
+- **Deleting** the site, or your account, removes its texts, photos and counts at once (a copy can stay up to one minute in Cloudflare's cache). If your site was reported, or hidden for breaking the rules, we remember that until you delete your account.
 
 ## The website version
 

@@ -16,7 +16,7 @@ export const PHOTOS = 'coffee tea juice bread cake plate tajine burger pizza san
 const ART: Record<Look, string> = { cafe: 'coffee', snack: 'sandwich', boutique: 'clothes', beaute: 'oil', metier: 'tools', studio: 'video', perso: 'books' };
 
 // One line of plain text: no control or direction characters, and no web address (it would be a link of their own).
-const line = (v: Any, max: number): string => typeof v !== 'string' ? '' : [...v
+const line = (v: Any, max: number): string => typeof v !== 'string' ? '' : [...v.normalize('NFKC').replace(/\p{Cf}/gu, '')
   .replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, ' ').replace(/(?:https?:\/\/|www\.)\S*/gi, '').replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim(); // by whole characters: half an emoji can't be saved
 const price = (v: Any): number | null => (typeof v === 'number' && v > 0 && v < 1e7 ? Math.round(v * 100) / 100 : null);
 
@@ -53,7 +53,12 @@ export const movePhotos = (was: Item[], now: Item[], photos: Record<string, stri
 
 // Words of a bank, a public service or a payment: not refused (a shop may take cards), but the owner of Lemai looks first.
 const RISKY = /mot de passe|password|\bpin\b|\brib\b|\bcvv\b|carte bancaire|bank|banque|cr[eé]dit|\bpr[eê]t\b|attijari|\bbmce\b|\bcih\b|barid|chaabi|\bcnss\b|\bamo\b|damancom|cash ?plus|wafa|western union|paypal|bitcoin|crypto|trading|investi|casino|\bpari|\bbet\b|visa|passeport|police|gendarmerie|minist[eè]re|administration|m[eé]dicament|pharmac|\banapec\b|iphone gratuit|gagn(?:ez|er)|cadeau|بنك|بطاقة|قرض|استثمار|رهان|جائزة|وزارة|تأشيرة/i;
-export const risky = (s: Site) => RISKY.test([s.name, s.tag, s.about, s.city, s.hours, ...s.items.flatMap((i) => [i.n, i.d])].join(' '));
+// Also written to get past the list: b.a.n.k, bánk, or letters of two alphabets in one word.
+export function risky(s: Site): boolean {
+  const all = [s.name, s.tag, s.about, s.city, s.hours, ...s.items.flatMap((i) => [i.n, i.d])].join(' ');
+  const plain = all.normalize('NFKD').replace(/\p{M}/gu, '').replace(/(?<=(?<!\p{L})\p{L})[\s._*-]+(?=\p{L}(?!\p{L}))/gu, '');
+  return RISKY.test(all) || RISKY.test(plain) || /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(all);
+}
 
 // Where the sites are: not Lemai's own address, so a bad site can never get Lemai itself blocked.
 export const SITES = 'https://lemai-site.pages.dev';
