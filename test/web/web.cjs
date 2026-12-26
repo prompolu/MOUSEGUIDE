@@ -850,7 +850,7 @@ async function mockServer(route) {
   // An address that doesn't exist, two folders deep: a page of its own, with its styles, that leads home.
   const np = await browser.newPage(); // at the address's root, as on Cloudflare: h only loads what is under HOME
   const none = await np.goto(new URL('/nothing/here/', HOME).href);
-  const lost = await np.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, styled: document.styleSheets.length > 0 && getComputedStyle(document.querySelector('.nav')).display === 'flex', home: document.querySelector('main a')?.href, raw: /\{\{/.test(document.documentElement.outerHTML), index: document.querySelector('meta[name="robots"]').content }));
+  const lost = await np.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, styled: document.styleSheets.length > 0 && getComputedStyle(document.querySelector('.nav')).position === 'sticky', home: document.querySelector('main a')?.href, raw: /\{\{/.test(document.documentElement.outerHTML), index: document.querySelector('meta[name="robots"]').content }));
   check('an unknown address: a styled "not found" page that leads home', none.status() === 404 && lost.h1 === 'Page introuvable' && lost.styled && lost.home === 'https://lemai-app.pages.dev/' && !lost.raw && lost.index === 'noindex', JSON.stringify(lost));
   await np.close();
   const hp = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
