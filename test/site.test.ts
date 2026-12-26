@@ -23,7 +23,7 @@ test('names, numbers and Instagram pages', () => {
   const e = cleanExtra({ color: 9, insta: 'https://www.instagram.com/dar.lina/?x=1', cover: 'other/0123456789abcdef.jpg', photos: { 0: 'dar/0123456789abcdef.jpg', 1: '../x.jpg' } }, 'dar');
   assert.deepEqual(e, { look: '', color: 0, phone: '', insta: 'dar.lina', cover: '', photos: { 0: 'dar/0123456789abcdef.jpg' } });
   assert.ok(risky(cleanSite({ name: 'CIH', tag: 'Votre crédit' })!));
-  for (const name of ['B.a.n.k Al Amal', 'b a n k', 'ba\u200bnk', 'bánk', 'ｂａｎｋ', '𝐛𝐚𝐧𝐤', 'B\u0430nk', 'b/a/n/k', 'بـنـك']) assert.ok(risky(cleanSite({ name })!), name);
+  for (const name of ['B.a.n.k Al Amal', 'b a n k', 'ba\u200bnk', 'bánk', 'ｂａｎｋ', '𝐛𝐚𝐧𝐤', 'B\u0430nk', 'b/a/n/k', 'بـنـك', 'بنک', 'تـأشيرة', 'جـائزة', 'تاشيرة']) assert.ok(risky(cleanSite({ name })!), name);
   assert.deepEqual(cleanSite(cleanSite({ name: 'Ｃａｆé ½ № 3', tag: 'm²' })), cleanSite({ name: 'Ｃａｆé ½ № 3', tag: 'm²' })); // the signature covers the cleaned text, so cleaning twice changes nothing
   assert.ok(!risky(cleanSite({ name: 'M. A. Alami', tag: 'Coiffeuse à Salé ⵙⵍⴰ 😀', about: 'محل حلويات خديجة في مكناس' })!));
   assert.ok(!risky(cleanSite({ name: 'Café Nour', tag: 'Petit-déjeuner à Agdal', items: [{ n: 'Msemen', p: 8 }] })!));

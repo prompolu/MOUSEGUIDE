@@ -54,10 +54,13 @@ export const movePhotos = (was: Item[], now: Item[], photos: Record<string, stri
 // Words of a bank, a public service or a payment: not refused (a shop may take cards), but the owner of Lemai looks first.
 const RISKY = /mot de passe|password|\bpin\b|\brib\b|\bcvv\b|carte bancaire|bank|banque|cr[eé]dit|\bpr[eê]t\b|attijari|\bbmce\b|\bcih\b|barid|chaabi|\bcnss\b|\bamo\b|damancom|cash ?plus|wafa|western union|paypal|bitcoin|crypto|trading|investi|casino|\bpari|\bbet\b|visa|passeport|police|gendarmerie|minist[eè]re|administration|m[eé]dicament|pharmac|\banapec\b|iphone gratuit|gagn(?:ez|er)|cadeau|بنك|بطاقة|قرض|استثمار|رهان|جائزة|وزارة|تأشيرة/i;
 // Also written to get past the list: b.a.n.k, bánk, or with letters of an alphabet nobody here writes in.
+// The list and the text lose accents, hamzas and stretched letters the same way, or the two would never meet.
+const fold = (t: string) => t.normalize('NFKD').replace(/[\p{M}\u0640]/gu, '').replace(/\u06a9/g, '\u0643').replace(/\u06cc/g, '\u064a');
+const RISKY_PLAIN = new RegExp(fold(RISKY.source), 'i');
 export function risky(s: Site): boolean {
   const all = [s.name, s.tag, s.about, s.city, s.hours, ...s.items.flatMap((i) => [i.n, i.d])].join(' ');
-  const plain = all.normalize('NFKD').replace(/[\p{M}\u0640]/gu, '').replace(/(?<=(?<!\p{L})\p{L})[^\p{L}\p{N}]+(?=\p{L}(?!\p{L}))/gu, '');
-  return RISKY.test(all) || RISKY.test(plain) || /[^\p{Script=Latin}\p{Script=Arabic}\p{Script=Tifinagh}\p{Script=Common}\p{Script=Inherited}]/u.test(all);
+  const plain = fold(all).replace(/(?<=(?<!\p{L})\p{L})[^\p{L}\p{N}]+(?=\p{L}(?!\p{L}))/gu, '');
+  return RISKY.test(all) || RISKY_PLAIN.test(plain) || /[^\p{Script=Latin}\p{Script=Arabic}\p{Script=Tifinagh}\p{Script=Common}\p{Script=Inherited}]/u.test(all);
 }
 
 // Where the sites are: not Lemai's own address, so a bad site can never get Lemai itself blocked.
